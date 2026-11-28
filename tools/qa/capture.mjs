@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+/**
+ * Visual QA harness: drives the dev build in headless Chrome over CDP and saves screenshots.
+ * No dependencies (Node ≥ 22 has fetch + WebSocket).
+ *
+ *   npm run dev -- --port 5199 --strictPort   (in another terminal)
+ *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
+ *
+ * Scenarios: overview | select | move | capture | castle | all
+ * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
+ * the dev-only window.__cc.squareToScreen bridge.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const args = process.argv.slice(2);
+const flag = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
+const scenario = args.find(a => !a.startsWith('--') && !args[args.indexOf(a) - 1]?.startsWith('--')) ?? 'overview';
+const url = flag('--url', 'http://localhost:5199');
+const out = resolve(flag('--out', 'qa-shots'));
+const mobile = args.includes('--mobile');
+const chromePath = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const port = 9300 + Math.floor(Math.random() * 500);
+const viewport = mobile ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false };
+
+mkdirSync(out, { recursive: true });
+const profile = mkdtempSync(join(tmpdir(), 'cc-qa-'));
+const chrome = spawn(chromePath, [
+  '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+  '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+  `--window-size=${viewport.width},${viewport.height}`, 'about:blank',
+], { stdio: 'ignore' });
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function connect() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = list.find(t => t.type === 'page');
+      if (page) return page.webSocketDebuggerUrl;
+    } catch { /* not ready */ }
+    await sleep(150);
+  }
+  throw new Error('Chrome did not expose a debugging target');
+}
+
+const ws = new WebSocket(await connect());
+await new Promise(r => ws.addEventListener('open', r, { once: true }));
+let seq = 0;
+const pending = new Map();
+const consoleLines = [];
+ws.addEventListener('message', ev => {
+  const msg = JSON.parse(ev.data);
+  if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+  if (msg.method === 'Runtime.consoleAPICalled') consoleLines.push(`[${msg.params.type}] ${msg.params.args.map(a => a.value ?? a.description).join(' ')}`);
+  if (msg.method === 'Runtime.exceptionThrown') consoleLines.push(`[exception] ${msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text}`);
+});
+const send = (method, params = {}) => new Promise((res, rej) => {
+  const id = ++seq;
+  pending.set(id, m => (m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result)));
+  ws.send(JSON.stringify({ id, method, params }));
+});
+const evaluate = async expression => {
+  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+};
+const shot = async name => {
+  const { data } = await send('Page.captureScreenshot', { format: 'png' });
+  const file = join(out, `${mobile ? 'm-' : ''}${name}.png`);
+  writeFileSync(file, Buffer.from(data, 'base64'));
+  console.log('saved', file);
+};
+const frames = async (name, count, everyMs) => { for (let i = 0; i < count; i++) { await shot(`${name}-${String(i).padStart(2, '0')}`); await sleep(everyMs); } };
+const phase = () => evaluate('window.__cc.store.getState().phase');
+const waitIdle = async (timeout = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < timeout) { if (await phase() === 'idle') return; await sleep(60); } throw new Error('timeout waiting for idle, phase=' + await phase()); };
+const click = async square => {
+  // Click a piece on its body (like a player would), an empty square on its surface.
+  const p = await evaluate(`window.__cc.squareToScreen(${JSON.stringify(square)}, window.__cc.hasPiece(${JSON.stringify(square)}) ? 0.75 : undefined)`);
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
+  }
+  await sleep(40);
+};
+const move = async (from, to) => { await click(from); await click(to); };
+
+await send('Page.enable');
+await send('Runtime.enable');
+await send('Emulation.setDeviceMetricsOverride', viewport);
+if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+await send('Page.navigate', { url });
+for (let i = 0; i < 80; i++) { if (await evaluate('!!(window.__cc && window.__cc.squareToScreen)').catch(() => false)) break; await sleep(150); }
+await sleep(1500);
+
+const scenarios = {
+  async overview() { await shot('overview'); },
+  async select() {
+    await click('g1'); await sleep(450); await shot('select-knight'); await click('g1');
+    // Capture markers + check highlight: 1.e4 d5 2.Bb5+ then select c7 pawn's options.
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['f1', 'b5']]) { await move(f, t); await waitIdle(); }
+    await click('c7'); await sleep(450); await shot('select-in-check');
+  },
+  async move() {
+    await click('e2'); await sleep(300); await click('e4'); await frames('move-pawn', 6, 90); await waitIdle();
+    await move('g8', 'f6'); await frames('move-knight', 8, 80); await waitIdle(); await shot('after-moves');
+  },
+  async capture() {
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5']]) { await move(f, t); await waitIdle(); }
+    await move('e4', 'd5');
+    await frames('capture', 18, 110);
+    await waitIdle(); await shot('capture-after');
+    const s = await evaluate('JSON.stringify(window.__cc.store.getState().history)');
+    console.log('history after capture:', s);
+  },
+  async cancel() {
+    // Undo mid-duel must restore both actors; skip must commit exactly once.
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5']]) { await move(f, t); await waitIdle(); }
+    await move('e4', 'd5'); await sleep(700);
+    await evaluate('window.__cc.store.getState().undo()');
+    await sleep(900); await shot('cancel-after-undo');
+    console.log('after undo:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
+    await move('e4', 'd5'); await sleep(500);
+    await evaluate('(() => { const s = window.__cc.store.getState(); s.finishBattle(s.duel.id); s.finishBattle(s.duel?.id); })()');
+    await sleep(900); await shot('cancel-after-skip');
+    console.log('after skip:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'phase', await phase());
+  },
+  async castle() {
+    for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
+    await move('e1', 'g1'); await frames('castle', 10, 120); await waitIdle(); await shot('castle-after');
+  },
+};
+
+try {
+  const list = scenario === 'all' ? Object.keys(scenarios) : [scenario];
+  for (const name of list) {
+    await evaluate('window.__cc.store.getState().reset()');
+    await sleep(500);
+    await scenarios[name]();
+  }
+} catch (err) {
+  console.error('QA failed:', err.message);
+  process.exitCode = 1;
+} finally {
+  if (consoleLines.length) console.log('--- browser console ---\n' + consoleLines.join('\n'));
+  ws.close();
+  chrome.kill();
+  await new Promise(r => { chrome.once('exit', r); setTimeout(r, 2000); });
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* temp dir, OS cleans it */ }
+}
