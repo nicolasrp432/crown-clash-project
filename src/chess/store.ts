@@ -2,8 +2,17 @@ import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js';
 import { create } from 'zustand';
 
 export type Fighter = { type: PieceSymbol; color: Color };
-export type GamePhase = 'idle' | 'selecting' | 'promoting' | 'battling';
+
+/**
+ * idle → selecting → moving → (battling → resolving →) idle
+ * `promoting` is a side state while the player picks Q/R/B/N.
+ */
+export type GamePhase = 'idle' | 'selecting' | 'promoting' | 'moving' | 'battling' | 'resolving';
 export type PromotionRequest = { from: Square; to: Square; color: Color };
+
+/** Cues emitted by the visual layer. They never decide chess outcomes. */
+export type BattleCue = 'windup' | 'attack' | 'impact' | 'reaction' | 'despawn' | 'complete';
+
 export type Duel = {
   id: number;
   from: Square;
@@ -12,7 +21,15 @@ export type Duel = {
   attacker: Fighter;
   defender: Fighter;
   san: string;
+  /** True once the SAN is appended to history (at `despawn` or on skip). */
+  committed: boolean;
 };
+
+/** A committed, non-capturing move whose animation is still playing (input locked). */
+export type Motion = { id: number; san: string };
+
+/** Why the history last changed; the scene uses it to pick how actors travel. */
+export type HistoryChange = { seq: number; kind: 'init' | 'move' | 'capture' | 'undo' | 'reset' };
 
 type GameStore = {
   history: string[];
@@ -20,23 +37,31 @@ type GameStore = {
   phase: GamePhase;
   promotion: PromotionRequest | null;
   duel: Duel | null;
+  motion: Motion | null;
+  change: HistoryChange;
   lastMove: string;
   select: (square: Square) => void;
   choosePromotion: (piece: 'q' | 'r' | 'b' | 'n') => void;
   cancelPromotion: () => void;
+  completeMotion: (motionId: number) => void;
+  battleCue: (duelId: number, cue: BattleCue) => void;
+  /** Skip: commits the capture (once) and ends the duel immediately. */
   finishBattle: (expectedDuelId?: number) => void;
   undo: () => void;
   reset: () => void;
 };
 
-let duelSequence = 0;
+let transitionSequence = 0;
+let changeSequence = 0;
 
 // SAN replay retains the full move history, including repetitions and move counters.
-export function replayGame(moves: string[]): Chess {
+export function replayGame(moves: readonly string[]): Chess {
   const game = new Chess();
   for (const san of moves) game.move(san);
   return game;
 }
+
+const change = (kind: HistoryChange['kind']): HistoryChange => ({ seq: ++changeSequence, kind });
 
 export const useGameStore = create<GameStore>((set, get) => {
   function performMove(from: Square, to: Square, promotion: 'q' | 'r' | 'b' | 'n' = 'q') {
@@ -51,14 +76,24 @@ export const useGameStore = create<GameStore>((set, get) => {
     const defender = game.get(capturedSquare);
     const result = game.move({ from, to, promotion });
     if (result.captured && attacker && defender) {
+      // ADR-0002: the official history stays untouched until the duel commits.
       set({
         selected: null,
         promotion: null,
-        phase: 'battling',
-        duel: { id: ++duelSequence, from, to, capturedSquare, attacker, defender, san: result.san },
+        phase: 'moving',
+        motion: null,
+        duel: { id: ++transitionSequence, from, to, capturedSquare, attacker, defender, san: result.san, committed: false },
       });
     } else {
-      set({ history: [...history, result.san], selected: null, promotion: null, phase: 'idle', lastMove: result.san });
+      set({
+        history: [...history, result.san],
+        selected: null,
+        promotion: null,
+        phase: 'moving',
+        motion: { id: ++transitionSequence, san: result.san },
+        change: change('move'),
+        lastMove: result.san,
+      });
     }
   }
 
@@ -68,10 +103,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     phase: 'idle',
     promotion: null,
     duel: null,
+    motion: null,
+    change: change('init'),
     lastMove: '—',
     select(square) {
-      const { history, selected, duel, promotion } = get();
-      if (duel || promotion) return;
+      const { history, selected, phase } = get();
+      if (phase !== 'idle' && phase !== 'selecting') return;
       const game = replayGame(history);
       if (game.isGameOver()) return;
 
@@ -96,24 +133,64 @@ export const useGameStore = create<GameStore>((set, get) => {
     cancelPromotion() {
       if (get().promotion) set({ promotion: null, selected: null, phase: 'idle' });
     },
+    completeMotion(motionId) {
+      const { motion } = get();
+      if (!motion || motion.id !== motionId) return;
+      set({ motion: null, phase: 'idle' });
+    },
+    battleCue(duelId, cue) {
+      const { duel, history } = get();
+      if (!duel || duel.id !== duelId) return; // Stale cue from a cancelled/replaced duel.
+      if (cue === 'windup' || cue === 'attack' || cue === 'impact' || cue === 'reaction') {
+        if (!duel.committed) set({ phase: 'battling' });
+        return;
+      }
+      if (cue === 'despawn') {
+        if (duel.committed) return;
+        set({
+          history: [...history, duel.san],
+          duel: { ...duel, committed: true },
+          phase: 'resolving',
+          change: change('capture'),
+          lastMove: duel.san,
+        });
+        return;
+      }
+      // complete
+      if (!duel.committed) get().finishBattle(duelId);
+      else set({ duel: null, phase: 'idle' });
+    },
     finishBattle(expectedDuelId) {
       const { duel, history } = get();
       if (!duel || (expectedDuelId !== undefined && duel.id !== expectedDuelId)) return;
-      // Called once per duel. A stale animation cannot finish a newer duel.
-      set({ history: [...history, duel.san], duel: null, phase: 'idle', lastMove: duel.san });
+      if (duel.committed) { set({ duel: null, phase: 'idle' }); return; }
+      set({ history: [...history, duel.san], duel: null, phase: 'idle', change: change('capture'), lastMove: duel.san });
     },
     undo() {
       const { duel, promotion, history } = get();
-      if (duel || promotion) {
-        set({ duel: null, promotion: null, selected: null, phase: 'idle' });
+      if (promotion) { set({ promotion: null, selected: null, phase: 'idle' }); return; }
+      if (duel && !duel.committed) {
+        // Cancel the staged capture: nothing was committed, history is unchanged.
+        set({ duel: null, selected: null, phase: 'idle' });
         return;
       }
       if (history.length === 0) return;
       const next = history.slice(0, -1);
-      set({ history: next, selected: null, phase: 'idle', lastMove: next.at(-1) ?? '—' });
+      set({
+        history: next,
+        duel: null,
+        motion: null,
+        selected: null,
+        phase: 'idle',
+        change: change('undo'),
+        lastMove: next.at(-1) ?? '—',
+      });
     },
     reset() {
-      set({ history: [], selected: null, duel: null, promotion: null, phase: 'idle', lastMove: '—' });
+      set({
+        history: [], selected: null, duel: null, motion: null, promotion: null,
+        phase: 'idle', change: change('reset'), lastMove: '—',
+      });
     },
   };
 });

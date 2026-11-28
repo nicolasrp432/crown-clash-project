@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { replayGame, useGameStore } from '../src/chess/store';
 
+type Sq = import('chess.js').Square;
+/** Plays a move and, like the scene would, finishes its quiet-move animation. */
 function play(from: string, to: string) {
-  useGameStore.getState().select(from as import('chess.js').Square);
-  useGameStore.getState().select(to as import('chess.js').Square);
+  useGameStore.getState().select(from as Sq);
+  useGameStore.getState().select(to as Sq);
+  const { motion } = useGameStore.getState();
+  if (motion) useGameStore.getState().completeMotion(motion.id);
 }
 
 beforeEach(() => useGameStore.getState().reset());
@@ -63,5 +67,90 @@ describe('rules engine and game state', () => {
     expect(moves.map(m => m.promotion).sort()).toEqual(['b', 'n', 'q', 'r']);
     game.move({ from: 'a7', to: 'a8', promotion: 'n' });
     expect(game.get('a8')?.type).toBe('n');
+  });
+});
+
+describe('turn phases and battle cues', () => {
+  it('locks input while a quiet move animates, then returns to idle', () => {
+    const s = () => useGameStore.getState();
+    s().select('e2' as Sq);
+    expect(s().phase).toBe('selecting');
+    s().select('e4' as Sq);
+    expect(s().phase).toBe('moving');
+    expect(s().history).toEqual(['e4']); // logical position already committed
+    s().select('e7' as Sq);
+    expect(s().selected).toBeNull(); // input ignored while moving
+    s().completeMotion(s().motion!.id + 99); // stale id ignored
+    expect(s().phase).toBe('moving');
+    s().completeMotion(s().motion!.id);
+    expect(s().phase).toBe('idle');
+  });
+
+  it('walks moving → battling → resolving → idle and commits exactly once at despawn', () => {
+    const s = () => useGameStore.getState();
+    play('e2', 'e4'); play('d7', 'd5'); play('e4', 'd5');
+    const id = s().duel!.id;
+    expect(s().phase).toBe('moving');
+    s().battleCue(id, 'windup');
+    expect(s().phase).toBe('battling');
+    s().battleCue(id, 'impact');
+    s().battleCue(id + 1, 'despawn'); // stale duel id
+    expect(s().history).toEqual(['e4', 'd5']);
+    s().battleCue(id, 'despawn');
+    s().battleCue(id, 'despawn');
+    expect(s().phase).toBe('resolving');
+    expect(s().history).toEqual(['e4', 'd5', 'exd5']);
+    s().select('d8' as Sq);
+    expect(s().selected).toBeNull(); // still locked while resolving
+    s().battleCue(id, 'complete');
+    expect(s().phase).toBe('idle');
+    expect(s().duel).toBeNull();
+    s().finishBattle(id); // late skip after completion is a no-op
+    expect(s().history).toEqual(['e4', 'd5', 'exd5']);
+  });
+
+  it('skip during resolving does not commit twice', () => {
+    const s = () => useGameStore.getState();
+    play('e2', 'e4'); play('d7', 'd5'); play('e4', 'd5');
+    const id = s().duel!.id;
+    s().battleCue(id, 'despawn');
+    s().finishBattle(id);
+    expect(s().history).toEqual(['e4', 'd5', 'exd5']);
+    expect(s().phase).toBe('idle');
+  });
+
+  it('undo after the capture committed reverts the capture', () => {
+    const s = () => useGameStore.getState();
+    play('e2', 'e4'); play('d7', 'd5'); play('e4', 'd5');
+    s().battleCue(s().duel!.id, 'despawn');
+    s().undo();
+    expect(s().history).toEqual(['e4', 'd5']);
+    expect(s().duel).toBeNull();
+    expect(s().phase).toBe('idle');
+  });
+
+  it('reset during a duel cancels it and ignores its late cues', () => {
+    const s = () => useGameStore.getState();
+    play('e2', 'e4'); play('d7', 'd5'); play('e4', 'd5');
+    const id = s().duel!.id;
+    s().reset();
+    s().battleCue(id, 'despawn');
+    s().battleCue(id, 'complete');
+    expect(s().history).toEqual([]);
+    expect(s().phase).toBe('idle');
+  });
+
+  it('promotion capture stages a duel with the promoted SAN', () => {
+    const s = () => useGameStore.getState();
+    for (const [f, t] of [['a2','a4'],['h7','h6'],['a4','a5'],['h6','h5'],['a5','a6'],['h5','h4'],['a6','b7'],['h4','h3']]) {
+      play(f, t);
+      const d = s().duel; if (d) s().finishBattle(d.id);
+    }
+    s().select('b7' as Sq); s().select('a8' as Sq);
+    expect(s().phase).toBe('promoting');
+    s().choosePromotion('n');
+    expect(s().duel?.san).toBe('bxa8=N');
+    s().finishBattle(s().duel!.id);
+    expect(s().history.at(-1)).toBe('bxa8=N');
   });
 });
