@@ -13,6 +13,7 @@ const file = process.argv[2];
 if (!file) { console.error('usage: validate_glb.mjs <file.glb> [--max-tris N]'); process.exit(2); }
 const maxTris = Number(process.argv[process.argv.indexOf('--max-tris') + 1]) || 8000;
 const REQUIRED_CLIPS = ['Idle', 'Move', 'Attack', 'Hit', 'Defeat', 'Victory'];
+const OPTIONAL_CLIPS = ['Check', 'Promote', 'Block']; // docs/ASSET_CONTRACT.md
 const FACTION_MATERIALS = ['CC_Armor', 'CC_Trim', 'CC_Cloth'];
 
 const buf = readFileSync(file);
@@ -82,9 +83,9 @@ if (Math.max(-min[0], max[0], -min[2], max[2]) > 0.5) warn.push('rest pose excee
 
 // Clips.
 const anims = Object.fromEntries((gltf.animations ?? []).map(a => [a.name, a]));
-for (const name of REQUIRED_CLIPS) {
+for (const name of [...REQUIRED_CLIPS, ...OPTIONAL_CLIPS]) {
   const a = anims[name];
-  if (!a) { errors.push(`missing clip ${name}`); continue; }
+  if (!a) { if (REQUIRED_CLIPS.includes(name)) errors.push(`missing clip ${name}`); continue; }
   const duration = Math.max(...a.samplers.map(s => gltf.accessors[s.input].max[0]));
   const targets = new Set(a.channels.map(c => gltf.nodes[c.target.node].name));
   if (!(duration > 0)) errors.push(`clip ${name} has zero duration`);
@@ -98,8 +99,8 @@ for (const name of REQUIRED_CLIPS) {
   }
   ok(`clip ${name.padEnd(8)} ${duration.toFixed(3)}s, ${a.channels.length} channels, ${targets.size} bones`);
 }
-const extra = Object.keys(anims).filter(n => !REQUIRED_CLIPS.includes(n));
-if (extra.length) warn.push(`extra clips: ${extra}`);
+const extra = Object.keys(anims).filter(n => !REQUIRED_CLIPS.includes(n) && !OPTIONAL_CLIPS.includes(n));
+if (extra.length) errors.push(`non-canonical clips: ${extra}`);
 
 // Canonical fingerprint: Blender's glTF exporter may emit triangles in a different ORDER between
 // identical builds. Hash the sorted triangle set (winding kept) + animation data instead of bytes.

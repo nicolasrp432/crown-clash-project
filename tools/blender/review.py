@@ -21,10 +21,14 @@ ARCANE = {
     'CC_Cloth': ((0.08, 0.32, 0.36), 0.0, 0.82), 'CC_Leather': ((0.09, 0.09, 0.12), 0.0, 0.62),
     'CC_Wood': ((0.14, 0.11, 0.10), 0.0, 0.72), 'CC_Base': ((0.08, 0.10, 0.13), 0.0, 0.78),
     'CC_Skin': ((0.80, 0.64, 0.55), 0.0, 0.58),
+    'CC_Fur': ((0.70, 0.73, 0.78), 0.0, 0.9), 'CC_Hair': ((0.13, 0.14, 0.18), 0.0, 0.85),
+    'CC_Gem': ((0.05, 0.45, 0.55), 0.1, 0.12),
 }
 if len(args) > 1 and args[1] == 'arcane':
     for name, (rgb, metal, rough) in ARCANE.items():
-        mat = bpy.data.materials[name]
+        mat = bpy.data.materials.get(name)
+        if mat is None:
+            continue
         bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         bsdf.inputs['Base Color'].default_value = (*rgb, 1)
         bsdf.inputs['Metallic'].default_value = metal
@@ -32,6 +36,8 @@ if len(args) > 1 and args[1] == 'arcane':
 
 scene = bpy.context.scene
 rig = next(o for o in scene.objects if o.type == 'ARMATURE')
+body = next(o for o in scene.objects if o.type == 'MESH')
+height = max(v.co.z for v in body.data.vertices)
 
 engines = [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
 scene.render.engine = next(e for e in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if e in engines)
@@ -78,10 +84,12 @@ cam_data.lens = 70
 cam = bpy.data.objects.new('Cam', cam_data)
 scene.collection.objects.link(cam)
 scene.camera = cam
-target = Vector((0, 0, 0.47))
+target = Vector((0, 0, height * 0.51))
+zoom = height / 0.92  # framing tuned on El Recluta
 
 
 def shoot(name, yaw_deg, pitch_deg=14, distance=3.1):
+    distance *= zoom
     yaw, pitch = math.radians(yaw_deg), math.radians(pitch_deg)
     # yaw 0 = looking at the character's face (camera on +Y).
     cam.location = target + Vector((math.sin(yaw) * math.cos(pitch), math.cos(yaw) * math.cos(pitch), math.sin(pitch))) * distance
@@ -106,9 +114,24 @@ for yaw in (0, 35, 90, 180):
     shoot(f'guard_{yaw:03d}', yaw)
 shoot('guard_top', 25, pitch_deg=55, distance=3.6)  # roughly the strategic camera angle
 
-for clip, frames in {'Move': [0, 4], 'Attack': [5, 9, 13], 'Hit': [3], 'Defeat': [12, 32], 'Victory': [12]}.items():
+def fcurves(action):
+    """Blender 5 stores keys in layered actions (layers > strips > channelbags)."""
+    if getattr(action, 'fcurves', None):
+        return list(action.fcurves)
+    return [fc for layer in action.layers for strip in layer.strips for bag in strip.channelbags for fc in bag.fcurves]
+
+
+def key_frames(action):
+    """Interior key frames of a clip (the authored poses); Defeat also shows its held last pose."""
+    # Full poses key every bone; IK leg refinements only key legs and hips, so read the Chest.
+    frames = sorted({round(k.co.x) for fc in fcurves(action) if '"Chest"' in fc.data_path for k in fc.keyframe_points})
+    inner = frames[1:-1] or frames[:1]
+    return inner + ([frames[-1]] if action.name == 'Defeat' else [])
+
+
+for clip in [t.name for t in rig.animation_data.nla_tracks if t.name != 'Idle']:
     use_clip(clip)
-    for f in frames:
+    for f in key_frames(bpy.data.actions[clip]):
         scene.frame_set(f)
         shoot(f'{clip.lower()}_{f:02d}', 40)
 print('REVIEW_DONE', out)

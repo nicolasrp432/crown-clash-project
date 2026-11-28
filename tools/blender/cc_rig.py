@@ -203,6 +203,24 @@ def part(
     return obj
 
 
+def cut(keep):
+    """bm_edit factory: delete every vertex where keep(co) is False (unit-shape coordinates).
+
+    Used for open shells: a cape is a cone without its front, a crown band has no top cap.
+    """
+    def edit(bm):
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep(v.co)], context='VERTS')
+    return edit
+
+
+def drop_faces(predicate):
+    """bm_edit factory: delete faces whose normal matches `predicate(normal)` (e.g. a top cap)."""
+    def edit(bm):
+        bm.normal_update()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if predicate(f.normal)], context='FACES_ONLY')
+    return edit
+
+
 # --------------------------------------------------------------------------------------
 # Skeleton
 # --------------------------------------------------------------------------------------
@@ -259,6 +277,28 @@ def humanoid_bones(p: HumanoidProportions) -> list[BoneSpec]:
             BoneSpec(f'Foot_{side}', (s * (p.hip_width + 0.005), 0, p.ankle), (s * (p.hip_width + 0.005), p.foot_length, p.base_top + 0.01), f'Shin_{side}'),
         ]
     return bones
+
+
+def leg_ik(p: HumanoidProportions, side: str, hips: tuple[float, float, float] = (0, 0, 0),
+           foot_y: float = 0.0, lift: float = 0.0, foot_pitch: float = 0.0) -> dict[str, tuple[float, float, float]]:
+    """Planted-foot leg pose (armature-axis degrees) for a hip offset, solved in the sagittal plane.
+
+    The ankle goes to (foot_y, p.ankle + lift); the knee bends forward; the foot stays flat
+    (plus `foot_pitch`, + = toes down). Keeps feet on the base whatever the hips do, so clips
+    never push a shoe through the stone (see `clearance`).
+    """
+    l1, l2 = p.hip - p.knee, p.knee - p.ankle
+    dy = foot_y - hips[1]
+    dz = (p.ankle + lift) - (p.hip + hips[2])
+    d = min(math.hypot(dy, dz), (l1 + l2) * 0.9999)
+    phi = math.atan2(dy, -dz)  # direction hip->ankle, 0 = straight down, + = forward
+    alpha = math.acos(max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))))
+    beta = math.acos(max(-1.0, min(1.0, (l2 * l2 + d * d - l1 * l1) / (2 * l2 * d))))
+    thigh = phi + alpha
+    shin = -(alpha + beta)
+    foot = -(thigh + shin)
+    deg = math.degrees
+    return {f'Thigh_{side}': (deg(thigh), 0, 0), f'Shin_{side}': (deg(shin), 0, 0), f'Foot_{side}': (deg(foot) + foot_pitch, 0, 0)}
 
 
 def add_anchor(bones: list[BoneSpec], name: str, parent: str, head, tail) -> None:
@@ -353,6 +393,10 @@ class Clip:
     offsets: dict[int, dict[str, tuple[float, float, float]]] = field(default_factory=dict)  # armature-space translation
     loop: bool = False
     markers: dict[str, int] = field(default_factory=dict)  # e.g. {'impact': 9}
+    # Extra keys for a SUBSET of bones (e.g. IK-solved legs between two full keys). They refine one
+    # chain's curve without changing how the rest of the body interpolates.
+    partial: dict[int, Pose] = field(default_factory=dict)
+    partial_offsets: dict[int, dict[str, tuple[float, float, float]]] = field(default_factory=dict)
 
 
 def _rest_rotation(arm_obj, bone_name) -> Quaternion:
@@ -389,6 +433,17 @@ def author_clips(arm_obj: bpy.types.Object, clips: list[Clip]) -> None:
                 pb.location = _local_offset(arm_obj, name, offsets.get(name, (0, 0, 0)))
                 pb.keyframe_insert('rotation_quaternion', frame=frame)
                 pb.keyframe_insert('location', frame=frame)
+        for frame, partial in sorted(clip.partial.items()):
+            if frame in clip.keys:
+                continue
+            for name, degrees in partial.items():
+                pb = arm_obj.pose.bones[name]
+                pb.rotation_quaternion = _local_rotation(arm_obj, name, degrees)
+                pb.keyframe_insert('rotation_quaternion', frame=frame)
+            for name, offset in clip.partial_offsets.get(frame, {}).items():
+                pb = arm_obj.pose.bones[name]
+                pb.location = _local_offset(arm_obj, name, offset)
+                pb.keyframe_insert('location', frame=frame)
         track = arm_obj.animation_data.nla_tracks.new()
         track.name = clip.name
         strip = track.strips.new(clip.name, frames[0], action)
@@ -398,6 +453,43 @@ def author_clips(arm_obj: bpy.types.Object, clips: list[Clip]) -> None:
             pb = arm_obj.pose.bones[name]
             pb.rotation_quaternion = Quaternion()
             pb.location = Vector()
+
+
+def clearance(arm_obj, body, clips: list[Clip], floor: float, exempt=('Root',)) -> dict[str, tuple[float, str]]:
+    """Lowest world Z reached by each clip (excluding `exempt` bones) and the bone responsible.
+
+    Evaluates the skinned mesh at every key and in-between frame, so a kneel that pushes the
+    robe through the stone base is caught here instead of in the browser.
+    """
+    names = {g.index: g.name for g in body.vertex_groups}
+    owner = [names[v.groups[0].group] for v in body.data.vertices]
+    ad = arm_obj.animation_data
+    for t in ad.nla_tracks:
+        t.mute = True
+    scene = bpy.context.scene
+    result = {}
+    for clip in clips:
+        ad.action = bpy.data.actions[clip.name]
+        if hasattr(ad, 'action_slot') and ad.action_slot is None and ad.action.slots:
+            ad.action_slot = ad.action.slots[0]
+        lowest = (math.inf, '')
+        for frame in range(min(clip.keys), max(clip.keys) + 1):
+            scene.frame_set(frame)
+            mesh = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+            for v, bone in zip(mesh.vertices, owner):
+                if bone not in exempt and v.co.z < lowest[0]:
+                    lowest = (v.co.z, f'{bone}@{frame}')
+            body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+        result[clip.name] = (round(lowest[0], 4), lowest[1])
+    ad.action = None
+    for t in ad.nla_tracks:
+        t.mute = False
+    scene.frame_set(1)
+    bad = {k: v for k, v in result.items() if v[0] < floor - 0.004}
+    print('CC_CLEARANCE ' + json.dumps(result))
+    if bad:
+        print(f'CC_CLEARANCE_FAIL below floor {floor}: {bad}')
+    return bad
 
 
 # --------------------------------------------------------------------------------------
@@ -439,12 +531,13 @@ def export(name: str, arm_obj, body, clips: list[Clip], blend_path: Path, glb_pa
     tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
     manifest = {
         'asset': name,
-        'generator': 'tools/blender/' + name.lower() + '.py via cc_rig.py',
+        'generator': f'tools/blender/pieces/{glb_path.stem}.py via cc_rig.py',
         'blender': bpy.app.version_string,
         'fps': FPS,
         'bones': [b.name for b in arm_obj.data.bones],
         'materials': [m.name for m in body.data.materials],
         'triangles': tris,
+        'height': round(max(v.co.z for v in body.data.vertices), 4),
         'clips': {
             c.name: {
                 'duration': (max(c.keys) - min(c.keys)) / FPS,
