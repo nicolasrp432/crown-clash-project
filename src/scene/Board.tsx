@@ -184,6 +184,7 @@ export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare,
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, SURFACE_Y, 0]}
+        userData={{ playSurface: true }}
         receiveShadow
         onClick={e => { e.stopPropagation(); if (!isTap(e)) return; const sq = pointToSquare(e.point.x, e.point.z); if (sq) onSquare(sq); }}
         onPointerMove={e => setHover(pointToSquare(e.point.x, e.point.z))}

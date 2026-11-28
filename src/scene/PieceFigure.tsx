@@ -1,13 +1,10 @@
-import { BlenderPawn } from './BlenderPawn';
 import type { Color, PieceSymbol } from 'chess.js';
 
 export type PieceFigureProps = { type: PieceSymbol; color: Color };
 
-// Procedural placeholders — switch each shape for a rigged GLB later.
+// Procedural fallback: used for pieces without a Blender character yet, while a GLB loads,
+// or if it fails to load (see characters/registry.ts).
 export function PieceFigure({ type, color }: PieceFigureProps) {
-  if (type === 'p' && import.meta.env.VITE_USE_GLB_PAWN === 'true') {
-    return <BlenderPawn color={color} />;
-  }
   const armor = color === 'w' ? '#e9dec7' : '#456e7e';
   const trim = color === 'w' ? '#b98347' : '#9ed2ce';
   const shadow = color === 'w' ? '#4c4350' : '#20303b';

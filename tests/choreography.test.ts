@@ -25,4 +25,13 @@ describe('battle choreography schedule', () => {
     expect(fast[0].at).toBe(0);
     expect(fast.find(c => c.cue === 'impact')!.at).toBeCloseTo(0.425);
   });
+
+  it('can hold despawn so a Defeat clip lands before the fade', () => {
+    const spec = CHOREOGRAPHIES['light-melee'];
+    const s = buildCueSchedule(spec, 0.4, 1, 1.0);
+    const at = Object.fromEntries(s.map(c => [c.cue, c.at]));
+    expect(at.despawn - at.impact).toBeCloseTo(1.0);
+    expect(at.complete - at.despawn).toBeCloseTo(CAMERA_RETURN);
+    expect(s.map(c => c.cue)).toEqual(['windup', 'attack', 'impact', 'reaction', 'despawn', 'complete']);
+  });
 });

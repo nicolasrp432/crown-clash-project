@@ -1,0 +1,81 @@
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import type { PieceSymbol } from 'chess.js';
+import { CharacterModel } from '../scene/characters/CharacterModel';
+import type { CharacterAnimator, ClipName } from '../scene/characters/CharacterAnimator';
+import { CHARACTER_ASSETS } from '../scene/characters/registry';
+
+const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Hit', 'Defeat', 'Victory'];
+
+/**
+ * Dev-only animation viewer: `/?viewer=pawn`. Both factions side by side, every clip on demand,
+ * and `window.__cc.viewer.pose(clip, seconds)` to freeze exact frames for tools/qa.
+ */
+export function CharacterViewer({ type }: { type: PieceSymbol }) {
+  const asset = CHARACTER_ASSETS[type];
+  const animators = useRef<(CharacterAnimator | null)[]>([null, null]);
+  const [clip, setClip] = useState<ClipName>('Idle');
+  const [ready, setReady] = useState(0);
+
+  useEffect(() => {
+    const w = window as unknown as { __cc?: Record<string, unknown> };
+    w.__cc = {
+      ...w.__cc,
+      viewer: {
+        ready: () => animators.current.every(Boolean),
+        clips: () => animators.current[0] ? CLIPS.filter(c => animators.current[0]!.has(c)) : [],
+        pose: (name: ClipName, t: number) => animators.current.every(a => a?.pose(name, t)),
+        play: (name: ClipName) => { animators.current.forEach(a => { a?.resume(); a?.play(name); }); setClip(name); },
+      },
+    };
+  }, []);
+
+  if (!asset) return <p style={{ padding: 24 }}>No Blender character registered for “{type}”.</p>;
+  const play = (name: ClipName) => {
+    animators.current.forEach(a => { a?.resume(); a?.play(name, { fade: 0.15 }); });
+    setClip(name);
+  };
+  const impact = asset.manifest.clips.Attack?.impactTime;
+
+  return (
+    <main style={{ height: '100vh', display: 'grid', gridTemplateRows: 'auto 1fr', background: '#0b1018', color: '#eaddc8' }}>
+      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: 12, alignItems: 'center', fontSize: 13 }}>
+        <strong style={{ fontFamily: 'Cinzel, serif', letterSpacing: '.08em', marginRight: 8 }}>{asset.manifest.asset} · viewer</strong>
+        {CLIPS.map(name => (
+          <button key={name} onClick={() => play(name)} aria-pressed={clip === name}
+            style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #9f8156', background: clip === name ? '#b58a50' : 'transparent', color: clip === name ? '#111a27' : '#eaddc8' }}>
+            {name} {asset.manifest.clips[name] ? `${asset.manifest.clips[name].duration.toFixed(2)}s` : '—'}
+          </button>
+        ))}
+        <span style={{ marginLeft: 'auto', color: '#8c9ead' }}>
+          {asset.manifest.triangles} tris · {(asset.manifest.glbBytes / 1024).toFixed(0)} KiB{impact !== undefined ? ` · impact @ ${impact.toFixed(3)}s` : ''} · {ready}/2 loaded
+        </span>
+      </header>
+      <Canvas shadows camera={{ position: [0, 1.0, 2.6], fov: 35 }} dpr={[1, 2]}>
+        <color attach="background" args={['#0b1018']} />
+        <hemisphereLight args={['#c9c2b0', '#1a2233', 0.6]} />
+        <directionalLight position={[-2, 4, 3]} intensity={2.6} color="#ffdcae" castShadow shadow-mapSize={[1024, 1024]} />
+        <directionalLight position={[2, 2, -3]} intensity={1.2} color="#5fa3b0" />
+        <Environment resolution={128} frames={1} environmentIntensity={0.55}>
+          <Lightformer form="rect" intensity={2.2} color="#ffd6a0" position={[-4, 5, 4]} scale={[6, 3, 1]} target={[0, 0, 0]} />
+          <Lightformer form="rect" intensity={1.4} color="#5fa3b0" position={[5, 3, -5]} scale={[5, 2, 1]} target={[0, 0, 0]} />
+          <Lightformer form="rect" intensity={1.1} color="#c8d4e6" position={[0, 7, 1]} scale={[10, 6, 1]} target={[0, 0, 0]} />
+        </Environment>
+        <Suspense fallback={null}>
+          {(['w', 'b'] as const).map((color, i) => (
+            <group key={color} position={[i === 0 ? -0.45 : 0.45, 0, 0]} rotation={[0, Math.PI, 0]}>
+              <CharacterModel asset={asset} color={color} onAnimator={a => { animators.current[i] = a; setReady(animators.current.filter(Boolean).length); }} />
+            </group>
+          ))}
+        </Suspense>
+        <ContactShadows position={[0, 0.001, 0]} opacity={0.6} scale={4} blur={2.2} far={1.5} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <circleGeometry args={[2.2, 48]} />
+          <meshStandardMaterial color="#2a2520" roughness={0.9} />
+        </mesh>
+        <OrbitControls target={[0, 0.45, 0]} enablePan={false} minDistance={1.2} maxDistance={5} />
+      </Canvas>
+    </main>
+  );
+}

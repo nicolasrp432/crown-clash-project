@@ -8,7 +8,11 @@ import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMoti
 import { BASE_Y, buildTravel } from '../scene/motion';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { createGlowTexture } from '../scene/textures';
+import { impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
+
+/** Time a defender with a Defeat clip needs between impact and fading out (recoil → kneel → slump). */
+const DEFEAT_HOLD = 1.0;
 
 const SPARKS = 16;
 
@@ -149,7 +153,11 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     let occludersRestored = false;
     const restoreOccluders = () => { if (!occludersRestored) { occludersRestored = true; fadeActors(occluders, 1, 0.45); } };
 
-    const schedule = buildCueSchedule(spec, approach);
+    // Blender characters drive their own bodies with clips; procedural figures use body tweens.
+    const attackClips = A.anim?.has('Attack') ? A.anim : undefined;
+    const defenderClips = D.anim?.has('Defeat') ? D.anim : undefined;
+
+    const schedule = buildCueSchedule(spec, approach, 1, defenderClips ? DEFEAT_HOLD : 0);
     const at = Object.fromEntries(schedule.map(c => [c.cue, c.at])) as Record<(typeof schedule)[number]['cue'], number>;
     for (const { cue, at: time } of schedule) {
       tl.call(() => {
@@ -160,17 +168,25 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
 
     // Defender notices and braces.
     const notice = Math.max(0, approach - 0.35);
-    tl.to(D.root.rotation, { y: nearestAngle(D.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.3, ease: 'power2.inOut' }, notice)
-      .to(D.body.rotation, { x: 0.12, duration: 0.25, ease: 'power2.out' }, notice + 0.1);
+    tl.to(D.root.rotation, { y: nearestAngle(D.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.3, ease: 'power2.inOut' }, notice);
+    if (!defenderClips) tl.to(D.body.rotation, { x: 0.12, duration: 0.25, ease: 'power2.out' }, notice + 0.1);
 
-    // Windup → attack → impact.
+    // Windup → attack → impact. The lunge moves the whole miniature; the swing is the clip's job.
     const windup = at.attack - at.windup;
     const strike = at.impact - at.attack;
-    tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
-      .to(A.body.scale, { x: 1.05, y: 0.92, z: 1.05, duration: windup, ease: 'power2.out' }, at.windup)
-      .to(A.root.position, { x: sx + dirX * 0.3, z: sz + dirZ * 0.3, duration: strike, ease: 'power3.in' }, at.attack)
-      .to(A.body.rotation, { x: -0.55, duration: strike, ease: 'power3.in' }, at.attack)
-      .to(A.body.scale, { x: 0.97, y: 1.07, z: 0.97, duration: strike, ease: 'power2.in' }, at.attack);
+    // Clips already push the hips into the blow, so the miniature itself lunges less.
+    const lunge = attackClips ? 0.08 : 0.3;
+    tl.to(A.root.position, { x: sx + dirX * lunge, z: sz + dirZ * lunge, duration: strike, ease: 'power3.in' }, at.attack);
+    if (attackClips) {
+      // Start Attack so its authored contact frame lands exactly on the impact cue.
+      const contact = impactTime(duel.attacker.type) ?? attackClips.duration('Attack') * 0.4;
+      tl.call(() => attackClips.play('Attack', { fade: 0.1 }), [], Math.max(at.windup, at.impact - contact));
+    } else {
+      tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
+        .to(A.body.scale, { x: 1.05, y: 0.92, z: 1.05, duration: windup, ease: 'power2.out' }, at.windup)
+        .to(A.body.rotation, { x: -0.55, duration: strike, ease: 'power3.in' }, at.attack)
+        .to(A.body.scale, { x: 0.97, y: 1.07, z: 0.97, duration: strike, ease: 'power2.in' }, at.attack);
+    }
 
     // Impact: flash, sparks, shake, hit-flash on the defender.
     const ix = tx - dirX * 0.32, iz = tz - dirZ * 0.32;
@@ -200,23 +216,38 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
       });
     }, [], at.impact);
 
-    // Knock-back, topple, fade.
+    // Knock-back, then Hit → Defeat clips (or a procedural topple), then fade.
     const fall = at.despawn - at.reaction;
-    tl.to(D.root.position, { x: tx + dirX * 0.3, z: tz + dirZ * 0.3, duration: 0.16, ease: 'power2.out' }, at.impact)
-      .to(D.body.rotation, { x: 0.55, duration: 0.14, ease: 'power2.out' }, at.impact)
-      .to(D.body.rotation, { x: 1.5, duration: fall * 0.6, ease: 'bounce.out' }, at.reaction)
-      .to(D.body.scale, { x: 0.9, y: 0.9, z: 0.9, duration: fall, ease: 'power1.in' }, at.reaction);
+    tl.to(D.root.position, { x: tx + dirX * 0.3, z: tz + dirZ * 0.3, duration: 0.16, ease: 'power2.out' }, at.impact);
+    let fadeStart: number, fadeLength: number;
+    if (defenderClips) {
+      tl.call(() => defenderClips.play('Hit', { fade: 0.05 }), [], at.impact)
+        // Skip Defeat's own recoil: Hit already sold the blow.
+        .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35 }), [], at.impact + 0.2);
+      fadeLength = 0.32;
+      fadeStart = at.despawn - fadeLength;
+    } else {
+      tl.to(D.body.rotation, { x: 0.55, duration: 0.14, ease: 'power2.out' }, at.impact)
+        .to(D.body.rotation, { x: 1.5, duration: fall * 0.6, ease: 'bounce.out' }, at.reaction)
+        .to(D.body.scale, { x: 0.9, y: 0.9, z: 0.9, duration: fall, ease: 'power1.in' }, at.reaction);
+      fadeStart = at.reaction + fall * 0.45;
+      fadeLength = fall * 0.5;
+    }
     const fade = { o: 1 };
-    tl.call(() => defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; }), [], at.reaction + fall * 0.45)
+    tl.call(() => defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; }), [], fadeStart)
       .to(fade, {
-        o: 0, duration: fall * 0.5, ease: 'power1.in',
+        o: 0, duration: fadeLength, ease: 'power1.in',
         onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }),
-      }, at.reaction + fall * 0.45);
+      }, fadeStart);
 
-    // Attacker recovers with a small victorious hop.
-    tl.to(A.body.rotation, { x: 0, duration: 0.3, ease: 'power2.out' }, at.impact + 0.12)
-      .to(A.body.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(2)' }, at.impact + 0.12)
-      .to(A.body.position, { y: 0.13, duration: 0.13, ease: 'power2.out', yoyo: true, repeat: 1 }, at.reaction + 0.12);
+    // Attacker: Victory clip once the defeated is gone, or a small procedural hop.
+    if (attackClips?.has('Victory')) {
+      tl.call(() => attackClips.play('Victory', { fade: 0.15 }), [], at.despawn + 0.05);
+    } else {
+      tl.to(A.body.rotation, { x: 0, duration: 0.3, ease: 'power2.out' }, at.impact + 0.12)
+        .to(A.body.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(2)' }, at.impact + 0.12)
+        .to(A.body.position, { y: 0.13, duration: 0.13, ease: 'power2.out', yoyo: true, repeat: 1 }, at.reaction + 0.12);
+    }
 
     return () => {
       tl.kill();
@@ -229,6 +260,7 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
           const handle = actorRegistry.get(id);
           if (!handle) continue;
           gsap.killTweensOf([handle.root.position, handle.root.rotation, handle.body.position, handle.body.rotation, handle.body.scale]);
+          handle.anim?.play('Idle', { fade: 0.15 });
           setTravel(id, buildTravel(handle, basePosition(handle.actor.square), {
             type: handle.actor.type, kind: 'restore', reduced, endFacing: facingFor(handle.actor),
           }));

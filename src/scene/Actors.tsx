@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { AdditiveBlending, Color, type Group, type Mesh, type MeshStandardMaterial, type Sprite, type SpriteMaterial, type Texture } from 'three';
 import { gsap } from 'gsap';
@@ -7,6 +7,10 @@ import type { Actor, ActorSnapshot, PlyEffect } from '../chess/actors';
 import { squareToWorld } from '../chess/coords';
 import { useGameStore, type HistoryChange } from '../chess/store';
 import { PieceFigure } from './PieceFigure';
+import { pointToSquare } from './Board';
+import { CharacterErrorBoundary, CharacterModel } from './characters/CharacterModel';
+import type { CharacterAnimator } from './characters/CharacterAnimator';
+import { characterAsset } from './characters/registry';
 import { actorRegistry, prefersReducedMotion, type ActorHandle } from './sceneBus';
 import { BASE_Y, buildAppear, buildTravel, type TravelKind } from './motion';
 import { createGlowTexture } from './textures';
@@ -68,12 +72,13 @@ type ActorViewProps = {
   onSelect: (square: Square) => void;
   onHover: (square: Square | null) => void;
   isActionable: (square: Square) => boolean;
+  isLegalTarget: (square: Square) => boolean;
   inCheck: boolean;
 };
 
 const CHECK_TINT = new Color('#c0262a');
 
-function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActionable, inCheck }: ActorViewProps) {
+function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActionable, isLegalTarget, inCheck }: ActorViewProps) {
   const root = useRef<Group>(null);
   const lift = useRef<Group>(null);
   const body = useRef<Group>(null);
@@ -82,11 +87,18 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   const context = useRef({ change, lastPly });
   context.current = { change, lastPly };
   const phase = useRef(Math.random() * Math.PI * 2);
+  const handleRef = useRef<ActorHandle | null>(null);
+  const animator = useRef<CharacterAnimator | null>(null);
+  const onAnimator = (a: CharacterAnimator | null) => {
+    animator.current = a;
+    if (handleRef.current) handleRef.current.anim = a ?? undefined;
+  };
 
   // Registration + initial placement (no animation on first load).
   useLayoutEffect(() => {
     const r = root.current!, b = body.current!;
-    const handle: ActorHandle = { actor, root: r, body: b, facing: facingFor(actor) };
+    const handle: ActorHandle = { actor, root: r, body: b, facing: facingFor(actor), anim: animator.current ?? undefined };
+    handleRef.current = handle;
     actorRegistry.register(handle);
     if (placedSquare.current === null) {
       r.position.set(...basePosition(actor.square));
@@ -148,16 +160,27 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     const t = clock.elapsedTime;
     const target = selected ? 0.09 + 0.025 * Math.sin(t * 3.2) : 0;
     l.position.y += (target - l.position.y) * Math.min(1, delta * 12);
-    l.scale.y = 1 + 0.012 * Math.sin(t * 2.1 + phase.current);
+    // Procedural figures breathe here; Blender characters breathe in their Idle clip.
+    l.scale.y = animator.current ? 1 : 1 + 0.012 * Math.sin(t * 2.1 + phase.current);
   });
 
   // A piece you can't act on lets the click fall through to the square behind it,
   // so tall pieces never block selecting an empty target further back.
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (!isActionable(actor.square)) return;
+    // A piece standing in front of a legal destination must not steal the click:
+    // if the ray also reaches a legal target square on the board, the square wins.
+    if (!isLegalTarget(actor.square)) {
+      const surface = e.intersections.find(i => i.object.userData.playSurface);
+      const behind = surface && pointToSquare(surface.point.x, surface.point.z);
+      if (behind && behind !== actor.square && isLegalTarget(behind)) return;
+    }
     e.stopPropagation();
     if (e.delta < 6) onSelect(actor.square);
   };
+
+  const asset = characterAsset(actor.type);
+  const figure = <PieceFigure type={actor.type} color={actor.color} />;
 
   return (
     <group
@@ -168,8 +191,18 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     >
       <group ref={lift}>
         <group ref={body}>
-          <PieceFigure type={actor.type} color={actor.color} />
+          {asset ? (
+            <CharacterErrorBoundary fallback={figure}>
+              <Suspense fallback={figure}>
+                <CharacterModel key={`${actor.type}-${actor.color}`} asset={asset} color={actor.color} onAnimator={onAnimator} />
+              </Suspense>
+            </CharacterErrorBoundary>
+          ) : figure}
         </group>
+        {/* Cheap picking volume: clicks never raycast skinned geometry. */}
+        <mesh visible={false} position={[0, 0.45, 0]}>
+          <cylinderGeometry args={[0.24, 0.3, 0.9, 10]} />
+        </mesh>
         {inCheck && <CheckHalo />}
       </group>
     </group>
@@ -182,10 +215,11 @@ type ActorLayerProps = {
   onSelect: (square: Square) => void;
   onHover: (square: Square | null) => void;
   isActionable: (square: Square) => boolean;
+  isLegalTarget: (square: Square) => boolean;
   checkSquare: Square | null;
 };
 
-export function ActorLayer({ snapshot, selected, onSelect, onHover, isActionable, checkSquare }: ActorLayerProps) {
+export function ActorLayer({ snapshot, selected, onSelect, onHover, isActionable, isLegalTarget, checkSquare }: ActorLayerProps) {
   const change = useGameStore(s => s.change);
   const motion = useGameStore(s => s.motion);
 
@@ -213,6 +247,7 @@ export function ActorLayer({ snapshot, selected, onSelect, onHover, isActionable
         onSelect={onSelect}
         onHover={onHover}
         isActionable={isActionable}
+        isLegalTarget={isLegalTarget}
         inCheck={checkSquare === actor.square}
       />
     ))}

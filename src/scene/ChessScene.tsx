@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Environment, Lightformer } from '@react-three/drei';
 import type { Square } from 'chess.js';
 import { Vector3, type PointLight } from 'three';
 import { squareToWorld } from '../chess/coords';
@@ -27,6 +28,14 @@ function Atmosphere() {
   return <>
     <color attach="background" args={[BACKGROUND]} />
     <fog attach="fog" args={[BACKGROUND, distance + 1.5, distance + 17]} />
+    {/* Reflection environment for metals, rendered once locally (no HDRI download). */}
+    <Environment resolution={128} frames={1} environmentIntensity={0.55}>
+      <color attach="background" args={['#0d121b']} />
+      <Lightformer form="rect" intensity={2.2} color="#ffd6a0" position={[-4, 5, 4]} scale={[6, 3, 1]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={1.4} color="#5fa3b0" position={[5, 3, -5]} scale={[5, 2, 1]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={1.1} color="#c8d4e6" position={[0, 7, 1]} scale={[10, 6, 1]} target={[0, 0, 0]} />
+      <Lightformer form="ring" intensity={1.2} color="#ff9a4a" position={[0, 6, 0]} scale={4} target={[0, 0, 0]} />
+    </Environment>
     <hemisphereLight args={['#c9c2b0', '#1a2233', 0.55]} />
     <ambientLight intensity={0.18} color="#8fa3bd" />
     {/* Warm key light, the only shadow caster. */}
@@ -55,10 +64,14 @@ function Atmosphere() {
 
 /** Dev-only hooks for tools/qa: project a square to CSS pixels inside the canvas. */
 function DebugBridge() {
-  const { camera, size } = useThree();
+  const { camera, size, gl } = useThree();
   const w = window as unknown as { __cc?: Record<string, unknown> };
   w.__cc = {
     ...w.__cc,
+    /** Real renderer counters for the last frame (draw calls, triangles, programs, geometries). */
+    renderInfo() {
+      return { calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
+    },
     hasPiece(square: Square) {
       return deriveActors(useGameStore.getState().history).bySquare.has(square);
     },
@@ -101,6 +114,7 @@ function Battlefield() {
     const { game: g, legalTargets: targets, interactive: canAct } = pointerTargets.current;
     return canAct && !g.isGameOver() && (g.get(square)?.color === g.turn() || targets.some(t => t.square === square));
   };
+  const isLegalTarget = (square: Square) => pointerTargets.current.legalTargets.some(t => t.square === square);
   const hovered = useRef<{ board: Square | null; actor: Square | null }>({ board: null, actor: null });
   const refreshCursor = () => {
     const { board, actor } = hovered.current;
@@ -119,7 +133,7 @@ function Battlefield() {
       onSquare={select}
       onHover={onBoardHover}
     />
-    <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} checkSquare={checkSquare} />
+    <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} isLegalTarget={isLegalTarget} checkSquare={checkSquare} />
     {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} />}
     <CameraRig interactive={interactive} />
     {import.meta.env.DEV && <DebugBridge />}

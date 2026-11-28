@@ -1,5 +1,6 @@
 import type { Group } from 'three';
 import type { Actor, ActorId } from '../chess/actors';
+import type { CharacterAnimator } from './characters/CharacterAnimator';
 
 /**
  * Imperative bridge between scene systems (actors, camera, battle director).
@@ -14,6 +15,8 @@ export type ActorHandle = {
   body: Group;
   /** Rotation Y that faces the enemy side (white 0, black π). */
   facing: number;
+  /** Present when the actor is a Blender character with clips (F2). */
+  anim?: CharacterAnimator;
 };
 
 const actors = new Map<ActorId, ActorHandle>();

@@ -90,6 +90,10 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   }
 
   const p = PROFILES[options.type];
+  // Characters with clips walk with their own legs: no procedural lean/sway (it would tilt the base).
+  const clips = handle.anim?.has('Move') ? handle.anim : undefined;
+  const lean = clips ? 0 : p.lean;
+  const sway = clips ? 0 : p.sway;
   const travel = p.duration(dist);
   const footfalls = p.steps(dist);
   const turnDuration = Math.min(0.18, 0.06 + Math.abs(nearestAngle(root.rotation.y, heading) - root.rotation.y) * 0.08);
@@ -102,8 +106,9 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   } else if (options.type === 'q') {
     tl.to(body.rotation, { x: 0.16, duration: anticipation, ease: 'power2.out' }, 0);
   } else {
-    tl.to(body.rotation, { x: p.lean * 0.5, duration: anticipation, ease: 'power1.out' }, 0);
+    tl.to(body.rotation, { x: lean * 0.5, duration: anticipation, ease: 'power1.out' }, 0);
   }
+  if (clips) tl.call(() => clips.play('Move', { fade: 0.12, timeScale: 1.25 }), [], anticipation * 0.5);
 
   // 2. Travel. A single proxy drives position so arcs and easing stay coherent.
   const proxy = { t: 0 };
@@ -116,7 +121,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
       const e = ease(proxy.t);
       const y = to[1] + (from.y - to[1]) * (1 - e) + p.arc(proxy.t, dist);
       root.position.set(from.x + dx * e, y, from.z + dz * e);
-      if (p.sway) body.rotation.z = p.sway * Math.sin(Math.PI * footfalls * proxy.t);
+      if (sway) body.rotation.z = sway * Math.sin(Math.PI * footfalls * proxy.t);
       if (heavy && !options.reduced) {
         const step = Math.floor(proxy.t * footfalls + 0.5);
         if (step !== lastStep && step > 0) { lastStep = step; camera.shake(0.045, 0.16); }
@@ -128,10 +133,11 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
       .to(body.rotation, { x: p.lean, duration: travel * 0.5, ease: 'sine.inOut' }, anticipation)
       .to(body.scale, { x: 1.14, y: 0.82, z: 1.14, duration: 0.07, ease: 'power2.in' }, anticipation + travel - 0.04);
   } else {
-    tl.to(body.rotation, { x: p.lean, duration: travel * 0.4, ease: 'power2.out' }, anticipation);
+    tl.to(body.rotation, { x: lean, duration: travel * 0.4, ease: 'power2.out' }, anticipation);
   }
 
   const arrive = anticipation + travel;
+  if (clips) tl.call(() => { if (clips.current === 'Move') clips.play('Idle', { fade: 0.25 }); }, [], arrive);
   if (options.type === 'n' && !options.reduced) tl.call(() => camera.shake(0.06, 0.18), [], arrive - 0.02);
   if (heavy && !options.reduced) tl.call(() => camera.shake(0.08, 0.22), [], arrive);
 

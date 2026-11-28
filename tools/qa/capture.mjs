@@ -6,7 +6,7 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | castle | all
+ * Scenarios: overview | select | move | capture | cancel | castle | all | viewer [--piece pawn]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -90,12 +90,17 @@ await send('Page.enable');
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', viewport);
 if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: false });
-await send('Page.navigate', { url });
-for (let i = 0; i < 80; i++) { if (await evaluate('!!(window.__cc && window.__cc.squareToScreen)').catch(() => false)) break; await sleep(150); }
+const isViewer = scenario === 'viewer';
+await send('Page.navigate', { url: isViewer ? `${url}/?viewer=${flag('--piece', 'pawn')}` : url });
+const readyCheck = isViewer ? '!!(window.__cc && window.__cc.viewer && window.__cc.viewer.ready())' : '!!(window.__cc && window.__cc.squareToScreen)';
+for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); }
 await sleep(1500);
 
 const scenarios = {
-  async overview() { await shot('overview'); },
+  async overview() {
+    await shot('overview');
+    console.log('render info:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+  },
   async select() {
     await click('g1'); await sleep(450); await shot('select-knight'); await click('g1');
     // Capture markers + check highlight: 1.e4 d5 2.Bb5+ then select c7 pawn's options.
@@ -126,6 +131,18 @@ const scenarios = {
     await sleep(900); await shot('cancel-after-skip');
     console.log('after skip:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'phase', await phase());
   },
+  async viewer() {
+    // Freeze both factions on key frames of every clip (requires the dev viewer route).
+    const poses = { Idle: [0.5], Move: [0.0, 0.17], Attack: [0.21, 0.375, 0.55], Hit: [0.125], Defeat: [0.5, 1.33], Victory: [0.5] };
+    const available = await evaluate('JSON.stringify(window.__cc.viewer.clips())');
+    console.log('clips in browser:', available);
+    for (const [clip, times] of Object.entries(poses)) for (const t of times) {
+      const ok = await evaluate(`window.__cc.viewer.pose(${JSON.stringify(clip)}, ${t})`);
+      if (!ok) throw new Error(`clip ${clip} could not be posed in the browser`);
+      await sleep(250);
+      await shot(`viewer-${clip.toLowerCase()}-${String(Math.round(t * 1000)).padStart(4, '0')}`);
+    }
+  },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
     await move('e1', 'g1'); await frames('castle', 10, 120); await waitIdle(); await shot('castle-after');
@@ -135,7 +152,8 @@ const scenarios = {
 try {
   const list = scenario === 'all' ? Object.keys(scenarios) : [scenario];
   for (const name of list) {
-    await evaluate('window.__cc.store.getState().reset()');
+    if (name === 'viewer' && !isViewer) continue;
+    if (!isViewer) await evaluate('window.__cc.store.getState().reset()');
     await sleep(500);
     await scenarios[name]();
   }
