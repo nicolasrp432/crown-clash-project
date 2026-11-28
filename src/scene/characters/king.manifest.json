@@ -1,0 +1,78 @@
+{
+  "asset": "King",
+  "generator": "tools/blender/pieces/king.py via cc_rig.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Crown",
+    "Shoulder_L",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Shoulder_R",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Weapon_R",
+    "Cape",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R"
+  ],
+  "materials": [
+    "CC_Base",
+    "CC_Cloth",
+    "CC_Trim",
+    "CC_Leather",
+    "CC_Armor",
+    "CC_Skin",
+    "CC_Dark",
+    "CC_Hair",
+    "CC_Gem",
+    "CC_Fur",
+    "CC_Steel"
+  ],
+  "triangles": 7582,
+  "height": 1.076,
+  "clips": {
+    "Idle": {
+      "duration": 2.5,
+      "loop": true
+    },
+    "Move": {
+      "duration": 0.8333333333333334,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.0,
+      "loop": false,
+      "impactTime": 0.4166666666666667
+    },
+    "Hit": {
+      "duration": 0.5833333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 2.0,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.3333333333333333,
+      "loop": false
+    },
+    "Check": {
+      "duration": 1.5,
+      "loop": true
+    }
+  },
+  "glbBytes": 462956
+}
