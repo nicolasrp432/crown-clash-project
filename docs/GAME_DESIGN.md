@@ -7,7 +7,7 @@ Un tablero medieval con piezas antropomórficas que cobran vida. El jugador ve i
 ### Cámara
 
 - **Estratégica:** 3/4 isométrica-pseudoisométrica, blancas abajo, 8×8 legible; puede permitir orbitar con límites solo en escritorio (pendiente).
-- **Selección:** casilla seleccionada con aro dorado; destinos válidos con marcadores esmeralda, distinguiendo capturas con contorno.
+- **Selección:** casilla seleccionada con aro dorado; destinos válidos con destellos dorados en onda; capturas con anillo cobre-carmesí; jaque con halo carmesí sobre el rey (ver ART_DIRECTION).
 - **Captura:** aproximación sobre la casilla del defensor; atacante desde origen simbólico y defensor en destino. Encajar ambos personajes en cuadro; no cambiar de escena WebGL.
 - **Retorno:** transición suave y corta; duración ajustable/omitable. Nunca invertir orientación sin avisar.
 - **Movimiento reducido:** eliminar sacudidas/giros violentos, mostrar impacto con un fundido o halo breve.
@@ -81,7 +81,7 @@ Los tiempos son guías iniciales, no cronogramas definitivos. El contacto no cal
 
 1. Tablero visible y control táctil de movimientos legales.
 2. Una pieza de peón creada en Blender (.blend + .glb) en el tablero, facción clara al menos.
-3. Clips `Idle`, `Attack_A`, `Hit`, `Defeat` mínimos importados.
+3. Clips `Idle`, `Attack`, `Hit`, `Defeat` mínimos importados.
 4. Captura e4xd5 reproducida, sin commit hasta final o skip.
 5. No congelar navegador durante batalla; si se omite, completar una sola vez.
 6. Probar en un móvil real, documentar limitaciones.

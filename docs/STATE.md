@@ -61,9 +61,25 @@ Después verificar `.blend` y `.glb`, activar `VITE_USE_GLB_PAWN=true` y probar 
 - El proyecto no es repositorio git.
 - El plan por fases para terminar el MVP está en `docs/ROADMAP.md`.
 
+## F1 completada (2026-11-28)
+
+**Hechos demostrados:**
+
+- `npm run typecheck` OK · `npm test` **28/28** (actors 7, chess 15, choreography 6) · `npm run build` OK (JS 1,27 MB, aviso de chunk pendiente para F7).
+- QA en Chrome headless con clics reales (`tools/qa/capture.mjs`), escritorio 1366×900 y móvil 390×844:
+  - `move`: e2-e4 con pasos; Cg8-f6 en salto con arco.
+  - `castle`: rey y torre viajan, cada uno con su id; la torre lleva retardo.
+  - `capture`: e4 d5 exd5 → aproximación, plano bajo sin oclusión, chispas, el defensor cae y se desvanece, historial `[e4,d5,exd5]` una sola vez.
+  - `cancel`: undo a mitad de duelo → historial `[e4,d5]` y actores restaurados; doble skip → una sola confirmación, fase `idle`.
+  - `select`: destinos dorados; en jaque, halo carmesí y armadura del rey pulsando, visibles por encima de los peones.
+- El puente de depuración `window.__cc` no aparece en el build de producción (grep comprobado).
+- Git en `main`, con commits por paso.
+
+**No verificado:** framerate en dispositivos reales; Safari iOS; interacción táctil real (solo emulación de viewport). Swiftshader hace que los tiempos de las capturas no representen la velocidad real.
+
 ## Próximo hito inequívoco
 
-**F1 (CC-010 → CC-014)**: identidad estable de piezas y movimiento animado. Después F2 (pipeline de personajes con rig compartido). Ver `docs/ROADMAP.md`.
+**F2**: CC-031 (`tools/blender/cc_rig.py`) → CC-032 (peón con 6 clips, headless Blender 5.2.2) → CC-033 (`CharacterActor` con clips verificados en navegador). Ver `docs/TASKS.md`.
 
 ## Plantilla de actualización para agentes
 

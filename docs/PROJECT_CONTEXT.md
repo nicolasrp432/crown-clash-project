@@ -35,7 +35,7 @@ Debe existir reconocimiento instantáneo de tipo de pieza y bando. Nada de cinem
 - Quien recuerda Battle Chess y quiere una alternativa web moderna.
 - Público móvil que necesita controles simples, botones amplios y cargas cortas.
 - Modo **2 jugadores locales** en primer prototipo.
-- **CPU con Stockfish WASM** después de validar la vertical slice, sin backend obligatorio.
+- **CPU con motor propio o MIT** (interfaz `ChessAIEngine`, ADR-0006) después de validar la vertical slice, sin backend.
 - Multijugador online, cosméticos, rankings y perfiles: no son MVP.
 
 ## Alcance funcional del MVP
@@ -45,7 +45,7 @@ Debe existir reconocimiento instantáneo de tipo de pieza y bando. Nada de cinem
 - Elegir pieza, iluminar destinos, mover con ratón/táctil.
 - Historial con posibilidad de deshacer, reiniciar, modo 2P local.
 - Un personaje visual por cada clase de pieza (6) y variantes de materiales por bando.
-- Contrato de clips `Idle`, `Move`, `Attack_A`, `Hit`, `Defeat`, `Victory`.
+- Contrato de clips `Idle`, `Move`, `Attack`, `Hit`, `Defeat`, `Victory`.
 - Coreografías por familias: melee, pesado, carga, arcano, reina. Combate modular y saltables.
 - HUD, mensajes de jaque, resultado, opciones de sonido/calidad, móvil.
 - IA configurable local en fase MVP posterior a vertical slice.
@@ -59,7 +59,7 @@ Debe existir reconocimiento instantáneo de tipo de pieza y bando. Nada de cinem
 - Zustand para estado del juego, chess.js para legalidad.
 - GSAP para movimiento de cámaras y coreografías; Three AnimationMixer para clips GLB.
 - Blender + Python para geometría, rigging y exportación glTF/GLB. MCP for Blender comunitario cuando esté instalado en la máquina.
-- Stockfish WASM en Worker, cuando llegue CC-060.
+- IA en Web Worker tras la interfaz `ChessAIEngine` (CC-060). Stockfish descartado por licencia (ADR-0006).
 - Vitest para tests. Vercel opcional más adelante; NO publicar por defecto.
 
 ## Branding y dirección artística

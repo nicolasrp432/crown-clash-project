@@ -73,7 +73,7 @@ El asistente de configuración permite elegir Codex, Cursor, Claude Code u otros
 - GSAP para coreografías 3D y movimiento de cámara.
 - Blender para los personajes: `.blend` como fuente, `.glb` para runtime.
 - Vitest para pruebas automatizadas.
-- Stockfish WASM en un Web Worker: **planeado, todavía no integrado**.
+- IA propia (minimax + alfa-beta) en un Web Worker tras la interfaz `ChessAIEngine`: **planeada** (ADR-0006).
 
 ## Estructura
 

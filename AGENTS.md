@@ -7,7 +7,7 @@ Lee este archivo ANTES de editar cualquier cosa. Esta es la entrada común para 
 1. `docs/PROJECT_CONTEXT.md`: visión y límites de producto.
 2. `docs/STATE.md`: qué existe y cuál es el siguiente hito.
 3. `docs/ARCHITECTURE.md`: capas, contratos y transición de estados.
-4. `docs/GAME_DESIGN.md`: identidad, gameplay, personajes y cámara.
+4. `docs/GAME_DESIGN.md`: identidad, gameplay, personajes y cámara. `docs/ART_DIRECTION.md` y `docs/references/` para lo visual (ADR-0004).
 5. `docs/ASSET_CONTRACT.md` y `docs/BLENDER_MCP.md` al tocar 3D.
 6. `docs/TASKS.md` antes de elegir una tarea; `docs/adr/` ante decisiones estructurales.
 
@@ -42,6 +42,8 @@ npm test
 npm run build
 ```
 
+Cambios visuales: con `npm run dev -- --port 5199 --strictPort` levantado, ejecuta `npm run qa -- <overview|select|move|capture|cancel|castle|all> [--mobile]` y revisa las capturas en `qa-shots/`. El arnés hace clics reales en el canvas.
+
 En un cambio Blender: generar `.blend` y `.glb`, verificar apertura, animaciones exportadas y orientación en Three.js; si Blender no está disponible, marcar **NO VERIFICADO**.
 
 ## Jerarquía de objetivos
@@ -49,7 +51,7 @@ En un cambio Blender: generar `.blend` y `.glb`, verificar apertura, animaciones
 1. Motor correcto y robusto (incluye capturas especiales).
 2. Una vertical slice con peón GLB y duelo animado end-to-end.
 3. Interacción móvil, calidad adaptable, UX accesible.
-4. El resto de las piezas; luego CPU Stockfish; luego contenido adicional.
+4. El resto de las piezas; luego CPU (`ChessAIEngine`, sin Stockfish); luego contenido adicional.
 
 ## Formato breve de handoff
 

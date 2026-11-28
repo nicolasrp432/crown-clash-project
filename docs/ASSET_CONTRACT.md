@@ -27,7 +27,7 @@ Nombres EXACTOS con mayúsculas (contrato runtime):
 |---|---|---|
 | `Idle` | sí | respiración/espera; bajo coste |
 | `Move` | sí | desplazamiento sin mover el origen lógicamente |
-| `Attack_A` | no | ataque principal |
+| `Attack` | no | ataque principal (alias transitorio aceptado: `Attack_A`, ver ADR-0005) |
 | `Hit` | no | reacción al impacto |
 | `Defeat` | no | retirada/desmayo al perder |
 | `Victory` | no | celebración breve |

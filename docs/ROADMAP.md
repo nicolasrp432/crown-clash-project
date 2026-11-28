@@ -29,7 +29,7 @@ Todo lo que no empuje uno de esos 8 puntos queda fuera (ver final).
 
 Cada fase termina con algo jugable y verificado en navegador. Orden pensado para no rehacer trabajo: identidad de piezas → pipeline de personajes → combate → resto.
 
-### F1 — Tablero vivo (identidad, movimiento, feedback, cámara)
+### F1 — Tablero vivo (identidad, movimiento, feedback, cámara) — ✅ HECHO 2026-11-28
 
 | ID | Entrega |
 |---|---|
@@ -43,13 +43,13 @@ Cada fase termina con algo jugable y verificado en navegador. Orden pensado para
 
 ### F2 — Pipeline de personajes Blender
 
-Decisión propuesta (ADR-0004): **rig compartido de huesos rígidos**. Cada pieza de malla va unida al 100 % a un hueso (sin pintar pesos). Encaja con la estética de miniatura, se genera por script de forma reproducible y da clips esqueléticos reales. Un GLB por tipo de pieza; la facción se aplica cambiando materiales en runtime (6 GLB en vez de 12).
+Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza de malla va unida al 100 % a un hueso (sin pintar pesos). Encaja con la estética de miniatura, se genera por script de forma reproducible y da clips esqueléticos reales. Un GLB por tipo de pieza; la facción se aplica cambiando materiales en runtime (6 GLB en vez de 12).
 
 | ID | Entrega |
 |---|---|
 | CC-030 | Blender: headless 5.2.2 verificado. MCP solo para revisión visual cuando Blender esté abierto con el addon. |
 | CC-031 | `tools/blender/cc_rig.py`: esqueleto común (root, hips, spine, head, arm.L/R, hand.L/R, weapon, opcional cape/mount), helpers de clips, exportación y **informe de validación** (clips, triángulos, bytes, orientación). |
-| CC-032 | Peón "estándar de calidad": modelo + `Idle/Move/Attack_A/Hit/Defeat/Victory`, renders de revisión, 16 instancias en tablero. |
+| CC-032 | Peón "estándar de calidad": modelo + `Idle/Move/Attack/Hit/Defeat/Victory`, renders de revisión, 16 instancias en tablero. |
 | CC-033 | `CharacterActor` en runtime: `useGLTF` + `SkeletonUtils.clone` + materiales por facción + mixer + crossfade + fallback procedural si falta GLB o clip. Reemplaza `BlenderPawn`. |
 | CC-050 | Caballo, alfil, torre, reina, rey con el mismo pipeline. Rey con `Check` y rendición en `Defeat`. |
 
@@ -85,7 +85,7 @@ Decisión propuesta (ADR-0004): **rig compartido de huesos rígidos**. Cada piez
 
 | ID | Entrega |
 |---|---|
-| CC-060 | Stockfish WASM en Web Worker, 3–4 niveles, pausa natural antes de mover; sus capturas también disparan duelo. Licencia documentada. |
+| CC-060/061 | Interfaz `ChessAIEngine` + motor propio minimax/alfa-beta en Web Worker (ADR-0006, **sin Stockfish**), 3–4 niveles, pausa natural; sus capturas disparan duelo. |
 
 ### F7 — Rendimiento y entrega
 

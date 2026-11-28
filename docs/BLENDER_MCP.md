@@ -96,7 +96,7 @@ Después de validar GLB, `cp .env.example .env`, cambia `VITE_USE_GLB_PAWN=true`
 
 ## Prompt de ejemplo para un agente conectado
 
-> Usa el MCP de Blender para modelar el peón del Reino de Marfil de Crown & Clash. Lee AGENTS.md, docs/ASSET_CONTRACT.md y docs/GAME_DESIGN.md. Primero confirma conexión y versión de Blender. Trabaja en una escena nueva. Crea un peón compacto, casco redondeado grande, escudo carmesí, espada corta y base pequeña; pivote de suelo y frente local -Z al exportar. Guarda un .blend editable, exporta GLB y verifica posición, silueta y clips Idle/Attack_A/Hit/Defeat. No importes assets de pago ni imágenes con derechos dudosos. Entrega las rutas, versión de Blender, lista de clips realmente exportados y una imagen de revisión, sin afirmar éxito si alguna fase falló.
+> Usa el MCP de Blender para modelar el peón del Reino de Marfil de Crown & Clash. Lee AGENTS.md, docs/ASSET_CONTRACT.md y docs/GAME_DESIGN.md. Primero confirma conexión y versión de Blender. Trabaja en una escena nueva. Crea un peón compacto, casco redondeado grande, escudo carmesí, espada corta y base pequeña; pivote de suelo y frente local -Z al exportar. Guarda un .blend editable, exporta GLB y verifica posición, silueta y clips Idle/Move/Attack/Hit/Defeat/Victory. No importes assets de pago ni imágenes con derechos dudosos. Entrega las rutas, versión de Blender, lista de clips realmente exportados y una imagen de revisión, sin afirmar éxito si alguna fase falló.
 
 Para tareas largas consulta `docs/prompts/BLENDER_AGENT.md`.
 
