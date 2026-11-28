@@ -16,4 +16,4 @@ npm run typecheck
 npm test
 npm run build
 printf '\nConfiguración terminada. Ejecuta: npm run dev\n'
-printf 'Para Blender: consulta docs/BLENDER_MCP.md, luego npm run blender:pawn.\n'
+printf 'Para Blender: consulta docs/BLENDER_MCP.md, luego npm run blender:build -- pawn.\n'

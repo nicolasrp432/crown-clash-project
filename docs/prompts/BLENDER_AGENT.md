@@ -13,7 +13,7 @@ Instrucciones:
 5. Nombres de clips `Idle`, `Move`, `Attack_A`, `Hit`, `Defeat`, `Victory`. Produce como mínimo Idle, Attack_A, Hit, Defeat reales y nómbralos de forma que glTF los exporte. Preferir NLA tracks compatibles con tu Blender; comprobar clips después de exportar.
 6. Mantén pocos materiales, geometría ligera y mallas preparadas para móvil. Evita textures externas ilegales y dependencias de plugins comerciales.
 7. Valida en al menos tres ángulos (estratégica, frontal, perfil) y en la escala real del tablero. Si el MCP expone imágenes, revísalas, ajusta y vuelve a revisar.
-8. Integra en `src/scene/BlenderPawn.tsx` solo si puedes verificar el GLB. Pide a agente frontend cambios si excede tu área. No cambies reglas de ajedrez.
+8. Registra la pieza en `src/scene/characters/registry.ts` solo si el GLB pasa `npm run assets:validate` y `npm run qa -- viewer`. Pide a agente frontend cambios si excede tu área. No cambies reglas de ajedrez.
 9. Anota versión de Blender, GLB bytes, triángulos/materiales, clips encontrados, y si el modelo se ha mostrado en la web; actualiza `docs/STATE.md` factual.
 
 **Resultado que espero:** `.blend` + `.glb` + documentación de clips y vista visual confirmada, con un informe de archivos y pruebas. La calidad primero debe ser *correcta e integrada*, no perfecta ni fotorrealista.

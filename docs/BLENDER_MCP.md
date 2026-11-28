@@ -77,26 +77,30 @@ codex mcp list
 - Un agente puede borrar/alterar la escena actual. Trabajar sobre copia, guardar `.blend` con versionado y verificar antes de sobrescribir.
 - MCP no garantiza modelado profesional por sí mismo; revisión visual, topología y rendimiento siguen siendo necesarios.
 
-## Alternativa 100% local / sin MCP
 
-El script `tools/blender/generate_pawn.py` crea un peón estilizado como modelo geométrico original, materiales y clips de transformaciones para previsualizar. Es un punto de partida reproducible, no un modelo terminado de producción.
+## Flujo de producción (verificado en F2)
 
-```bash
-blender --background --python tools/blender/generate_pawn.py
-# Si Blender no está en PATH en macOS:
-/Applications/Blender.app/Contents/MacOS/Blender --background --python tools/blender/generate_pawn.py
-```
+**La fuente de verdad son los scripts. El MCP es una herramienta de inspección.**
 
-Salidas esperadas:
+1. Modelo y animaciones en `tools/blender/pieces/<pieza>.py` y `<pieza>_anim.py`, sobre el toolkit `tools/blender/cc_rig.py`.
+2. Build headless reproducible: `npm run blender:build -- pawn` genera `assets/blender/pawn.blend`, `public/models/pawn.glb` y `src/scene/characters/pawn.manifest.json`.
+3. Validación sin Blender: `npm run assets:validate -- public/models/pawn.glb`.
+4. Revisión visual sin MCP: `bash tools/blender/run.sh -b assets/blender/pawn.blend -P tools/blender/review.py -- <dir>`, con renders EEVEE de la guardia, el ángulo estratégico y las poses clave de cada clip.
+5. Revisión en navegador: `npm run qa -- viewer`.
 
-- `assets/blender/pawn-ivory.blend`
-- `public/models/pawn-ivory.glb`
+Contrato completo en [ASSET_CONTRACT.md](ASSET_CONTRACT.md).
 
-Después de validar GLB, `cp .env.example .env`, cambia `VITE_USE_GLB_PAWN=true` y ejecuta `npm run dev`. La aplicación usa `BlenderPawn.tsx`, clona cada escena GLB y arranca el clip `Idle` si está presente.
+## Uso del MCP: lecciones comprobadas (2026-11-28, Blender 5.2.2, addon 2.0)
+
+- `get_addon_status` y `get_scene_info` responden cuando Blender está abierto con el servidor del addon iniciado. Comprobado.
+- **No llames a `bpy.ops.wm.open_mainfile` desde `execute_blender_code`.** Cargar un archivo reinicia los manejadores del addon: la llamada agota el tiempo de espera y el servidor deja de responder ("Not connected"). Hay que reiniciarlo a mano (panel N → MCP → Start). Lo mismo ocurrió justo después con `bpy.data.libraries.load`, aunque probablemente fue un efecto del fallo anterior.
+- Para inspeccionar un personaje en vivo, **reconstrúyelo en la escena actual**: importa `cc_rig` y la pieza y llama a sus funciones, o enlaza el `.blend` desde una sesión recién iniciada. Nunca sustituyas la escena del usuario sin confirmación.
+- Si el MCP no responde, el flujo headless cubre todo el proceso: build, validación, renders y QA. No bloquees el trabajo por el MCP.
+- Cualquier ajuste hecho en vivo (proporciones, materiales, poses) se traslada al script y se regenera. Un `.blend` retocado a mano se perdería en el siguiente build.
 
 ## Prompt de ejemplo para un agente conectado
 
-> Usa el MCP de Blender para modelar el peón del Reino de Marfil de Crown & Clash. Lee AGENTS.md, docs/ASSET_CONTRACT.md y docs/GAME_DESIGN.md. Primero confirma conexión y versión de Blender. Trabaja en una escena nueva. Crea un peón compacto, casco redondeado grande, escudo carmesí, espada corta y base pequeña; pivote de suelo y frente local -Z al exportar. Guarda un .blend editable, exporta GLB y verifica posición, silueta y clips Idle/Move/Attack/Hit/Defeat/Victory. No importes assets de pago ni imágenes con derechos dudosos. Entrega las rutas, versión de Blender, lista de clips realmente exportados y una imagen de revisión, sin afirmar éxito si alguna fase falló.
+> Lee AGENTS.md y docs/ASSET_CONTRACT.md. Confirma la conexión con get_addon_status y get_scene_info. Revisa El Recluta: reconstrúyelo en una escena nueva importando tools/blender/cc_rig.py y tools/blender/pieces/pawn.py, inspecciona huesos y poses con `look`, propone ajustes de proporciones o materiales, y aplícalos EN LOS SCRIPTS. Regenera con `npm run blender:build -- pawn` y valida con `npm run assets:validate`. No abras archivos con open_mainfile vía MCP.
 
 Para tareas largas consulta `docs/prompts/BLENDER_AGENT.md`.
 
@@ -104,6 +108,5 @@ Para tareas largas consulta `docs/prompts/BLENDER_AGENT.md`.
 
 - https://github.com/ahujasid/mcp-for-blender
 - https://docs.blender.org/api/current/bpy.ops.export_scene.html
+- https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html
 - https://r3f.docs.pmnd.rs/getting-started/installation
-
-**Estado real al preparar este repositorio:** Blender NO está instalado en el entorno de empaquetado. Ni el addon ni la conexión MCP se han ejecutado. Sus archivos de configuración y script están listos para que los ejecutes en tu Mac.

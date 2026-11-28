@@ -48,8 +48,10 @@ Todas las animaciones siguen el esquema anticipación → acción → impacto �
 
 ## Personajes (F2)
 
-Miniaturas articuladas con cabeza y manos algo exageradas, materiales PBR simples y siluetas reconocibles sin color. Ver [ADR-0005](adr/0005-rigid-rig-characters.md), [ASSET_CONTRACT](ASSET_CONTRACT.md) y la tabla de arquetipos de [GAME_DESIGN](GAME_DESIGN.md).
+Miniaturas articuladas con cabeza y manos algo exageradas, materiales PBR simples y siluetas reconocibles sin color. Referencia de calidad: **El Recluta** ([capturas](review/f2-pawn-blender.jpg)): casco de ala ancha, peana de piedra con banda de facción, escudo redondo pintado y espada corta. Los metales necesitan el entorno de reflejos local de la escena. Ver [ADR-0005](adr/0005-rigid-rig-characters.md), [ASSET_CONTRACT](ASSET_CONTRACT.md) y la tabla de arquetipos de [GAME_DESIGN](GAME_DESIGN.md).
 
-## Pendiente de confirmar
+## Estilo único aprobado
 
-El brief menciona "dos estilos visuales configurables que ya existen". **No existen en el repositorio** (comprobado 2026-11-28). Queda pendiente que el responsable de producto defina cuáles son antes de implementarlos.
+Decisión de producto (2026-11-28): **fantasía medieval estilizada con atmósfera oscura** es el único estilo. La idea de alternar con una fantasía más luminosa queda aplazada: no se implementa selector de tema hasta nueva orden.
+
+Referencia audiovisual verificada: [references/PAWNED_SOULS.md](references/PAWNED_SOULS.md).

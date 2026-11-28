@@ -18,12 +18,13 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
-| CC-030 | Parcial | — | — | Blender 5.2.2 headless OK; MCP sin conectar (requiere Blender abierto con el addon) |
-| CC-031 | Pendiente | 030 | `tools/blender/cc_rig.py` | esqueleto común, unión rígida, helpers de clips, exportación con informe (clips, triángulos, bytes, orientación) |
-| CC-032 | Pendiente | 031 | `tools/blender/pieces/pawn.py`, `assets/blender/`, `public/models/` | peón con 6 clips; renders de revisión; 16 instancias en tablero |
-| CC-033 | Pendiente | 032 | `src/scene/CharacterActor.tsx` | GLB clonado por actor, material por facción, mixer con crossfade, fallback procedural; clips verificados en navegador |
-| CC-034 | Pendiente | 033 | `src/scene/Actors.tsx`, `motion.ts` | `Move` durante el viaje e `Idle` en reposo; mantiene la personalidad de F1 |
-| CC-050 | Pendiente | 033 | scripts por pieza | caballo, alfil, torre, reina y rey; rey con `Check` y rendición |
+| CC-030 | Hecho | — | `docs/BLENDER_MCP.md` | Blender 5.2.2 headless OK; MCP conectado y comprobado; lecciones documentadas (no usar `open_mainfile` vía MCP) |
+| CC-031 | Hecho | 030 | `tools/blender/cc_rig.py`, `validate_glb.mjs`, `review.py` | esqueleto humanoide de 22 huesos + anclajes; unión rígida verificada; export + manifiesto; validador con huella |
+| CC-032 | Hecho | 031 | `tools/blender/pieces/pawn*.py`, `assets/blender/pawn.blend`, `public/models/pawn.glb` | El Recluta: 7,8 mil triángulos, 6 clips (impacto 0,375 s); renders en `docs/review/` |
+| CC-033 | Hecho | 032 | `src/scene/characters/*`, `src/viewer/*` | clon por actor con esqueleto compartido, materiales por actor y facción, animador testeado, fallback; QA viewer |
+| CC-034 | Hecho | 033 | `src/scene/Actors.tsx`, `motion.ts`, `src/combat/BattleDirector.tsx` | Move/Idle en viajes; Attack/Hit/Defeat/Victory en duelos; QA move, capture, cancel, castle y móvil |
+| CC-050 | Pendiente | 033 | `tools/blender/pieces/*` | uno por vez con la lista de aceptación de ASSET_CONTRACT: rey (con `Check` y rendición), reina, alfil, caballo (rig de montura), torre (rig de gólem) |
+| CC-051 | Pendiente | 050 | `src/scene/characters`, F7 | LOD bajo para la cámara estratégica si la medición en móvil lo exige (32 × 8 mil triángulos + sombras) |
 
 ## F3 — Combate
 

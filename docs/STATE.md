@@ -1,85 +1,96 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-28. Este documento distingue deliberadamente **preparado** de **probado**.
+Actualizado: 2026-11-28 (cierre del peón de F2). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
-## Lo que se ha preparado en este entorno
+## Entorno verificado (Mac del usuario)
 
-- Recuperado y extendido el ZIP `crown-clash-starter.zip` del prototipo anterior.
-- Base Vite/React 19/TypeScript, React Three Fiber, chess.js, GSAP y Zustand.
-- Tablero procedimental 8×8, selección de movimientos, animación provisional de captura, botones deshacer/reiniciar.
-- Selector de promoción Q/R/B/N en UI; estado de promoción `promoting`.
-- Guardas de `duel.id` para evitar commit de una cinemática obsoleta; historial SAN.
-- Entrada para un modelo GLB de peón con Drei; activación opt-in `VITE_USE_GLB_PAWN=true`.
-- Script Blender Python para generar un peón original provisional y exportarlo como `.blend` y `.glb` con clips de transformaciones.
-- Configuraciones MCP para Cursor/Claude/VS Code y ejemplo Codex, con safe mode y localhost.
-- Contrato `AGENTS.md` + adaptadores para Claude, Gemini, Copilot, Cursor.
-- Documentación y tests Vitest escritos, **no ejecutados contra las dependencias npm**.
+- Node v24.18.0. Blender 5.2.2 LTS en `/Applications/Blender.app`, accesible con `tools/blender/run.sh`. `uvx` disponible.
+- MCP de Blender: conectado y respondiendo a `get_addon_status` y `get_scene_info`. Dejó de responder al intentar `open_mainfile` desde el addon (ver `docs/BLENDER_MCP.md`); para reanudarlo hay que reiniciar su servidor en Blender. El flujo de producción es headless.
+- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` 290 KiB, `.glb` 396 KiB).
 
-## Verificaciones realmente disponibles
+## Fases
 
-- Node.js v22.16.0 y Git disponibles en entorno de empaquetado.
-- Python script compilable sintácticamente: pendiente comprobación automática de empaquetado.
-- Blender **no está instalado en este entorno**, por lo que no existe modelo `.blend`/`.glb` verificado ni conexión MCP funcionando aquí.
-- Registro npm inaccesible o muy lento en esta sesión; **`npm install`, `npm test`, `npm run typecheck` y `npm run build` requieren verificación local del usuario/agente**.
-- Ningún juego se publicó ni se conectó a servicios externos.
+| Fase | Estado |
+|---|---|
+| F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
+| F2 Personajes | 🟡 **El Recluta (peón) hecho y verificado**; faltan caballo, alfil, torre, reina y rey |
+| F3–F7 | pendientes (`docs/ROADMAP.md`) |
 
-## Lo que NO está implementado
+## F2: El Recluta (hechos demostrados)
 
-- No hay modelo 3D definitivo riggeado por pieza.
-- No hay sistema BattleDirector real con AnimationMixer + eventos, solo una coreografía de prueba.
-- No hay motor Stockfish ni jugador CPU.
-- No hay sonido, partida online, backend, ajustes gráficos completos ni rendimiento medido.
-- La UI de tablas sigue el comportamiento de `chess.js` y debe distinguir reclamaciones FIDE más adelante.
-- No se ha probado la integración de `.glb` con animaciones en un navegador.
+**Rig (CC-031):** `tools/blender/cc_rig.py`.
+- Esqueleto humanoide de 22 huesos generado desde proporciones, con anclajes `Weapon_R` y `Shield_L`.
+- Unión rígida comprobada por script: cada vértice pesa 1,0 en un hueso.
+- Una sola malla con skinning (9 primitivas o materiales).
+- Clips sin root motion; geometría determinista con huella de comprobación.
 
-## Cómo retomar el trabajo en tu Mac
+**Personaje y clips:** `tools/blender/pieces/pawn.py` + `pawn_anim.py`.
+- 7.774 triángulos, 396 KiB.
+- `Idle` 2,00 s, `Move` 0,67 s, `Attack` 0,92 s (impacto a 0,375 s), `Hit` 0,58 s, `Defeat` 1,33 s, `Victory` 1,17 s.
+- Renders de revisión en `docs/review/f2-pawn-blender.jpg`.
+- Direcciones de huesos medidas por fotograma; se corrigieron el ángulo de la hoja y la orientación del escudo.
+
+**Validación GLB** (`npm run assets:validate -- public/models/pawn.glb`): OK.
+- Skin único y jerarquía válida bajo `Root`.
+- Pesos rígidos.
+- Apoyo exacto en el suelo.
+- 6 clips con duración > 0 y 66 canales cada uno.
+- Sin root motion.
+- Dentro del presupuesto de triángulos.
+- Huella `de76fe07e03e92ef`, estable en 3 builds. Los bytes del GLB varían por el orden de índices del exportador; el conjunto de triángulos es idéntico.
+
+**Integración (CC-033/034).**
+- `CharacterModel` con un esqueleto compartido por personaje y materiales de facción por actor.
+- `CharacterAnimator` con fundidos, interrupción, retorno a `Idle` y `Defeat` congelado.
+- `Move` en los viajes.
+- Duelo: `Attack` alineado con el cue `impact`; `Hit` → `Defeat` en el defensor; `Victory` tras el commit.
+- Figura procedural como fallback.
+
+**Comprobaciones ejecutadas:**
+- `npm run typecheck` OK.
+- `npm test` **34/34**: actors 7, chess 15, choreography 7, animator 5.
+- `npm run build` OK: JS 1,41 MB, sin el visor ni `__cc` en el bundle; `dist/models/pawn.glb` valida.
+- QA en Chrome headless con clics reales:
+  - `viewer`: los 6 clips presentes y posados en el navegador, en ambas facciones (`docs/review/f2-pawn-browser-clips.jpg`).
+  - `move`, `castle` y `select`: OK.
+  - `capture`: historial `[e4,d5,exd5]` una sola vez.
+  - `cancel`: undo `[e4,d5]`; doble skip, un solo commit.
+  - `capture --mobile` (390×844): OK (`docs/review/f2-duel-mobile.jpg`).
+- Medición del renderer con 16 peones (`renderInfo()`): 244 draw calls, 127.736 triángulos, 11 programas, 23 texturas. Bajó de 151 texturas al compartir el esqueleto.
+
+**Corregido durante la verificación:**
+- La hoja de la espada se horneaba en el origen por un `matrix_world` obsoleto; lo detectó el validador.
+- 19,8 mil triángulos reducidos a 7,8 mil.
+- El escudo quedaba horizontal en guardia.
+- Peanas solapadas en el duelo.
+- Metales Arcanos negros por falta de entorno de reflejos.
+- Caras en sombra bajo el ala del casco.
+- Un peón propio delante de un destino legal robaba el clic (regresión del cilindro de picking).
+
+## No verificado
+
+- FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
+- Interacción táctil real; solo se emuló el viewport.
+- Inspección del rig en vivo vía MCP: se perdió la conexión. Se sustituyó por renders headless y mediciones por script.
+
+## Cómo retomar
 
 ```bash
-npm run doctor
-npm install
-npm run typecheck
-npm test
-npm run build
-npm run dev
+npm install && npm run typecheck && npm test && npm run build
+npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn para el visor
+npm run qa -- all                              # en otra terminal; capturas en qa-shots/
+npm run blender:build -- pawn && npm run assets:validate -- public/models/pawn.glb
 ```
 
-En un terminal aparte, una vez instalado Blender:
+## Próximo hito recomendado
 
-```bash
-uvx mcp-for-blender setup    # opcional; para manejar Blender con un agente
-npm run blender:pawn         # genera un primer modelo usando Blender Python
-```
+**Seguir con F2, un personaje cada vez, con el mismo estándar.** Orden sugerido:
+1. **Rey**: reutiliza el esqueleto humanoide y lo necesita F3 para el mate (`Check` y rendición en `Defeat`).
+2. **Reina.**
+3. **Alfil.**
+4. **Caballo** y **torre**, con esqueletos propios.
 
-Después verificar `.blend` y `.glb`, activar `VITE_USE_GLB_PAWN=true` y probar la escena con el archivo real.
-
-## Verificado en el Mac del usuario (2026-11-28)
-
-- Node v24.18.0; dependencias instaladas.
-- `npm run typecheck` OK · `npm test` 8/8 OK · `npm run build` OK (bundle JS 1,23 MB, aviso de chunk > 500 kB).
-- Blender 5.2.2 LTS instalado en `/Applications/Blender.app` (no está en PATH; usar ruta absoluta para headless).
-- `uvx` disponible. MCP Blender **no conectado**: `get_addon_status` falla en localhost:9876 (Blender cerrado o servidor del addon sin iniciar).
-- El proyecto no es repositorio git.
-- El plan por fases para terminar el MVP está en `docs/ROADMAP.md`.
-
-## F1 completada (2026-11-28)
-
-**Hechos demostrados:**
-
-- `npm run typecheck` OK · `npm test` **28/28** (actors 7, chess 15, choreography 6) · `npm run build` OK (JS 1,27 MB, aviso de chunk pendiente para F7).
-- QA en Chrome headless con clics reales (`tools/qa/capture.mjs`), escritorio 1366×900 y móvil 390×844:
-  - `move`: e2-e4 con pasos; Cg8-f6 en salto con arco.
-  - `castle`: rey y torre viajan, cada uno con su id; la torre lleva retardo.
-  - `capture`: e4 d5 exd5 → aproximación, plano bajo sin oclusión, chispas, el defensor cae y se desvanece, historial `[e4,d5,exd5]` una sola vez.
-  - `cancel`: undo a mitad de duelo → historial `[e4,d5]` y actores restaurados; doble skip → una sola confirmación, fase `idle`.
-  - `select`: destinos dorados; en jaque, halo carmesí y armadura del rey pulsando, visibles por encima de los peones.
-- El puente de depuración `window.__cc` no aparece en el build de producción (grep comprobado).
-- Git en `main`, con commits por paso.
-
-**No verificado:** framerate en dispositivos reales; Safari iOS; interacción táctil real (solo emulación de viewport). Swiftshader hace que los tiempos de las capturas no representen la velocidad real.
-
-## Próximo hito inequívoco
-
-**F2**: CC-031 (`tools/blender/cc_rig.py`) → CC-032 (peón con 6 clips, headless Blender 5.2.2) → CC-033 (`CharacterActor` con clips verificados en navegador). Ver `docs/TASKS.md`.
+Después, F3: coreografías por familia y VFX.
 
 ## Plantilla de actualización para agentes
 

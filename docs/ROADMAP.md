@@ -41,7 +41,7 @@ Cada fase termina con algo jugable y verificado en navegador. Orden pensado para
 
 **Aceptación:** una partida entera con piezas procedurales donde nada se teletransporta, incluido enroque, al paso, promoción y undo.
 
-### F2 — Pipeline de personajes Blender
+### F2 — Pipeline de personajes Blender — 🟡 peón HECHO 2026-11-28; quedan 5 piezas
 
 Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza de malla va unida al 100 % a un hueso (sin pintar pesos). Encaja con la estética de miniatura, se genera por script de forma reproducible y da clips esqueléticos reales. Un GLB por tipo de pieza; la facción se aplica cambiando materiales en runtime (6 GLB en vez de 12).
 

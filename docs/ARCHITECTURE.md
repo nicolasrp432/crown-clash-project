@@ -30,7 +30,9 @@ Mouse/touch/keyboard/HUD              CPU Worker (futuro)
 - `src/scene/Actors.tsx` + `motion.ts`: actores por id, viajes por tipo de pieza, elevación al seleccionar, jaque.
 - `src/scene/CameraRig.tsx`: planos estratégico y de batalla, órbita limitada, sacudida.
 - `src/scene/sceneBus.ts`: registro imperativo de actores y API de cámara (transformaciones por frame fuera de React).
-- `src/scene/PieceFigure.tsx`: figuras procedurales de reserva hasta que llegue F2. `BlenderPawn.tsx` se sustituirá por `CharacterActor` (CC-033).
+- `src/scene/PieceFigure.tsx`: figura procedural de reserva (piezas sin personaje, carga o fallo del GLB).
+- `src/scene/characters/`: `registry.ts` (qué piezas tienen GLB, escala, paletas de facción), `CharacterModel.tsx` (clon por actor con esqueleto compartido y materiales propios) y `CharacterAnimator.ts` (mixer, fundidos, retorno a Idle, Defeat congelado). Contrato en `docs/ASSET_CONTRACT.md`.
+- `src/viewer/CharacterViewer.tsx`: visor de clips solo en dev (`/?viewer=pawn`), fuera del bundle de producción.
 - `src/ui/GameUI.tsx`: HUD, selector de promoción, mensajes por fase, saltar animación.
 - `tools/qa/capture.mjs`: QA visual en Chrome headless con clics reales.
 

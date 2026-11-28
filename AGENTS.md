@@ -42,6 +42,8 @@ npm test
 npm run build
 ```
 
+Cambios en personajes: `npm run blender:build -- <pieza>`, `npm run assets:validate -- public/models/<pieza>.glb` y la lista de aceptación de `docs/ASSET_CONTRACT.md`. Referencia audiovisual verificada: `docs/references/PAWNED_SOULS.md`.
+
 Cambios visuales: con `npm run dev -- --port 5199 --strictPort` levantado, ejecuta `npm run qa -- <overview|select|move|capture|cancel|castle|all> [--mobile]` y revisa las capturas en `qa-shots/`. El arnés hace clics reales en el canvas.
 
 En un cambio Blender: generar `.blend` y `.glb`, verificar apertura, animaciones exportadas y orientación en Three.js; si Blender no está disponible, marcar **NO VERIFICADO**.

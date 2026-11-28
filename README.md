@@ -2,7 +2,7 @@
 
 **Ajedrez 3D con personajes de fantasía estilizada y capturas cinematográficas, diseñado para navegador y móvil.**
 
-Proyecto personal, *pre-alpha v0.2*. La lógica del ajedrez es real; los personajes actuales son geométricos hasta exportar los assets de Blender.
+Proyecto personal, *pre-alpha*. Reglas completas con chess.js; el peón ya es un personaje de Blender con 6 animaciones (F2); el resto de piezas usan figuras procedurales hasta su turno.
 
 ## Iniciar en local
 
@@ -23,16 +23,15 @@ npm run build       # compilación de producción
 npm run doctor      # comprueba Node, Blender, uvx y assets
 ```
 
-### Generar el primer modelo con Blender
+### Personajes de Blender
 
 ```bash
-npm run blender:pawn
-# o: blender --background --python tools/blender/generate_pawn.py
-# macOS si Blender no está en PATH:
-# /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/blender/generate_pawn.py
+npm run blender:build -- pawn                        # genera .blend + .glb + manifiesto (Blender headless)
+npm run assets:validate -- public/models/pawn.glb    # comprueba el contrato del GLB
+npm run qa -- viewer                                 # posa los 6 clips en el navegador (con npm run dev -- --port 5199)
 ```
 
-Esto está diseñado para generar `assets/blender/pawn-ivory.blend` y `public/models/pawn-ivory.glb`. Cuando el archivo exista, cambia `VITE_USE_GLB_PAWN=true` en `.env` y reinicia Vite. **El script no ha sido ejecutado ni validado en Blender en este entorno**; ver [flujo Blender](docs/BLENDER_MCP.md) y [contrato de assets](docs/ASSET_CONTRACT.md).
+`tools/blender/run.sh` busca Blender en `$BLENDER`, en el `PATH` o en `/Applications/Blender.app`. Con el servidor de desarrollo, `/?viewer=pawn` abre el visor de animaciones. Contrato y procedimiento completos en [docs/ASSET_CONTRACT.md](docs/ASSET_CONTRACT.md).
 
 ## Conectar un agente de IA a Blender
 
@@ -55,6 +54,9 @@ El asistente de configuración permite elegir Codex, Cursor, Claude Code u otros
 |---|---|
 | [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) | Visión, alcance, criterios de producto, restricciones |
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | Reglas de experiencia, piezas, coreografías, UX |
+| [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) | Paleta, escena, feedback, movimiento y combate |
+| [docs/references/PAWNED_SOULS.md](docs/references/PAWNED_SOULS.md) | Referencia audiovisual verificada (no de reglas) |
+| [docs/review/](docs/review/) | Capturas de revisión por fase (personajes, duelos, móvil) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Sistemas, estado, eventos, límites de módulos |
 | [docs/ASSET_CONTRACT.md](docs/ASSET_CONTRACT.md) | Requisitos verificables para `.blend` / `.glb` |
 | [docs/BLENDER_MCP.md](docs/BLENDER_MCP.md) | MCP, scripting, seguridad y validación de modelos |
@@ -79,20 +81,23 @@ El asistente de configuración permite elegir Codex, Cursor, Claude Code u otros
 
 ```text
 src/chess/          motor y estado de partida (autoritativo)
-src/scene/          tablero, cámara, prototipos, reproductor de combate
+src/scene/          tablero, cámara, actores, personajes (characters/)
+src/combat/         BattleDirector y coreografías
+src/viewer/         visor de animaciones (solo dev)
 src/ui/             paneles e interacción
 assets/blender/     fuentes .blend editables
 public/models/     GLB listos para navegador
-tools/blender/     scripts Python de generación/exportación
+tools/blender/     toolkit de rig (cc_rig.py), piezas, build, validación, revisión
+tools/qa/          QA visual en Chrome headless
 tests/             pruebas de lógica
 docs/              fuente de verdad para diseño y agentes
 ```
 
 ## Qué funciona hoy / qué falta
 
-✅ Tablero 8×8, jugadas legales, captura animada elemental, selección táctil, deshacer, reiniciar, selector de promoción Q/R/B/N, guardia contra callbacks obsoletos de combate.
+✅ Reglas completas, identidad estable de piezas, movimiento con personalidad por tipo, feedback de tablero, cámara estratégica y de batalla, duelos con cues, peón de Blender con rig rígido y 6 clips integrado en tablero y duelos, visor de animaciones, QA visual automatizado. Estado detallado en [docs/STATE.md](docs/STATE.md).
 
-⏳ Personajes riggeados reales, conexión MCP probada con Blender, sonido, IA, online, optimización medida en dispositivos, pruebas ejecutadas y build validado. **No confundas la presencia del código o la configuración con una verificación de ejecución.**
+⏳ Resto de personajes (F2), coreografías por familia y VFX (F3), audio (F4), menú y ajustes (F5), IA (F6), rendimiento medido en dispositivos reales (F7). **No confundas la presencia del código o la configuración con una verificación de ejecución.**
 
 ## Condiciones de desarrollo
 
