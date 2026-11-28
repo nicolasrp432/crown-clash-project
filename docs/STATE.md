@@ -1,19 +1,19 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-28 (cierre del peón de F2). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-28 (rey de F2 cerrado). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
 - Node v24.18.0. Blender 5.2.2 LTS en `/Applications/Blender.app`, accesible con `tools/blender/run.sh`. `uvx` disponible.
 - MCP de Blender: conectado y respondiendo a `get_addon_status` y `get_scene_info`. Dejó de responder al intentar `open_mainfile` desde el addon (ver `docs/BLENDER_MCP.md`); para reanudarlo hay que reiniciar su servidor en Blender. El flujo de producción es headless.
-- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` 290 KiB, `.glb` 396 KiB).
+- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` 290 y 340 KiB, `.glb` 396 y 452 KiB).
 
 ## Fases
 
 | Fase | Estado |
 |---|---|
 | F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
-| F2 Personajes | 🟡 **El Recluta (peón) hecho y verificado**; faltan caballo, alfil, torre, reina y rey |
+| F2 Personajes | 🟡 **El Recluta (peón) y El Monarca (rey) hechos y verificados**; faltan reina, alfil, caballo y torre |
 | F3–F7 | pendientes (`docs/ROADMAP.md`) |
 
 ## F2: El Recluta (hechos demostrados)
@@ -67,6 +67,48 @@ Actualizado: 2026-11-28 (cierre del peón de F2). Este documento separa **verifi
 - Caras en sombra bajo el ala del casco.
 - Un peón propio delante de un destino legal robaba el clic (regresión del cilindro de picking).
 
+## F2: El Monarca (rey)
+
+**Modelo** (`tools/blender/pieces/king.py`): mismo esqueleto humanoide más los anclajes `Crown` y `Cape` (23 huesos).
+- Rey guerrero: corona extragrande con gemas, manto de armiño, peto con sol, hombreras, capa abierta y espada con gavilanes dorados.
+- Una primera versión con túnica roja, armiño en los bordes y barba blanca se leía como figura navideña; se rehízo antes de animar.
+- 7.582 triángulos, 11 materiales (nuevos: `CC_Fur`, `CC_Hair`, `CC_Gem`), 452 KiB, altura 1,076.
+- Misma peana y misma escala que el peón: la jerarquía de tamaño sale de las proporciones.
+
+**Clips** (`king_anim.py`): `Idle` 2,50 s, `Move` 0,83 s, `Attack` 1,00 s (impacto 0,417 s), `Hit` 0,58 s, `Defeat` 2,00 s, `Victory` 1,33 s, y `Check` 1,50 s en bucle.
+- `Defeat` es la **rendición** que usará el mate de F3: se arrodilla, deja caer la espada, se quita la corona y la ofrece con la cabeza inclinada.
+- Las poses de contacto se resolvieron con `tools/blender/pose_solve.py`; las specs están en `pieces/king_poses/`.
+
+**Toolkit nuevo** (reutilizable por las siguientes piezas):
+- `clearance`: el build falla si algo atraviesa la peana en cualquier fotograma. Detectó pies hundidos en Move, Attack, Victory, Check y en la rodilla de la rendición.
+- `leg_ik`: pies plantados para cualquier altura de cadera, con claves parciales de piernas en cada fotograma intermedio.
+- `cut` y `drop_faces`: capa y banda de corona abiertas.
+- Campo `height` en el manifiesto.
+- `review.py` encuadra según la altura y toma los fotogramas de las claves completas (acciones por capas de Blender 5).
+- El validador acepta los clips opcionales canónicos y rechaza los demás nombres.
+
+**Runtime:**
+- Clip de reposo en `CharacterAnimator` (`Idle` o `Check`): el rey en jaque pasa a su bucle de alarma y vuelve a `Idle` al cubrirse.
+- Halo de jaque situado sobre la corona según `height`.
+- Gemas con algo de emisión; paleta Arcana para armiño, barba y gemas.
+
+**Comprobaciones ejecutadas:**
+- `npm run typecheck` OK.
+- `npm test` **36/36**: el animador suma 2 tests del clip de reposo.
+- `npm run build` OK: JS 1,41 MB, sin cambio; `dist/models/king.glb` valida.
+- Validador: `king.glb` OK, huella `693b1b3e67448c30` idéntica en 3 builds. La huella del peón sigue siendo `de76fe07e03e92ef`: los cambios del toolkit no lo alteran.
+- QA en Chrome headless:
+  - `viewer --piece king`: 7 clips posados en ambas facciones (`docs/review/f2-king-browser-clips.jpg`).
+  - `check` (nuevo): con 1.e4 d5 2.Ab5+ el rey pasa a `Check` y vuelve a `Idle` tras ...c6.
+  - `kingduel` (nuevo): con 4.Rxe4 el rey hace su duelo y el historial se confirma una vez.
+  - `all` y `capture --mobile`: OK.
+  - Capturas en `docs/review/f2-king-board.jpg` y `f2-king-blender.jpg`.
+- Medición con 16 peones y 2 reyes: 254 draw calls, 142.516 triángulos, 11 programas, 25 texturas.
+
+**Corregido durante la verificación:**
+- En `Move` y `Check` la hoja vertical cruzaba la cara; se resolvió para que pase por fuera.
+- La consola de `qa -- all` mostraba `CharacterAnimator.play` sobre un mezclador liberado. Una pieza remontada (al reaparecer tras deshacer o reiniciar, con StrictMode) conservaba un animador desechado creado en `useMemo`. Fallo latente desde el peón: el animador ahora vive en el efecto de montaje.
+
 ## No verificado
 
 - FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
@@ -77,18 +119,17 @@ Actualizado: 2026-11-28 (cierre del peón de F2). Este documento separa **verifi
 
 ```bash
 npm install && npm run typecheck && npm test && npm run build
-npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn para el visor
+npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn o /?viewer=king para el visor
 npm run qa -- all                              # en otra terminal; capturas en qa-shots/
-npm run blender:build -- pawn && npm run assets:validate -- public/models/pawn.glb
+npm run blender:build -- pawn king && npm run assets:validate -- public/models/king.glb
 ```
 
 ## Próximo hito recomendado
 
 **Seguir con F2, un personaje cada vez, con el mismo estándar.** Orden sugerido:
-1. **Rey**: reutiliza el esqueleto humanoide y lo necesita F3 para el mate (`Check` y rendición en `Defeat`).
-2. **Reina.**
-3. **Alfil.**
-4. **Caballo** y **torre**, con esqueletos propios.
+1. **Reina**: esqueleto humanoide, dash rápido y precisión.
+2. **Alfil**: esqueleto humanoide con anclaje `Staff_R`, levitación arcana.
+3. **Caballo** y **torre**, con esqueletos propios.
 
 Después, F3: coreografías por familia y VFX.
 

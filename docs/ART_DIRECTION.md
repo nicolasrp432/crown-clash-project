@@ -48,7 +48,7 @@ Todas las animaciones siguen el esquema anticipación → acción → impacto �
 
 ## Personajes (F2)
 
-Miniaturas articuladas con cabeza y manos algo exageradas, materiales PBR simples y siluetas reconocibles sin color. Referencia de calidad: **El Recluta** ([capturas](review/f2-pawn-blender.jpg)): casco de ala ancha, peana de piedra con banda de facción, escudo redondo pintado y espada corta. Los metales necesitan el entorno de reflejos local de la escena. Ver [ADR-0005](adr/0005-rigid-rig-characters.md), [ASSET_CONTRACT](ASSET_CONTRACT.md) y la tabla de arquetipos de [GAME_DESIGN](GAME_DESIGN.md).
+Miniaturas articuladas con cabeza y manos algo exageradas, materiales PBR simples y siluetas reconocibles sin color. Referencia de calidad: **El Recluta** ([capturas](review/f2-pawn-blender.jpg)): casco de ala ancha, peana de piedra con banda de facción, escudo redondo pintado y espada corta. Los metales necesitan el entorno de reflejos local de la escena. **El Monarca** ([capturas](review/f2-king-blender.jpg)): rey guerrero, no figura festiva. Lleva corona extragrande con gemas, manto de armiño, peto con sol, capa y espada. Su pose de reposo es apoyado en la espada con ambas manos y la barbilla alta. Marfil: carmesí, crema y oro, barba castaña. Arcana: turquesa, acero y plata, barba negra y zafiros. Ver [ADR-0005](adr/0005-rigid-rig-characters.md), [ASSET_CONTRACT](ASSET_CONTRACT.md) y la tabla de arquetipos de [GAME_DESIGN](GAME_DESIGN.md).
 
 ## Estilo único aprobado
 

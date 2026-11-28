@@ -23,7 +23,7 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 | CC-032 | Hecho | 031 | `tools/blender/pieces/pawn*.py`, `assets/blender/pawn.blend`, `public/models/pawn.glb` | El Recluta: 7,8 mil triángulos, 6 clips (impacto 0,375 s); renders en `docs/review/` |
 | CC-033 | Hecho | 032 | `src/scene/characters/*`, `src/viewer/*` | clon por actor con esqueleto compartido, materiales por actor y facción, animador testeado, fallback; QA viewer |
 | CC-034 | Hecho | 033 | `src/scene/Actors.tsx`, `motion.ts`, `src/combat/BattleDirector.tsx` | Move/Idle en viajes; Attack/Hit/Defeat/Victory en duelos; QA move, capture, cancel, castle y móvil |
-| CC-050 | Pendiente | 033 | `tools/blender/pieces/*` | uno por vez con la lista de aceptación de ASSET_CONTRACT: rey (con `Check` y rendición), reina, alfil, caballo (rig de montura), torre (rig de gólem) |
+| CC-050 | En curso | 033 | `tools/blender/pieces/*` | uno por vez con la lista de aceptación de ASSET_CONTRACT. **Rey hecho** (`Check` en bucle y rendición en `Defeat`; QA `check` y `kingduel`). Faltan reina, alfil, caballo (rig de montura) y torre (rig de gólem) |
 | CC-051 | Pendiente | 050 | `src/scene/characters`, F7 | LOD bajo para la cámara estratégica si la medición en móvil lo exige (32 × 8 mil triángulos + sombras) |
 
 ## F3 — Combate
@@ -34,7 +34,7 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 | CC-041 | Pendiente | 033, 040 | `src/combat/families/*` | movimiento y cámara propios por familia con clips `Attack`, `Hit` y `Defeat` |
 | CC-042 | Pendiente | 041 | `src/combat/vfx/*` | estela de filo, polvo y onda, rayo arcano, disolución; sin destellos intensos |
 | CC-043 | Hecho (lógica) | 014 | `tests/` | skip, undo, reset y cues tardíos cubiertos; falta QA por familia |
-| CC-044 | Pendiente | 050 | `src/combat`, `src/ui` | mate: rendición del rey, `Victory` del ganador y modal de resultado |
+| CC-044 | Pendiente | 050 | `src/combat`, `src/ui` | mate: reproducir el `Defeat` del rey (ya es la rendición: se arrodilla, suelta la espada y ofrece la corona), `Victory` del ganador y modal de resultado |
 
 ## F4 — Audio
 

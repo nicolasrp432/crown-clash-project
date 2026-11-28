@@ -1,6 +1,6 @@
 # Contrato de personajes 3D — Blender → Three.js
 
-Decisiones: [ADR-0003](adr/0003-blender-source.md) (Blender es la fuente) y [ADR-0005](adr/0005-rigid-rig-characters.md) (esqueletos rígidos). Implementación de referencia: el peón **El Recluta** (F2).
+Decisiones: [ADR-0003](adr/0003-blender-source.md) (Blender es la fuente) y [ADR-0005](adr/0005-rigid-rig-characters.md) (esqueletos rígidos). Implementaciones de referencia: el peón **El Recluta** y el rey **El Monarca** (F2).
 
 ## Archivos y regeneración
 
@@ -9,13 +9,14 @@ Decisiones: [ADR-0003](adr/0003-blender-source.md) (Blender es la fuente) y [ADR
 | Toolkit del rig (reutilizable) | `tools/blender/cc_rig.py` | código |
 | Modelo de la pieza | `tools/blender/pieces/<pieza>.py` | código |
 | Animaciones de la pieza | `tools/blender/pieces/<pieza>_anim.py` | código |
+| Poses de contacto (opcional) | `tools/blender/pieces/<pieza>_poses/*.py` + `tools/blender/pose_solve.py` | código |
 | Fuente editable | `assets/blender/<pieza>.blend` | generado, en git |
 | Runtime | `public/models/<pieza>.glb` | generado, en git |
 | Manifiesto | `src/scene/characters/<pieza>.manifest.json` | generado, en git |
 | Registro runtime | `src/scene/characters/registry.ts` | código |
 
 ```bash
-npm run blender:build -- pawn                               # genera .blend + .glb + manifiesto (headless)
+npm run blender:build -- pawn king                          # genera .blend + .glb + manifiesto (headless)
 npm run assets:validate -- public/models/pawn.glb           # contrato del GLB, sin Blender
 bash tools/blender/run.sh -b assets/blender/pawn.blend -P tools/blender/review.py -- <dir>   # renders de revisión
 npm run qa -- viewer                                        # clips en navegador (dev server en :5199)
@@ -23,7 +24,7 @@ npm run qa -- viewer                                        # clips en navegador
 
 `tools/blender/run.sh` busca Blender en `$BLENDER`, en el `PATH` o en `/Applications/Blender.app`. **No edites a mano el `.blend` ni el `.glb`:** cambia el script y regenera. Un retoque hecho a mano en Blender (por ejemplo vía MCP) debe trasladarse al script.
 
-**Reproducibilidad.** La geometría y las animaciones son deterministas. El exportador glTF de Blender 5.2 puede emitir los mismos triángulos en distinto **orden** entre builds, así que el hash del archivo varía. El validador imprime una **huella independiente del orden** (`fingerprint`), que es la que debe coincidir entre builds. El Recluta: `de76fe07e03e92ef`.
+**Reproducibilidad.** La geometría y las animaciones son deterministas. El exportador glTF de Blender 5.2 puede emitir los mismos triángulos en distinto **orden** entre builds, así que el hash del archivo varía. El validador imprime una **huella independiente del orden** (`fingerprint`), que es la que debe coincidir entre builds. El Recluta: `de76fe07e03e92ef`. El Monarca: `693b1b3e67448c30` (estable en 3 builds).
 
 ## Coordenadas, escala y orientación
 
@@ -31,7 +32,8 @@ npm run qa -- viewer                                        # clips en navegador
 - Exportación con `export_yup`: Blender +Y → Three.js **−Z**. El frente local es −Z, como todos los actores; las negras rotan π en Y desde React.
 - Origen en el centro de la peana, sobre el suelo. El validador exige `min y = 0` (±2 mm).
 - La peana de miniatura forma parte del modelo (hueso `Root`), con una banda del color de la facción.
-- El registro aplica una escala visual por pieza (`scale`; peón 1,12). La geometría se mantiene en unidades reales.
+- Todas las piezas comparten **la misma peana** (radio 0,34) y la misma escala visual (`BOARD_SCALE` 1,12 en el registro): la jerarquía de tamaños sale de las proporciones, no de escalar. La geometría se mantiene en unidades reales.
+- El manifiesto incluye `height` (altura en reposo); el halo de jaque y el visor la usan.
 
 ## Esqueleto
 
@@ -47,7 +49,7 @@ Root ─ Hips ─┬─ Spine ─ Chest ─┬─ Neck ─ Head
 ```
 
 - **Nombres sin `.`, `:`, `/`, `[` ni `]`.** `PropertyBinding` de Three.js elimina esos caracteres, y eso desemparejaría pistas y huesos.
-- **Anclajes** (`add_anchor`): huesos de equipamiento como `Weapon_R`, `Shield_L` y futuros `Staff_R`, `Crown` o `Cape`. Las piezas se unen a ellos y se animan aparte; por ejemplo, la espada cae al suelo en `Defeat` y el escudo se contrarrota en guardia.
+- **Anclajes** (`add_anchor`): huesos de equipamiento como `Weapon_R`, `Shield_L` (peón), `Crown` y `Cape` (rey) y el futuro `Staff_R`. Las piezas se unen a ellos y se animan aparte. Por ejemplo, la espada cae al suelo en `Defeat`, el escudo se contrarrota en guardia, la corona se tambalea en `Hit` y el rey se la quita en su rendición.
 - **Unión rígida:** cada pieza de malla se une al 100 % a un hueso. Todas las piezas forman **una sola malla con skinning**: una draw call por material, no por pieza. `bind_parts` comprueba que cada vértice tenga exactamente un peso de 1,0.
 - Rotaciones de pose en **ejes de armadura**, convertidas a cuaternión local. El roll de un hueso no cambia el significado de un ángulo. La semántica de cada eje está en la cabecera de `pawn_anim.py`.
 
@@ -55,7 +57,7 @@ Root ─ Hips ─┬─ Spine ─ Chest ─┬─ Neck ─ Head
 
 Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_PALETTES`):
 
-`CC_Armor`, `CC_Trim`, `CC_Cloth`, `CC_Leather`, `CC_Skin`, `CC_Wood`, `CC_Base`, `CC_Dark`, `CC_Steel`.
+`CC_Armor`, `CC_Trim`, `CC_Cloth`, `CC_Leather`, `CC_Skin`, `CC_Wood`, `CC_Base`, `CC_Dark`, `CC_Steel`, y en el rey `CC_Fur` (armiño), `CC_Hair` (barba) y `CC_Gem` (gemas, con un poco de emisión en runtime).
 
 - Los valores por defecto del GLB corresponden a **Marfil**. **Arcana** cambia armadura, metal de los adornos, tela, cuero, madera, peana y piel.
 - `CC_Steel` (hoja) y `CC_Dark` (ojos) son comunes a ambas facciones.
@@ -64,19 +66,27 @@ Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_P
 
 ## Clips
 
-| Clip | Bucle | El Recluta | Notas |
-|---|---|---|---|
-| `Idle` | sí | 2,00 s | respiración, peso, escudo; fase aleatoria por actor |
-| `Move` | sí | 0,67 s | pasos cortos; se reproduce a ×1,25 durante el viaje |
-| `Attack` | no | 0,92 s | **`impactTime` 0,375 s** (fotograma 9) en el manifiesto |
-| `Hit` | no | 0,58 s | retroceso y escudo desplazado |
-| `Defeat` | no | 1,33 s | retroceso, rodillas, desplome; la espada cae; **mantiene la pose final** |
-| `Victory` | no | 1,17 s | espada al cielo; vuelve a `Idle` |
+| Clip | Bucle | El Recluta | El Monarca | Notas |
+|---|---|---|---|---|
+| `Idle` | sí | 2,00 s | 2,50 s | peón: respira con el escudo. Rey: apoyado en la espada con las dos manos, otea el campo. Fase aleatoria por actor |
+| `Move` | sí | 0,67 s | 0,83 s | peón: pasos cortos. Rey: paso solemne, puño en la cadera, espada al hombro. Se reproduce a ×1,25 durante el viaje |
+| `Attack` | no | 0,92 s | 1,00 s | **`impactTime`**: 0,375 s el peón, 0,417 s el rey (en el manifiesto) |
+| `Hit` | no | 0,58 s | 0,58 s | retroceso. El rey se sujeta la corona, que se tambalea |
+| `Defeat` | no | 1,33 s | 2,00 s | **mantiene la pose final**. Peón: cae de rodillas y suelta la espada. Rey: **rendición** (se arrodilla, deja caer la espada, se quita la corona y la ofrece) |
+| `Victory` | no | 1,17 s | 1,33 s | espada al cielo; vuelve al reposo |
+| `Check` | sí | — | 1,50 s | solo el rey: alarma en bucle, espada en alto, mano en la corona y mirada a ambos lados |
 
 - **Nunca hay root motion.** `Root` no se anima; el desplazamiento entre casillas pertenece a R3F. La cadera puede moverse *in place*.
 - Cada clip anima todos los huesos en cada clave (pose de reposo si no se especifica), así los fundidos no arrastran pistas de otro clip.
 - `Attack_A` se acepta como alias transitorio de `Attack` en el runtime (`CharacterAnimator`).
-- Opcionales futuros: `Check` (rey), `Promote`, `Block`.
+- Opcionales: `Check` (rey); futuros `Promote` y `Block`. El validador rechaza cualquier otro nombre.
+- **Reposo:** `CharacterAnimator.rest` es `Idle`, o `Check` mientras ese rey está en jaque (`setRest`). Los clips de una pasada, los viajes y los duelos cancelados vuelven al reposo; el cambio espera a que termine un viaje o un duelo en curso.
+
+## Autoría de clips: holgura, piernas y contactos
+
+- **Holgura** (`cc_rig.clearance`): el build evalúa la malla con skinning en **todos** los fotogramas de cada clip y falla si alguna pieza (salvo la peana y el arma suelta) baja de la cara superior de la peana. Así se detectan pies o túnicas que la atraviesan.
+- **Pies plantados** (`cc_rig.leg_ik`): IK analítico de dos huesos en el plano sagital. Para un desplazamiento de cadera da muslo, espinilla y pie con el pie en el suelo. Entre dos claves con pies plantados, el rey vuelve a resolver cadera y piernas en cada fotograma intermedio (`Clip.partial` y `partial_offsets`) con una curva suave, sin tocar la interpolación del resto del cuerpo.
+- **Contactos** (`tools/blender/pose_solve.py`): resuelve por cinemática directa evaluada en Blender los ángulos de una pose con contactos: dos manos en la empuñadura, puño en la cadera, mano en la corona, espada plana en la peana, corona en la mano. Los resultados se pegan en `<pieza>_anim.py`; las specs se versionan junto a la pieza.
 
 ## Integración en runtime
 
@@ -87,23 +97,26 @@ Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_P
 - `ActorHandle.anim` expone los clips al resto de sistemas:
   - `motion.ts` reproduce `Move` e `Idle`;
   - `BattleDirector` reproduce `Attack` (alineado con el cue `impact`), `Hit` → `Defeat`, y `Victory` tras el commit.
+- El mixer vive exactamente lo que el montaje: se crea en el efecto de montaje y se libera en su limpieza. Si se crea en `useMemo`, un remontaje o el doble montaje de StrictMode lo dejan liberado pero publicado.
 - Picking: un cilindro invisible por actor. Nunca se hace raycast sobre geometría con skinning.
 
-## Presupuestos y medición (El Recluta)
+## Presupuestos y medición
 
-| Métrica | Presupuesto | Medido |
-|---|---|---|
-| Triángulos por personaje | ≤ 8.000 | 7.774 |
-| GLB | — | 396 KiB (sin comprimir; meshopt o Draco quedan para F7) |
-| Huesos | — | 22 |
-| Materiales / draw calls por personaje | — | 9 |
-| Escena completa con 16 peones (escritorio) | medir | 244 draw calls, 127.736 triángulos, 11 programas, 23 texturas (`renderInfo()`) |
+| Métrica | Presupuesto | El Recluta | El Monarca |
+|---|---|---|---|
+| Triángulos por personaje | ≤ 8.000 | 7.774 | 7.582 |
+| GLB | — | 396 KiB | 452 KiB (sin comprimir; meshopt o Draco quedan para F7) |
+| Huesos | — | 22 | 23 |
+| Materiales / draw calls por personaje | — | 9 | 11 |
+| Altura en reposo (sin escala) | — | 0,917 | 1,076 |
+
+Escena con 16 peones y 2 reyes (escritorio, `renderInfo()`): 254 draw calls, 142.516 triángulos, 11 programas, 25 texturas. Con solo los peones eran 244 draw calls y 127.736 triángulos.
 
 La validación en GPU real (FPS en escritorio, Android e iOS) está pendiente (F7). Riesgo anotado: con 32 personajes de unos 8 mil triángulos más la pasada de sombras, se superan los 500 mil triángulos. Habrá que valorar un LOD bajo para la cámara estratégica.
 
 ## Lista de aceptación de un personaje
 
-1. `npm run blender:build -- <pieza>` sin errores. El script verifica la unión rígida.
+1. `npm run blender:build -- <pieza>` sin errores. El script verifica la unión rígida y la **holgura** de todos los clips.
 2. `npm run assets:validate` en OK:
    - skin único y jerarquía bajo `Root`;
    - pesos rígidos;
@@ -112,8 +125,8 @@ La validación en GPU real (FPS en escritorio, Android e iOS) está pendiente (F
    - presupuesto de triángulos;
    - huella.
 3. Renders de `review.py`: silueta en guardia y desde el ángulo estratégico, y poses clave de cada clip.
-4. `npm run qa -- viewer`: los 6 clips se posan en el navegador con ambas facciones.
-5. `npm run qa -- move|capture|cancel|castle|select` y `capture --mobile` sin errores.
+4. `npm run qa -- viewer --piece <pieza>`: todos los clips del manifiesto se posan en el navegador con ambas facciones (tiempos sacados del manifiesto).
+5. `npm run qa -- all` (incluye `check` y `kingduel`) y `capture --mobile`, sin errores ni excepciones en la consola del navegador.
 6. Registrar la pieza en `registry.ts` (URL, manifiesto, escala) y anotar las cifras en esta página.
 
 **Nunca** usar imágenes o modelos de terceros sin licencia verificada, ni copiar personajes de Battle Chess o Pawned Souls.
