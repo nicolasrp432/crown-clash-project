@@ -144,7 +144,8 @@ def build():
     rig = cc.build_armature(NAME, bones)
     model(m)
     body = cc.bind_parts(NAME, rig)
-    all_clips = []  # animations arrive with pawn_anim.py
+    from pawn_anim import clips
+    all_clips = clips()
     cc.author_clips(rig, all_clips)
     return cc.export(
         NAME, rig, body, all_clips,

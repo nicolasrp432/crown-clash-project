@@ -39,6 +39,32 @@
     "CC_Steel"
   ],
   "triangles": 7774,
-  "clips": {},
-  "glbBytes": 304828
+  "clips": {
+    "Idle": {
+      "duration": 2.0,
+      "loop": true
+    },
+    "Move": {
+      "duration": 0.6666666666666666,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 0.9166666666666666,
+      "loop": false,
+      "impactTime": 0.375
+    },
+    "Hit": {
+      "duration": 0.5833333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.3333333333333333,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.1666666666666667,
+      "loop": false
+    }
+  },
+  "glbBytes": 405052
 }
