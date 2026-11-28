@@ -1,97 +1,140 @@
-import { useEffect } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
-import { Chess, type Square } from 'chess.js';
-import { gsap } from 'gsap';
-import type { Duel } from '../chess/store';
-import { gridSquare, squareToWorld } from '../chess/coords';
-import { PieceFigure } from './PieceFigure';
-import { BattleStage } from './BattleStage';
+import { useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import type { Square } from 'chess.js';
+import { Vector3, type PointLight } from 'three';
+import { squareToWorld } from '../chess/coords';
+import { deriveActors } from '../chess/actors';
+import { replayGame, useGameStore } from '../chess/store';
+import { BattleDirector } from '../combat/BattleDirector';
+import { ActorLayer } from './Actors';
+import { Board, SURFACE_Y, type LegalTarget } from './Board';
+import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
 
-type Props = {
-  fen: string;
-  selected: Square | null;
-  legalMoves: Square[];
-  duel: Duel | null;
-  onSquareClick: (square: Square) => void;
-  onDuelComplete: (duelId: number) => void;
-};
+const BACKGROUND = '#0b1018';
 
-function CameraDirector({ duel }: { duel: Duel | null }) {
-  const { camera } = useThree();
-  useEffect(() => {
-    const [x, , z] = duel ? squareToWorld(duel.to) : [0, 0, 0];
-    const target = duel ? [x + 3.4, 4.7, z + 4.8] : [9, 10.5, 12];
-    const look = duel ? [x, 0.6, z] : [0, 0, 0];
-    const tween = gsap.to(camera.position, {
-      x: target[0], y: target[1], z: target[2], duration: 0.48,
-      ease: 'power2.inOut', onUpdate: () => camera.lookAt(...(look as [number,number,number])),
+function Atmosphere() {
+  const size = useThree(s => s.size);
+  const { distance } = strategicPose(size.width / Math.max(1, size.height));
+  const braziers = useRef<(PointLight | null)[]>([]);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    braziers.current.forEach((light, i) => {
+      if (!light) return;
+      const flicker = Math.sin(t * 7.3 + i * 2) * 0.5 + Math.sin(t * 13.1 + i) * 0.3 + Math.sin(t * 23.7 + i * 5) * 0.2;
+      light.intensity = 9 + flicker * 2.2;
     });
-    return () => { tween.kill(); };
-  }, [camera, duel]);
-  return null;
-}
-
-function Battlefield({ fen, selected, legalMoves, duel, onSquareClick, onDuelComplete }: Props) {
-  const chess = new Chess(fen);
-  const legal = new Set(legalMoves);
-  const pieces: { square: Square; type: 'p'|'n'|'b'|'r'|'q'|'k'; color: 'w'|'b' }[] = [];
-  for (let file = 0; file < 8; file++) {
-    for (let rank = 1; rank <= 8; rank++) {
-      const square = gridSquare(file, rank);
-      const piece = chess.get(square);
-      if (piece) pieces.push({ square, ...piece });
-    }
-  }
-
+  });
   return <>
-    <color attach="background" args={['#151e2c']} />
-    <ambientLight intensity={1.25} color="#b8c9dc" />
-    <hemisphereLight args={['#e3e0cb', '#253147', 1.2]} />
-    <directionalLight position={[1.5, 10, 6]} intensity={3} color="#ffe5b4" castShadow shadow-mapSize={[1024,1024]} shadow-camera-left={-7} shadow-camera-right={7} shadow-camera-top={7} shadow-camera-bottom={-7} />
-    <pointLight position={[-4, 3.3, -3.7]} color="#5fbcc9" intensity={14} distance={12} />
-    <mesh position={[0,-0.23,0]} receiveShadow>
-      <boxGeometry args={[8.8,0.4,8.8]} />
-      <meshStandardMaterial color="#584638" metalness={0.15} roughness={0.72}/>
-    </mesh>
-    <mesh position={[0,-0.01,0]} receiveShadow>
-      <boxGeometry args={[8.14,0.12,8.14]}/>
-      <meshStandardMaterial color="#a58050" roughness={0.6}/>
-    </mesh>
-    {Array.from({length:8}, (_,file)=>Array.from({length:8}, (_,row)=>{
-      const rank = row + 1;
-      const square = gridSquare(file,rank);
-      const [x,,z] = squareToWorld(square);
-      const light = (file + rank) % 2 === 0;
-      return <group key={square}>
-        <mesh position={[x,0.065,z]} receiveShadow onClick={e=>{e.stopPropagation();onSquareClick(square);}}>
-          <boxGeometry args={[0.993,0.04,0.993]} />
-          <meshStandardMaterial color={selected===square ? '#ddbd69' : light ? '#decbaa':'#65717c'} roughness={0.82}/>
-        </mesh>
-        {legal.has(square)&&<mesh position={[x,0.096,z]} rotation={[-Math.PI/2,0,0]} onClick={e=>{e.stopPropagation();onSquareClick(square);}}>
-          <circleGeometry args={[0.18,24]}/>
-          <meshBasicMaterial color="#6ae0b5" transparent opacity={0.65} depthWrite={false}/>
-        </mesh>}
-      </group>;
-    }))}
-    {pieces.filter(({square})=>!(duel&&(square===duel.from||square===duel.capturedSquare))).map(({square,type,color})=>{
-      const [x,,z] = squareToWorld(square);
-      return <group key={square} position={[x,0.09,z]} onClick={e=>{e.stopPropagation();onSquareClick(square);}}>
-        <PieceFigure type={type} color={color} selected={selected===square}/>
-      </group>;
-    })}
-    {duel && <BattleStage duel={duel} onComplete={() => onDuelComplete(duel.id)}/>}
-    <CameraDirector duel={duel}/>
+    <color attach="background" args={[BACKGROUND]} />
+    <fog attach="fog" args={[BACKGROUND, distance + 1.5, distance + 17]} />
+    <hemisphereLight args={['#c9c2b0', '#1a2233', 0.55]} />
+    <ambientLight intensity={0.18} color="#8fa3bd" />
+    {/* Warm key light, the only shadow caster. */}
+    <directionalLight
+      position={[-3.5, 11, 6.5]}
+      intensity={2.6}
+      color="#ffdcae"
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.02}
+      shadow-camera-left={-6}
+      shadow-camera-right={6}
+      shadow-camera-top={6}
+      shadow-camera-bottom={-6}
+      shadow-camera-near={2}
+      shadow-camera-far={24}
+    />
+    {/* Arcane rim from behind the black army. */}
+    <directionalLight position={[4, 5, -9]} intensity={1.1} color="#5fa3b0" />
+    {/* Off-screen braziers. */}
+    <pointLight ref={el => { braziers.current[0] = el; }} position={[-6.2, 2.4, 2.5]} color="#ff9a4a" distance={13} decay={1.6} />
+    <pointLight ref={el => { braziers.current[1] = el; }} position={[6.2, 2.4, -2.5]} color="#ff9a4a" distance={13} decay={1.6} />
   </>;
 }
 
-export function ChessScene(props: Props) {
-  return <Canvas
-    shadows
-    dpr={[1,1.75]}
-    camera={{position:[9,10.5,12],fov:37,near:0.1,far:100}}
-    gl={{antialias:true,powerPreference:'high-performance'}}
-    onCreated={({camera})=>camera.lookAt(0,0,0)}
-  >
-    <Battlefield {...props}/>
-  </Canvas>;
+/** Dev-only hooks for tools/qa: project a square to CSS pixels inside the canvas. */
+function DebugBridge() {
+  const { camera, size } = useThree();
+  const w = window as unknown as { __cc?: Record<string, unknown> };
+  w.__cc = {
+    ...w.__cc,
+    hasPiece(square: Square) {
+      return deriveActors(useGameStore.getState().history).bySquare.has(square);
+    },
+    squareToScreen(square: Square, y = SURFACE_Y) {
+      const [x, , z] = squareToWorld(square);
+      const v = new Vector3(x, y, z).project(camera);
+      const rect = (document.querySelector('canvas') as HTMLCanvasElement).getBoundingClientRect();
+      return { x: rect.left + (v.x + 1) / 2 * size.width, y: rect.top + (1 - v.y) / 2 * size.height };
+    },
+  };
+  return null;
+}
+
+function Battlefield() {
+  const history = useGameStore(s => s.history);
+  const selected = useGameStore(s => s.selected);
+  const duel = useGameStore(s => s.duel);
+  const phase = useGameStore(s => s.phase);
+  const select = useGameStore(s => s.select);
+
+  const game = useMemo(() => replayGame(history), [history]);
+  const snapshot = useMemo(() => deriveActors(history), [history]);
+  const legalTargets = useMemo<LegalTarget[]>(() => selected
+    ? game.moves({ square: selected, verbose: true })
+      // Promotion yields 4 moves to the same square; keep one marker.
+      .filter((m, i, all) => all.findIndex(o => o.to === m.to) === i)
+      .map(m => ({ square: m.to, capture: !!m.captured }))
+    : [], [game, selected]);
+  const checkSquare = useMemo(() => {
+    if (!game.inCheck()) return null;
+    return snapshot.actors.find(a => a.type === 'k' && a.color === game.turn())?.square ?? null;
+  }, [game, snapshot]);
+  const lastMove = duel ? null : snapshot.lastPly ? { from: snapshot.lastPly.from, to: snapshot.lastPly.to } : null;
+
+  const interactive = phase === 'idle' || phase === 'selecting';
+  const pointerTargets = useRef({ game, legalTargets, interactive });
+  pointerTargets.current = { game, legalTargets, interactive };
+
+  const isActionable = (square: Square) => {
+    const { game: g, legalTargets: targets, interactive: canAct } = pointerTargets.current;
+    return canAct && !g.isGameOver() && (g.get(square)?.color === g.turn() || targets.some(t => t.square === square));
+  };
+  const hovered = useRef<{ board: Square | null; actor: Square | null }>({ board: null, actor: null });
+  const refreshCursor = () => {
+    const { board, actor } = hovered.current;
+    document.body.style.cursor = (actor && isActionable(actor)) || (board && isActionable(board)) ? 'pointer' : '';
+  };
+  const onBoardHover = (square: Square | null) => { hovered.current.board = square; refreshCursor(); };
+  const onActorHover = (square: Square | null) => { hovered.current.actor = square; refreshCursor(); };
+
+  return <>
+    <Atmosphere />
+    <Board
+      selected={selected}
+      legalTargets={legalTargets}
+      lastMove={lastMove}
+      checkSquare={checkSquare}
+      onSquare={select}
+      onHover={onBoardHover}
+    />
+    <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} checkSquare={checkSquare} />
+    {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} />}
+    <CameraRig interactive={interactive} />
+    {import.meta.env.DEV && <DebugBridge />}
+  </>;
+}
+
+export function ChessScene() {
+  return (
+    <Canvas
+      shadows
+      dpr={[1, 1.75]}
+      camera={{ position: [0, 12, 10], fov: CAMERA_FOV, near: 0.1, far: 90 }}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
+    >
+      <Battlefield />
+    </Canvas>
+  );
 }

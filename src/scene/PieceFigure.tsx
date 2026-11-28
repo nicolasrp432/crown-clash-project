@@ -1,10 +1,10 @@
 import { BlenderPawn } from './BlenderPawn';
 import type { Color, PieceSymbol } from 'chess.js';
 
-export type PieceFigureProps = { type: PieceSymbol; color: Color; selected?: boolean };
+export type PieceFigureProps = { type: PieceSymbol; color: Color };
 
 // Procedural placeholders — switch each shape for a rigged GLB later.
-export function PieceFigure({ type, color, selected = false }: PieceFigureProps) {
+export function PieceFigure({ type, color }: PieceFigureProps) {
   if (type === 'p' && import.meta.env.VITE_USE_GLB_PAWN === 'true') {
     return <BlenderPawn color={color} />;
   }
@@ -48,10 +48,6 @@ export function PieceFigure({ type, color, selected = false }: PieceFigureProps)
           <coneGeometry args={[0.085,0.25,6]}/><meshStandardMaterial color="#f6d58d" metalness={0.6} roughness={0.22}/>
         </mesh>)}
       </group>}
-      {selected && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
-        <torusGeometry args={[0.4, 0.035, 8, 32]} />
-        <meshBasicMaterial color="#f9d77a" />
-      </mesh>}
     </group>
   );
 }

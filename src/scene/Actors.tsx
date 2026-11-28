@@ -1,0 +1,220 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { AdditiveBlending, Color, type Group, type Mesh, type MeshStandardMaterial, type Sprite, type SpriteMaterial, type Texture } from 'three';
+import { gsap } from 'gsap';
+import type { Square } from 'chess.js';
+import type { Actor, ActorSnapshot, PlyEffect } from '../chess/actors';
+import { squareToWorld } from '../chess/coords';
+import { useGameStore, type HistoryChange } from '../chess/store';
+import { PieceFigure } from './PieceFigure';
+import { actorRegistry, prefersReducedMotion, type ActorHandle } from './sceneBus';
+import { BASE_Y, buildAppear, buildTravel, type TravelKind } from './motion';
+import { createGlowTexture } from './textures';
+
+let sharedGlow: Texture | null = null;
+const glowTexture = () => (sharedGlow ??= createGlowTexture(64));
+
+/** Crimson halo above a king in check: sits higher than any piece so it is never hidden. */
+function CheckHalo() {
+  const sprite = useRef<Sprite>(null);
+  useFrame(({ clock }) => {
+    if (!sprite.current) return;
+    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 6);
+    sprite.current.scale.setScalar(0.75 + 0.25 * pulse);
+    (sprite.current.material as SpriteMaterial).opacity = 0.55 + 0.4 * pulse;
+  });
+  return (
+    <sprite ref={sprite} position={[0, 1.62, 0]} renderOrder={5}>
+      <spriteMaterial map={glowTexture()} color="#ff4a3d" transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+    </sprite>
+  );
+}
+
+const facingFor = (actor: Actor) => (actor.color === 'w' ? 0 : Math.PI);
+const basePosition = (square: Square): [number, number, number] => {
+  const [x, , z] = squareToWorld(square);
+  return [x, BASE_Y, z];
+};
+
+/** Active travel timeline per actor id, so a new travel always replaces the old one. */
+const travels = new Map<string, gsap.core.Timeline>();
+
+export function stopTravel(id: string) {
+  travels.get(id)?.kill();
+  travels.delete(id);
+}
+
+/** Lets other systems (battle director) own an actor's travel so a later travel can cancel it. */
+export function setTravel(id: string, tl: gsap.core.Timeline) {
+  stopTravel(id);
+  travels.set(id, tl);
+  tl.eventCallback('onComplete', () => { if (travels.get(id) === tl) travels.delete(id); });
+}
+
+export { facingFor, basePosition };
+
+function travelKindFor(id: string, change: HistoryChange, lastPly: PlyEffect | null): { kind: TravelKind; delay: number } {
+  if (change.kind === 'move' && lastPly?.moverId === id) return { kind: 'move', delay: 0 };
+  if (change.kind === 'move' && lastPly?.rook?.id === id) return { kind: 'castle-rook', delay: 0.22 };
+  if (change.kind === 'capture' && lastPly?.moverId === id) return { kind: 'settle', delay: 0 };
+  return { kind: 'restore', delay: 0 };
+}
+
+type ActorViewProps = {
+  actor: Actor;
+  selected: boolean;
+  change: HistoryChange;
+  lastPly: PlyEffect | null;
+  onSelect: (square: Square) => void;
+  onHover: (square: Square | null) => void;
+  isActionable: (square: Square) => boolean;
+  inCheck: boolean;
+};
+
+const CHECK_TINT = new Color('#c0262a');
+
+function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActionable, inCheck }: ActorViewProps) {
+  const root = useRef<Group>(null);
+  const lift = useRef<Group>(null);
+  const body = useRef<Group>(null);
+  const placedSquare = useRef<Square | null>(null);
+  const appearOnMount = useRef(change.kind === 'undo' || change.kind === 'reset');
+  const context = useRef({ change, lastPly });
+  context.current = { change, lastPly };
+  const phase = useRef(Math.random() * Math.PI * 2);
+
+  // Registration + initial placement (no animation on first load).
+  useLayoutEffect(() => {
+    const r = root.current!, b = body.current!;
+    const handle: ActorHandle = { actor, root: r, body: b, facing: facingFor(actor) };
+    actorRegistry.register(handle);
+    if (placedSquare.current === null) {
+      r.position.set(...basePosition(actor.square));
+      r.rotation.y = facingFor(actor);
+      placedSquare.current = actor.square;
+      if (appearOnMount.current) {
+        const tl = buildAppear(handle, prefersReducedMotion());
+        travels.set(actor.id, tl);
+      }
+    }
+    return () => { actorRegistry.unregister(actor.id, r); };
+  }, [actor.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => { actorRegistry.update(actor.id, actor); }, [actor]);
+
+  // Travel whenever the committed square changes.
+  useLayoutEffect(() => {
+    if (placedSquare.current === null || placedSquare.current === actor.square) return;
+    placedSquare.current = actor.square;
+    const handle = actorRegistry.get(actor.id);
+    if (!handle) return;
+    const { kind, delay } = travelKindFor(actor.id, context.current.change, context.current.lastPly);
+    stopTravel(actor.id);
+    // Stop anything else (e.g. a duel timeline) still writing to this actor.
+    gsap.killTweensOf([handle.root.position, handle.root.rotation, handle.body.position, handle.body.rotation, handle.body.scale]);
+    const tl = buildTravel(handle, basePosition(actor.square), {
+      type: actor.type, kind, reduced: prefersReducedMotion(), endFacing: facingFor(actor),
+    });
+    if (delay) tl.delay(delay);
+    travels.set(actor.id, tl);
+    tl.eventCallback('onComplete', () => { if (travels.get(actor.id) === tl) travels.delete(actor.id); });
+  }, [actor.square]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => stopTravel(actor.id), [actor.id]);
+
+  // Check: the king's own armour pulses crimson. Originals restored when the check ends.
+  const tinted = useRef<{ material: MeshStandardMaterial; emissive: Color }[]>([]);
+  useEffect(() => {
+    if (!inCheck || !body.current) return;
+    const list: { material: MeshStandardMaterial; emissive: Color }[] = [];
+    body.current.traverse(obj => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh) return;
+      const m = mesh.material as MeshStandardMaterial;
+      if (m.emissive) list.push({ material: m, emissive: m.emissive.clone() });
+    });
+    tinted.current = list;
+    return () => { list.forEach(t => t.material.emissive.copy(t.emissive)); tinted.current = []; };
+  }, [inCheck, actor.type]);
+
+  // Selection lift + idle breathing for the procedural placeholders. No React state per frame.
+  useFrame(({ clock }, delta) => {
+    if (tinted.current.length) {
+      const k = 0.22 + 0.22 * Math.sin(clock.elapsedTime * 6);
+      tinted.current.forEach(t => t.material.emissive.copy(t.emissive).lerp(CHECK_TINT, k));
+    }
+    const l = lift.current;
+    if (!l) return;
+    const t = clock.elapsedTime;
+    const target = selected ? 0.09 + 0.025 * Math.sin(t * 3.2) : 0;
+    l.position.y += (target - l.position.y) * Math.min(1, delta * 12);
+    l.scale.y = 1 + 0.012 * Math.sin(t * 2.1 + phase.current);
+  });
+
+  // A piece you can't act on lets the click fall through to the square behind it,
+  // so tall pieces never block selecting an empty target further back.
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!isActionable(actor.square)) return;
+    e.stopPropagation();
+    if (e.delta < 6) onSelect(actor.square);
+  };
+
+  return (
+    <group
+      ref={root}
+      onClick={handleClick}
+      onPointerOver={() => onHover(actor.square)}
+      onPointerOut={() => onHover(null)}
+    >
+      <group ref={lift}>
+        <group ref={body}>
+          <PieceFigure type={actor.type} color={actor.color} />
+        </group>
+        {inCheck && <CheckHalo />}
+      </group>
+    </group>
+  );
+}
+
+type ActorLayerProps = {
+  snapshot: ActorSnapshot;
+  selected: Square | null;
+  onSelect: (square: Square) => void;
+  onHover: (square: Square | null) => void;
+  isActionable: (square: Square) => boolean;
+  checkSquare: Square | null;
+};
+
+export function ActorLayer({ snapshot, selected, onSelect, onHover, isActionable, checkSquare }: ActorLayerProps) {
+  const change = useGameStore(s => s.change);
+  const motion = useGameStore(s => s.motion);
+
+  // Child layout effects (which build the travels) have run before this effect.
+  // Unlock input once every actor involved in the quiet move has landed.
+  useEffect(() => {
+    if (!motion) return;
+    const ids = [snapshot.lastPly?.moverId, snapshot.lastPly?.rook?.id].filter(Boolean) as string[];
+    const remaining = Math.max(0, ...ids.map(id => {
+      const tl = travels.get(id);
+      return tl ? tl.totalDuration() + tl.delay() - tl.totalTime() : 0;
+    }));
+    const call = gsap.delayedCall(remaining + 0.02, () => useGameStore.getState().completeMotion(motion.id));
+    return () => { call.kill(); };
+  }, [motion, snapshot]);
+
+  return <>
+    {snapshot.actors.map(actor => (
+      <ActorView
+        key={actor.id}
+        actor={actor}
+        selected={selected === actor.square}
+        change={change}
+        lastPly={snapshot.lastPly}
+        onSelect={onSelect}
+        onHover={onHover}
+        isActionable={isActionable}
+        inCheck={checkSquare === actor.square}
+      />
+    ))}
+  </>;
+}
