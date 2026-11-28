@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "doctor": "bash tools/doctor.sh",
     "qa": "node tools/qa/capture.mjs",
-    "blender:pawn": "blender --background --python tools/blender/generate_pawn.py"
+    "blender:build": "bash tools/blender/run.sh -b --factory-startup -P tools/blender/build.py --",
+    "assets:validate": "node tools/blender/validate_glb.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.0.0",
