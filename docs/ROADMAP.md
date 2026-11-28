@@ -1,0 +1,99 @@
+# Roadmap — plan para terminar el MVP
+
+Actualizado: 2026-11-28. Sustituye a los hitos 0–6 anteriores, que se reorganizaron por dependencias reales del código.
+
+## Definición de "MVP listo en el navegador"
+
+Una persona abre la URL y puede:
+
+1. Elegir **2 jugadores local** o **vs CPU** (3–4 niveles) desde un menú de inicio.
+2. Jugar una partida completa con reglas FIDE (enroque, al paso, promoción Q/R/B/N, jaque, mate, ahogado, tablas).
+3. Ver **seis personajes originales de Blender** por bando (12 variantes vía material), con `Idle` vivo en el tablero.
+4. Ver cada movimiento animado según la pieza (paso, salto del caballo, flotación del alfil, pisada pesada de la torre).
+5. Ver cada captura como un duelo corto (1,1–1,7 s) de una de las 5 familias, con cámara, VFX y sonido sincronizados al `impact`, siempre saltable.
+6. Ver el mate como rendición del rey + `Victory` del ganador, y un modal de resultado.
+7. Ajustar batallas (completas / rápidas / desactivadas), sonido y calidad; recargar la página sin perder la partida.
+8. Jugarlo en escritorio y móvil reales a un framerate medido y documentado.
+
+Todo lo que no empuje uno de esos 8 puntos queda fuera (ver final).
+
+## Diagnóstico del código actual (base del plan)
+
+- Reglas, promoción, guarda de `duel.id` y tests: **correctos y verificados** (typecheck, 8 tests, build).
+- Las piezas se renderizan con `key={square}`: no tienen identidad. Al mover, React desmonta y monta otra pieza → teletransporte. **Bloquea** animaciones de movimiento, clips por personaje y duelos creíbles.
+- `BattleStage` coloca al atacante en un offset fijo (`x: -1.45`), no viene desde su casilla real; la cámara hace `lookAt` solo durante el tween.
+- No hay rig: el script del peón anima solo transformaciones del objeto raíz.
+- Sin audio, sin menú, sin persistencia, sin CPU.
+
+## Fases
+
+Cada fase termina con algo jugable y verificado en navegador. Orden pensado para no rehacer trabajo: identidad de piezas → pipeline de personajes → combate → resto.
+
+### F1 — Tablero vivo (identidad, movimiento, feedback, cámara)
+
+| ID | Entrega |
+|---|---|
+| CC-010 | `src/chess/actors.ts`: identidad estable por pieza derivada del historial (función pura). Cubre enroque (mueve torre), al paso, promoción (el actor cambia de tipo) y undo. Tests. |
+| CC-011 | Animación de movimiento por tipo de pieza. La lógica ya confirmó la jugada; la escena interpola el actor de origen a destino. Entrada bloqueada durante el tween corto. |
+| CC-012 | Feedback de tablero: aro de selección animado, destinos (punto) vs capturas (anillo), último movimiento, rey en jaque resaltado, hover en escritorio. |
+| CC-013 | `CameraRig`: posición **y** objetivo tweenables, órbita limitada en escritorio, sacudida controlada, `prefers-reduced-motion`. |
+| CC-014 | Captura real: el atacante avanza desde su casilla hasta la del defensor; el duelo se escenifica allí. Sustituye offsets fijos. |
+
+**Aceptación:** una partida entera con piezas procedurales donde nada se teletransporta, incluido enroque, al paso, promoción y undo.
+
+### F2 — Pipeline de personajes Blender
+
+Decisión propuesta (ADR-0004): **rig compartido de huesos rígidos**. Cada pieza de malla va unida al 100 % a un hueso (sin pintar pesos). Encaja con la estética de miniatura, se genera por script de forma reproducible y da clips esqueléticos reales. Un GLB por tipo de pieza; la facción se aplica cambiando materiales en runtime (6 GLB en vez de 12).
+
+| ID | Entrega |
+|---|---|
+| CC-030 | Blender: headless 5.2.2 verificado. MCP solo para revisión visual cuando Blender esté abierto con el addon. |
+| CC-031 | `tools/blender/cc_rig.py`: esqueleto común (root, hips, spine, head, arm.L/R, hand.L/R, weapon, opcional cape/mount), helpers de clips, exportación y **informe de validación** (clips, triángulos, bytes, orientación). |
+| CC-032 | Peón "estándar de calidad": modelo + `Idle/Move/Attack_A/Hit/Defeat/Victory`, renders de revisión, 16 instancias en tablero. |
+| CC-033 | `CharacterActor` en runtime: `useGLTF` + `SkeletonUtils.clone` + materiales por facción + mixer + crossfade + fallback procedural si falta GLB o clip. Reemplaza `BlenderPawn`. |
+| CC-050 | Caballo, alfil, torre, reina, rey con el mismo pipeline. Rey con `Check` y rendición en `Defeat`. |
+
+**Aceptación:** 32 personajes con Idle en tablero, silueta reconocible en móvil sin depender del color, sin 404 ni warnings.
+
+### F3 — Combate (BattleDirector)
+
+| ID | Entrega |
+|---|---|
+| CC-040 | `src/combat/`: registro de coreografías y planificador de cues puro (`windup/attack/impact/reaction/despawn/complete`), testeable sin WebGL. |
+| CC-041 | Las 5 familias (`light-melee`, `heavy-smash`, `mounted-charge`, `arcane`, `queen-finisher`): desplazamientos GSAP + clips + plano de cámara propio. |
+| CC-042 | VFX ligeros: chispas, polvo/onda, rayo arcano, estela de filo, disolución del derrotado. Sin destellos intensos. |
+| CC-043 | Tests de skip, undo, reset y callbacks tardíos; `impact` una sola vez por `duel.id`. |
+| CC-044 | Mate: rendición del rey + `Victory` del atacante + modal de resultado. |
+
+**Aceptación:** cualquier captura de cualquier pieza termina el turno exactamente una vez, saltable, y se lee bien en móvil.
+
+### F4 — Audio
+
+| ID | Entrega |
+|---|---|
+| CC-080 | Bus WebAudio desbloqueado al primer gesto. SFX **sintetizados por código** (originales, sin licencias): selección, paso, swing, metal, piedra, hechizo, caída. Disparo por cue. Volumen/mute persistentes. |
+
+### F5 — Producto completo
+
+| ID | Entrega |
+|---|---|
+| CC-020 | Menú de inicio (2P local / vs CPU), ajustes (batallas completas/rápidas/off, sonido, calidad), historial SAN, piezas capturadas, modal final, layout móvil con safe-area, foco y teclado en promoción. |
+| CC-021 | Persistencia local de partida y ajustes; restaurar sin corrupción (se valida el historial con chess.js al cargar). |
+| CC-024 | Política de tablas casual: automáticas según `chess.js` con mensaje específico (ADR). Sin botón de reclamación FIDE. |
+
+### F6 — CPU
+
+| ID | Entrega |
+|---|---|
+| CC-060 | Stockfish WASM en Web Worker, 3–4 niveles, pausa natural antes de mover; sus capturas también disparan duelo. Licencia documentada. |
+
+### F7 — Rendimiento y entrega
+
+| ID | Entrega |
+|---|---|
+| CC-070 | Perfiles Low/Balanced/High, DPR adaptativo, sombras según perfil, code-split del bundle (hoy 1,2 MB), medición real en escritorio, Android y iOS. |
+| CC-090 | Build reproducible y despliegue **privado** solo con autorización explícita. |
+
+## Fuera del MVP (no gastar recursos)
+
+Online, cuentas, backend, rankings, PWA, monetización, órbita libre de cámara, botón de reclamación FIDE, fallback 2D, 36 coreografías únicas por pareja, física de combate, música compuesta (opcional al final si sobra tiempo), generación de modelos en runtime.

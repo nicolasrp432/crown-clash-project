@@ -1,0 +1,6 @@
+---
+description: Reglas del videojuego 3D Crown & Clash, obligatorias para todas las modificaciones
+alwaysApply: true
+---
+
+Lee `AGENTS.md` y sigue su jerarquía de contexto. Usa los documentos de `docs/` como fuente de verdad. En 3D revisa `docs/ASSET_CONTRACT.md` y `docs/BLENDER_MCP.md`. No modifiques la lógica sin pruebas y no importes assets sin fuentes Blender reproducibles.

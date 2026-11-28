@@ -1,0 +1,7 @@
+# Example for ~/.codex/config.toml, or register using:
+# codex mcp add blender --env BLENDER_MCP_SAFE_MODE=1 --env DISABLE_TELEMETRY=true -- uvx mcp-for-blender
+# Only ONE MCP client should control the Blender addon at a time.
+[mcp_servers.blender]
+command = "uvx"
+args = ["mcp-for-blender"]
+env = { BLENDER_HOST = "localhost", BLENDER_PORT = "9876", BLENDER_MCP_SAFE_MODE = "1", DISABLE_TELEMETRY = "true" }
