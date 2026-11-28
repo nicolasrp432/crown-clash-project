@@ -137,7 +137,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   }
 
   const arrive = anticipation + travel;
-  if (clips) tl.call(() => { if (clips.current === 'Move') clips.play('Idle', { fade: 0.25 }); }, [], arrive);
+  if (clips) tl.call(() => { if (clips.current === 'Move') clips.play(clips.rest, { fade: 0.25 }); }, [], arrive);
   if (options.type === 'n' && !options.reduced) tl.call(() => camera.shake(0.06, 0.18), [], arrive - 0.02);
   if (heavy && !options.reduced) tl.call(() => camera.shake(0.08, 0.22), [], arrive);
 

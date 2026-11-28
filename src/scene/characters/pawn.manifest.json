@@ -1,6 +1,6 @@
 {
   "asset": "Pawn",
-  "generator": "tools/blender/pawn.py via cc_rig.py",
+  "generator": "tools/blender/pieces/pawn.py via cc_rig.py",
   "blender": "5.2.2 LTS",
   "fps": 24,
   "bones": [
@@ -39,6 +39,7 @@
     "CC_Steel"
   ],
   "triangles": 7774,
+  "height": 0.917,
   "clips": {
     "Idle": {
       "duration": 2.0,

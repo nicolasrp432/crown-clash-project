@@ -10,6 +10,7 @@ import { BattleDirector } from '../combat/BattleDirector';
 import { ActorLayer } from './Actors';
 import { Board, SURFACE_Y, type LegalTarget } from './Board';
 import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
+import { actorRegistry } from './sceneBus';
 
 const BACKGROUND = '#0b1018';
 
@@ -74,6 +75,12 @@ function DebugBridge() {
     },
     hasPiece(square: Square) {
       return deriveActors(useGameStore.getState().history).bySquare.has(square);
+    },
+    /** Clip currently playing on the character standing on `square` (null if procedural). */
+    clipAt(square: Square) {
+      const id = deriveActors(useGameStore.getState().history).bySquare.get(square);
+      const anim = id ? actorRegistry.get(id)?.anim : undefined;
+      return anim ? { current: anim.current, rest: anim.rest } : null;
     },
     squareToScreen(square: Square, y = SURFACE_Y) {
       const [x, , z] = squareToWorld(square);

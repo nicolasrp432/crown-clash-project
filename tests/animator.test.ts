@@ -67,4 +67,35 @@ describe('CharacterAnimator', () => {
     expect(a.play('Victory' as never)).toBe(true);
     expect(a.play('Nope' as never)).toBe(false);
   });
+
+  it('settles into Check while a king is in check, and back to Idle after', () => {
+    const { root, bone, clips } = rig();
+    const check = new AnimationClip('Check', 1.5, [new NumberKeyframeTrack('Head.position[x]', [0, 1.5], [7, 7])]);
+    const a = new CharacterAnimator(root, [...clips, check]);
+    a.setRest('Check', 0);
+    expect(a.current).toBe('Check');
+    a.update(0.1);
+    expect(bone.position.x).toBeCloseTo(7);
+    a.play('Attack', { fade: 0 });
+    a.update(1.0); // one-shot over → returns to the REST loop, not Idle
+    expect(a.current).toBe('Check');
+    a.update(3); // loops
+    expect(a.current).toBe('Check');
+    a.setRest('Idle', 0);
+    expect(a.current).toBe('Idle');
+  });
+
+  it('defers a rest change while busy and ignores a missing Check clip', () => {
+    const { root, clips } = rig();
+    const plain = new CharacterAnimator(root, clips);
+    plain.setRest('Check');
+    expect(plain.rest).toBe('Idle'); // pawns have no Check clip
+
+    const check = new AnimationClip('Check', 1.5, [new NumberKeyframeTrack('Head.position[x]', [0, 1.5], [7, 7])]);
+    const a = new CharacterAnimator(new Object3D().add(new Bone()), [...clips, check]);
+    a.play('Move', { fade: 0 });
+    a.setRest('Check');
+    expect(a.current).toBe('Move'); // the travel is not interrupted
+    expect(a.rest).toBe('Check');
+  });
 });

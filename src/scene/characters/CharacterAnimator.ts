@@ -1,9 +1,11 @@
 import { AnimationMixer, LoopOnce, LoopRepeat, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 
-/** Canonical clip names (docs/ASSET_CONTRACT.md, ADR-0005). */
-export type ClipName = 'Idle' | 'Move' | 'Attack' | 'Hit' | 'Defeat' | 'Victory';
+/** Canonical clip names (docs/ASSET_CONTRACT.md, ADR-0005). `Check` is the king's optional alarm loop. */
+export type ClipName = 'Idle' | 'Move' | 'Attack' | 'Hit' | 'Defeat' | 'Victory' | 'Check';
+/** Loops a character settles into between actions. */
+export type RestClip = 'Idle' | 'Check';
 
-const LOOPING: ReadonlySet<ClipName> = new Set(['Idle', 'Move']);
+const LOOPING: ReadonlySet<ClipName> = new Set(['Idle', 'Move', 'Check']);
 /** Legacy names still accepted while old assets exist. */
 const ALIASES: Readonly<Record<string, ClipName>> = { Attack_A: 'Attack' };
 
@@ -17,8 +19,9 @@ export type PlayOptions = {
 
 /**
  * Small state machine over AnimationMixer:
- * - looping clips (Idle, Move) repeat; one-shots return to Idle when they finish,
- *   except Defeat, which holds its last pose (the actor is about to disappear);
+ * - looping clips (Idle, Move, Check) repeat; one-shots return to the REST clip when they finish,
+ *   except Defeat, which holds its last pose (the actor disappears, or the king has surrendered);
+ * - the rest clip is Idle, or Check while a king is in check (`setRest`);
  * - any play() interrupts the current clip with a crossfade;
  * - every actor gets its own mixer bound to its own cloned skeleton.
  */
@@ -26,10 +29,11 @@ export class CharacterAnimator {
   readonly mixer: AnimationMixer;
   private readonly actions = new Map<ClipName, AnimationAction>();
   private currentName: ClipName | null = null;
+  private restName: RestClip = 'Idle';
   private readonly onFinished = (e: { action: AnimationAction }) => {
     const name = [...this.actions].find(([, a]) => a === e.action)?.[0];
     if (!name || name !== this.currentName || name === 'Defeat') return;
-    this.play('Idle', { fade: 0.25 });
+    this.play(this.rest, { fade: 0.25 });
   };
 
   constructor(root: Object3D, clips: readonly AnimationClip[], options: { idlePhase?: number } = {}) {
@@ -53,6 +57,20 @@ export class CharacterAnimator {
   }
 
   has(name: ClipName): boolean { return this.actions.has(name); }
+  /** The loop to settle into after one-shots, travels and cancelled duels. */
+  get rest(): RestClip { return this.restName; }
+
+  /**
+   * Changes the rest loop (falls back to Idle if the clip is missing). If the character is
+   * resting it switches now; during a travel or a duel the change applies when that ends.
+   */
+  setRest(name: RestClip, fade = 0.3): void {
+    const next: RestClip = this.actions.has(name) ? name : 'Idle';
+    if (next === this.restName) return;
+    const resting = this.currentName === this.restName;
+    this.restName = next;
+    if (resting) this.play(next, { fade });
+  }
   get current(): ClipName | null { return this.currentName; }
   duration(name: ClipName): number { return this.actions.get(name)?.getClip().duration ?? 0; }
 

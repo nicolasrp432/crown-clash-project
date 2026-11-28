@@ -18,8 +18,8 @@ import { createGlowTexture } from './textures';
 let sharedGlow: Texture | null = null;
 const glowTexture = () => (sharedGlow ??= createGlowTexture(64));
 
-/** Crimson halo above a king in check: sits higher than any piece so it is never hidden. */
-function CheckHalo() {
+/** Crimson halo above a king in check: sits above the crown so it is never hidden. */
+function CheckHalo({ height }: { height: number }) {
   const sprite = useRef<Sprite>(null);
   useFrame(({ clock }) => {
     if (!sprite.current) return;
@@ -28,7 +28,7 @@ function CheckHalo() {
     (sprite.current.material as SpriteMaterial).opacity = 0.55 + 0.4 * pulse;
   });
   return (
-    <sprite ref={sprite} position={[0, 1.62, 0]} renderOrder={5}>
+    <sprite ref={sprite} position={[0, height, 0]} renderOrder={5}>
       <spriteMaterial map={glowTexture()} color="#ff4a3d" transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
     </sprite>
   );
@@ -89,9 +89,12 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   const phase = useRef(Math.random() * Math.PI * 2);
   const handleRef = useRef<ActorHandle | null>(null);
   const animator = useRef<CharacterAnimator | null>(null);
+  const inCheckRef = useRef(inCheck);
+  inCheckRef.current = inCheck;
   const onAnimator = (a: CharacterAnimator | null) => {
     animator.current = a;
     if (handleRef.current) handleRef.current.anim = a ?? undefined;
+    a?.setRest(inCheckRef.current ? 'Check' : 'Idle', 0);
   };
 
   // Registration + initial placement (no animation on first load).
@@ -133,6 +136,9 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   }, [actor.square]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => stopTravel(actor.id), [actor.id]);
+
+  // Check: a king with a `Check` clip switches to his alarmed loop (after any travel or duel).
+  useEffect(() => { animator.current?.setRest(inCheck ? 'Check' : 'Idle'); }, [inCheck]);
 
   // Check: the king's own armour pulses crimson. Originals restored when the check ends.
   const tinted = useRef<{ material: MeshStandardMaterial; emissive: Color }[]>([]);
@@ -180,6 +186,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   };
 
   const asset = characterAsset(actor.type);
+  const haloHeight = asset ? asset.manifest.height * asset.scale + 0.28 : 1.62;
   const figure = <PieceFigure type={actor.type} color={actor.color} />;
 
   return (
@@ -203,7 +210,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
         <mesh visible={false} position={[0, 0.45, 0]}>
           <cylinderGeometry args={[0.24, 0.3, 0.9, 10]} />
         </mesh>
-        {inCheck && <CheckHalo />}
+        {inCheck && <CheckHalo height={haloHeight} />}
       </group>
     </group>
   );

@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import { Color as ThreeColor, type Material, type Mesh, type MeshStandardMaterial, type Skeleton, type SkinnedMesh } from 'three';
@@ -20,6 +20,8 @@ function factionMaterial(source: Material, faction: Color): Material {
   }
   // Faces sit in the helmet brim's shadow: a touch of emission fakes subsurface light.
   if (source.name === 'CC_Skin') material.emissive = material.color.clone().multiplyScalar(0.16);
+  // Gems catch a little light of their own so the crown reads from the strategic camera.
+  if (source.name === 'CC_Gem') material.emissive = material.color.clone().multiplyScalar(0.35);
   return material;
 }
 
@@ -33,7 +35,7 @@ type CharacterModelProps = {
 /** A Blender character instance: own skeleton, own materials, own mixer. Suspends while loading. */
 export function CharacterModel({ asset, color, onAnimator }: CharacterModelProps) {
   const gltf = useGLTF(asset.url, false);
-  const { model, animator } = useMemo(() => {
+  const model = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
     // SkeletonUtils.clone gives every primitive (one per material) its own Skeleton over the
     // same bones. Share one: 1 bone texture and 1 matrix update per character instead of 9.
@@ -55,24 +57,33 @@ export function CharacterModel({ asset, color, onAnimator }: CharacterModelProps
       // Clips swing the sword/shield beyond the bind-pose bounds.
       mesh.frustumCulled = false;
     });
-    return { model, animator: new CharacterAnimator(model, gltf.animations, { idlePhase: Math.random() }) };
+    return model;
   }, [gltf, color]);
 
+  // The mixer lives exactly as long as the mount: created in the effect, disposed in its cleanup.
+  // (Creating it in useMemo broke when StrictMode or a remount ran cleanup and setup again:
+  // the memoised animator stayed disposed while still published to the actor handle.)
+  const animator = useRef<CharacterAnimator | null>(null);
   useLayoutEffect(() => {
-    onAnimator(animator);
-    return () => onAnimator(null);
-  }, [animator]); // eslint-disable-line react-hooks/exhaustive-deps
+    const a = new CharacterAnimator(model, gltf.animations, { idlePhase: Math.random() });
+    animator.current = a;
+    onAnimator(a);
+    return () => {
+      onAnimator(null);
+      a.dispose();
+      if (animator.current === a) animator.current = null;
+    };
+  }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
-    animator.dispose();
     model.traverse(obj => {
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
       (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
     });
-  }, [model, animator]);
+  }, [model]);
 
-  useFrame((_, delta) => animator.update(Math.min(delta, 0.1)));
+  useFrame((_, delta) => animator.current?.update(Math.min(delta, 0.1)));
 
   return <primitive object={model} scale={asset.scale} />;
 }

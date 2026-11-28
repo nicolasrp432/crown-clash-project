@@ -6,7 +6,7 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | cancel | castle | all | viewer [--piece pawn]
+ * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | all | viewer [--piece pawn|king]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -133,15 +133,43 @@ const scenarios = {
   },
   async viewer() {
     // Freeze both factions on key frames of every clip (requires the dev viewer route).
-    const poses = { Idle: [0.5], Move: [0.0, 0.17], Attack: [0.21, 0.375, 0.55], Hit: [0.125], Defeat: [0.5, 1.33], Victory: [0.5] };
-    const available = await evaluate('JSON.stringify(window.__cc.viewer.clips())');
-    console.log('clips in browser:', available);
+    // Key times come from the generated manifest, so every character is checked the same way.
+    const manifest = JSON.parse(await evaluate('JSON.stringify(window.__cc.viewer.manifest())'));
+    const available = JSON.parse(await evaluate('JSON.stringify(window.__cc.viewer.clips())'));
+    console.log('clips in browser:', JSON.stringify(available));
+    const missing = Object.keys(manifest).filter(c => !available.includes(c));
+    if (missing.length) throw new Error(`clips in the manifest but not in the browser: ${missing}`);
+    const round3 = x => Math.round(x * 1000) / 1000;
+    const poses = Object.fromEntries(Object.entries(manifest).map(([clip, { duration, impactTime }]) => [clip,
+      clip === 'Attack' && impactTime !== undefined ? [round3(impactTime * 0.5), impactTime, round3(impactTime + (duration - impactTime) * 0.35)]
+        : clip === 'Defeat' ? [round3(duration * 0.35), round3(duration * 0.7), duration]
+          : [round3(duration * 0.3), round3(duration * 0.65)]]));
     for (const [clip, times] of Object.entries(poses)) for (const t of times) {
       const ok = await evaluate(`window.__cc.viewer.pose(${JSON.stringify(clip)}, ${t})`);
       if (!ok) throw new Error(`clip ${clip} could not be posed in the browser`);
       await sleep(250);
       await shot(`viewer-${clip.toLowerCase()}-${String(Math.round(t * 1000)).padStart(4, '0')}`);
     }
+  },
+  async check() {
+    // 1.e4 d5 2.Bb5+: the black king must switch to his alarmed loop, then calm down after ...c6.
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['f1', 'b5']]) { await move(f, t); await waitIdle(); }
+    await sleep(900);
+    const during = JSON.parse(await evaluate('JSON.stringify(window.__cc.clipAt("e8"))'));
+    await shot('check-king-alarm');
+    await move('c7', 'c6'); await waitIdle(); await sleep(900);
+    const after = JSON.parse(await evaluate('JSON.stringify(window.__cc.clipAt("e8"))'));
+    await shot('check-resolved');
+    console.log('king in check:', JSON.stringify(during), '→ after ...c6:', JSON.stringify(after));
+    if (during && (during.current !== 'Check' || after.current !== 'Idle')) throw new Error('king did not switch Check ↔ Idle');
+  },
+  async kingduel() {
+    // The king fights too: 1.e4 d5 2.Ke2 dxe4 3.Ke3 a6 4.Kxe4 (light-melee duel with the king's clips).
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['e1', 'e2'], ['d5', 'e4'], ['e2', 'e3'], ['a7', 'a6']]) { await move(f, t); await waitIdle(); }
+    await move('e3', 'e4');
+    await frames('kingduel', 16, 110);
+    await waitIdle(); await shot('kingduel-after');
+    console.log('history after king capture:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
   },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }

@@ -260,7 +260,7 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
           const handle = actorRegistry.get(id);
           if (!handle) continue;
           gsap.killTweensOf([handle.root.position, handle.root.rotation, handle.body.position, handle.body.rotation, handle.body.scale]);
-          handle.anim?.play('Idle', { fade: 0.15 });
+          if (handle.anim) handle.anim.play(handle.anim.rest, { fade: 0.15 });
           setTravel(id, buildTravel(handle, basePosition(handle.actor.square), {
             type: handle.actor.type, kind: 'restore', reduced, endFacing: facingFor(handle.actor),
           }));
