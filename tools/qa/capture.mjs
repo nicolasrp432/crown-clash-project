@@ -6,7 +6,7 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | all | viewer [--piece pawn|king]
+ * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | all | viewer [--piece pawn|king|queen]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -170,6 +170,17 @@ const scenarios = {
     await frames('kingduel', 16, 110);
     await waitIdle(); await shot('kingduel-after');
     console.log('history after king capture:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
+  },
+  async queenduel() {
+    // Both queens fight (queen-finisher: combo, pirouette, lunge): 1.e4 d5 2.exd5 Qxd5 (Arcane queen),
+    // 3.Qf3 e5 4.Qxf7+ (Ivory queen, and the check sends the black king into his alarm loop).
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']]) { await move(f, t); await waitIdle(); }
+    await move('d8', 'd5'); await frames('queenduel-arcane', 14, 110); await waitIdle();
+    for (const [f, t] of [['d1', 'f3'], ['e7', 'e5']]) { await move(f, t); await waitIdle(); }
+    await move('f3', 'f7'); await frames('queenduel-ivory', 14, 110); await waitIdle(); await shot('queenduel-after');
+    const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
+    console.log('history after queen captures:', JSON.stringify(history));
+    if (history.at(-1) !== 'Qxf7+' || history[3] !== 'Qxd5') throw new Error('queen captures did not commit exactly once');
   },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
