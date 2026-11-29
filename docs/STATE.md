@@ -1,19 +1,19 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-28 (rey de F2 cerrado). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-29 (reina de F2 cerrada). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
 - Node v24.18.0. Blender 5.2.2 LTS en `/Applications/Blender.app`, accesible con `tools/blender/run.sh`. `uvx` disponible.
 - MCP de Blender: conectado y respondiendo a `get_addon_status` y `get_scene_info`. Dejó de responder al intentar `open_mainfile` desde el addon (ver `docs/BLENDER_MCP.md`); para reanudarlo hay que reiniciar su servidor en Blender. El flujo de producción es headless.
-- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` 290 y 340 KiB, `.glb` 396 y 452 KiB).
+- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` de 290 a 345 KiB, `.glb` de 396 a 452 KiB).
 
 ## Fases
 
 | Fase | Estado |
 |---|---|
 | F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
-| F2 Personajes | 🟡 **El Recluta (peón) y El Monarca (rey) hechos y verificados**; faltan reina, alfil, caballo y torre |
+| F2 Personajes | 🟡 **El Recluta (peón), El Monarca (rey) y La Soberana (reina) hechos y verificados**; faltan alfil, caballo y torre |
 | F3–F7 | pendientes (`docs/ROADMAP.md`) |
 
 ## F2: El Recluta (hechos demostrados)
@@ -109,6 +109,54 @@ Actualizado: 2026-11-28 (rey de F2 cerrado). Este documento separa **verificado*
 - En `Move` y `Check` la hoja vertical cruzaba la cara; se resolvió para que pase por fuera.
 - La consola de `qa -- all` mostraba `CharacterAnimator.play` sobre un mezclador liberado. Una pieza remontada (al reaparecer tras deshacer o reiniciar, con StrictMode) conservaba un animador desechado creado en `useMemo`. Fallo latente desde el peón: el animador ahora vive en el efecto de montaje.
 
+## F2: La Soberana (reina)
+
+**Modelo** (`tools/blender/pieces/queen.py`): esqueleto humanoide con `Weapon_R`, `Cape` y `Crown` (23 huesos).
+- Reina guerrera, alta y esbelta. Su firma es el cuello alto en abanico, que enmarca la cabeza de frente y forma un halo desde la cámara estratégica. Lleva una corona fina de puntas altas con perlas, capa larga y espada larga y estrecha.
+- Corpiño de esmalte con peto en V y gema, y sobrefalda partida en V sobre una faldeta de placas y grebas de acero: el dash, la estocada y la pirueta no chocan con un vestido rígido.
+- 6.734 triángulos, 11 materiales (nuevo `CC_Pearl`), 419 KiB, altura 1,104.
+- Iteraciones de diseño en revisión:
+  - el primer cuello era un embudo visto de perfil; ahora es un abanico elíptico inclinado hacia atrás;
+  - la abertura de la falda enseñaba unas piernas de muñeca; ahora es una V con faldeta y grebas de acero;
+  - la hoja sobresalía de la casilla en reposo; se acortó.
+
+**Clips** (`queen_anim.py`):
+
+| Clip | Duración | Qué hace |
+|---|---|---|
+| `Idle` | 2,50 s | guardia baja |
+| `Move` | 0,50 s | dash |
+| `Attack` | 1,33 s | tajo, revés, pirueta de 360° y estocada; impacto a 0,833 s, por debajo del cue de 0,85 s de `queen-finisher` |
+| `Hit` | 0,58 s | mano al corazón |
+| `Defeat` | 1,83 s | de rodilla, espada a la piedra, corona ladeada |
+| `Victory` | 1,50 s | saludo y floreo |
+
+Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/queen_poses/`): guardia, mano al corazón, saludo, revés, estocada y espada en el suelo.
+
+**Toolkit:**
+- `cc_anim.Kit` reúne los helpers de animación humanoide que vivían en `king_anim.py`. El rey ya lo usa y su huella no cambia (`693b1b3e67448c30`).
+- `pose_solve.py` añade la carpeta de la spec al `sys.path`, para que las specs compartan `_common.py`.
+
+**Corregido gracias a la holgura del build:**
+- **La capa larga atravesaba la peana:** pasaba al echarse atrás en `Attack`, `Hit`, `Defeat` y `Victory`, y al arrodillarse. Se arregló girando la capa en esas claves y con un bajo que solo cubre la espalda, a 0,125.
+- **La rodillera se hundía 13 mm al arrodillarse:** la bajada de cadera pasó de 0,1 a 0,087.
+
+**Corregido en la revisión visual:**
+- En el revés la hoja cruzaba la cara.
+- En la pirueta la espada apuntaba al cielo; ahora va a lo largo del brazo.
+- La estocada quedaba baja; ahora sale resuelta y nivelada.
+- La reverencia de la derrota era excesiva.
+
+**Comprobaciones ejecutadas:**
+- typecheck OK, `npm test` 36/36 y `npm run build` OK: JS 1,41 MB y `dist/models/queen.glb` presente. `doctor` valida los tres GLB.
+- Validador: `queen.glb` OK, huella `e4120e938026f392` idéntica en 3 builds.
+- QA en Chrome headless:
+  - `viewer --piece queen`: 6 clips en ambas facciones (`docs/review/f2-queen-browser-clips.jpg`).
+  - `queenduel` (nuevo): 2.exd5 Dxd5 (reina Arcana) y 4.Dxf7+ (reina de Marfil, que además pone en jaque al rey negro). El historial confirma cada captura una sola vez.
+  - `all` y `queenduel --mobile`: OK, sin errores de consola.
+  - Capturas en `docs/review/f2-queen-board.jpg` y `f2-queen-blender.jpg`.
+- Medición con 16 peones, 2 reyes y 2 reinas: 262 draw calls, 155.576 triángulos, 11 programas, 27 texturas.
+
 ## No verificado
 
 - FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
@@ -119,17 +167,16 @@ Actualizado: 2026-11-28 (rey de F2 cerrado). Este documento separa **verificado*
 
 ```bash
 npm install && npm run typecheck && npm test && npm run build
-npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn o /?viewer=king para el visor
+npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king o queen para el visor
 npm run qa -- all                              # en otra terminal; capturas en qa-shots/
-npm run blender:build -- pawn king && npm run assets:validate -- public/models/king.glb
+npm run blender:build -- pawn king queen && npm run assets:validate -- public/models/queen.glb
 ```
 
 ## Próximo hito recomendado
 
 **Seguir con F2, un personaje cada vez, con el mismo estándar.** Orden sugerido:
-1. **Reina**: esqueleto humanoide, dash rápido y precisión.
-2. **Alfil**: esqueleto humanoide con anclaje `Staff_R`, levitación arcana.
-3. **Caballo** y **torre**, con esqueletos propios.
+1. **Alfil**: esqueleto humanoide con anclaje `Staff_R`, levitación arcana y canalización.
+2. **Caballo** y **torre**, con esqueletos propios (montura y gólem).
 
 Después, F3: coreografías por familia y VFX.
 
