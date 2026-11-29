@@ -106,6 +106,7 @@ def solve(rig, spec, iterations=2500, seed=7):
 def main():
     args = sys.argv[sys.argv.index('--') + 1:]
     spec_path = Path(args[0]).resolve()
+    sys.path.insert(0, str(spec_path.parent))  # specs may share helpers (e.g. <piece>_poses/_common.py)
     module = importlib.util.spec_from_file_location('pose_spec', spec_path)
     spec = importlib.util.module_from_spec(module)
     module.loader.exec_module(spec)

@@ -20,6 +20,7 @@ Clip intent:
 """
 from __future__ import annotations
 
+from cc_anim import Kit
 from cc_rig import Clip, leg_ik
 from king import PROPORTIONS
 
@@ -45,52 +46,8 @@ RAISED_R = {'Shoulder_R': (0, 0, 12), 'UpperArm_R': (48, -19, -60), 'Forearm_R':
             'Weapon_R': (-8, -55, -68)}
 
 
-def pose(*layers, **overrides):
-    p = dict(GUARD)
-    for layer in layers:
-        p.update(layer)
-    p.update(overrides)
-    return p
-
-
-def hips(dx=0.0, dy=0.0, dz=0.0, **extra):
-    return {'Hips': (dx, dy, dz), **extra}
-
-
-def feet(dx=0.0, dy=0.0, dz=0.0, left=0.0, right=0.0, lift_l=0.0, lift_r=0.0):
-    """Both legs solved so the shoes stay planted on the base for this hip offset."""
-    h = (dx, dy, dz)
-    return {**leg_ik(PROPORTIONS, 'L', h, left, lift_l), **leg_ik(PROPORTIONS, 'R', h, right, lift_r)}
-
-
-def keyed(name, frames, **kw):
-    """frames: {frame: (pose, offsets[, legs])} -> Clip.
-
-    Between two keys whose legs are IK-planted, hips and legs are re-solved on every in-between
-    frame (smoothstep, like the eased curves) so an interpolated stride never dips a shoe into
-    the base. The rest of the body keeps Blender's own interpolation.
-    """
-    keys = {f: v[0] for f, v in frames.items()}
-    offsets = {f: v[1] for f, v in frames.items()}
-    partial, partial_offsets = {}, {}
-    order = sorted(frames)
-    for f0, f1 in zip(order, order[1:]):
-        a, b = frames[f0], frames[f1]
-        if len(a) < 3 or len(b) < 3:
-            continue
-        for f in range(f0 + 1, f1):
-            t = (f - f0) / (f1 - f0)
-            t = t * t * (3 - 2 * t)
-            mid = [x + (y - x) * t for x, y in zip(a[2], b[2])]
-            partial[f] = feet(*mid)
-            partial_offsets[f] = hips(*mid[:3])
-    return Clip(name, keys=keys, offsets=offsets, partial=partial, partial_offsets=partial_offsets, **kw)
-
-
-def at(dx=0.0, dy=0.0, dz=0.0, *layers, left=0.0, right=0.0, lift_l=0.0, lift_r=0.0, extra_offsets=None, **overrides):
-    """One key: hips offset + planted feet + pose layers/overrides (+ anchor offsets)."""
-    legs = feet(dx, dy, dz, left, right, lift_l, lift_r)
-    return pose(legs, *layers, **overrides), hips(dx, dy, dz, **(extra_offsets or {})), (dx, dy, dz, left, right, lift_l, lift_r)
+_kit = Kit(PROPORTIONS, GUARD)
+pose, hips, feet, at, keyed = _kit.pose, Kit.hips, _kit.feet, _kit.at, _kit.keyed
 
 
 # Genuflection on the right knee (Defeat): left foot planted forward (IK), right knee on the base
