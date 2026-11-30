@@ -31,10 +31,11 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
 | CC-040 | Hecho (base) | 014 | `src/combat/choreography.ts` | spec de 5 familias y planificador de cues puro y testeado |
-| CC-041 | Pendiente | 033, 040 | `src/combat/families/*` | movimiento y cámara propios por familia con clips `Attack`, `Hit` y `Defeat` |
-| CC-042 | Pendiente | 041 | `src/combat/vfx/*` | estela de filo, polvo y onda, rayo arcano (origen: hueso `Orb` del alfil), disolución; sin destellos intensos |
-| CC-043 | Hecho (lógica) | 014 | `tests/` | skip, undo, reset y cues tardíos cubiertos; falta QA por familia |
-| CC-044 | Pendiente | 050 | `src/combat`, `src/ui` | mate: reproducir el `Defeat` del rey (ya es la rendición: se arrodilla, suelta la espada y ofrece la corona), `Victory` del ganador y modal de resultado |
+| CC-041 | Hecho | 033, 040 | `src/combat/families.ts` | escenificación por familia: carrerilla y embestida, empuje, sacudida, color de impacto y plan de cámara (hombro, plano abierto, travelling, contrapicado y órbita); el lado de cámara se elige contando las piezas de todo el plan |
+| CC-042 | Hecho | 041 | `src/combat/vfx/BattleFx.tsx` | rayo arcano desde el hueso `Orb`, estelas de filo, lanza y puños sobre los huesos, chispas, motas arcanas, polvo, anillo de polvo y motas de disolución; sin destellos de pantalla completa |
+| CC-043 | Hecho | 014 | `tests/`, `tools/qa` | skip, undo, reset y cues tardíos; QA de un duelo por familia (`capture`, `kingduel`, `queenduel`, `bishopduel`, `knightduel`, `rookduel`) |
+| CC-044 | Hecho | 050 | `src/combat/GameOverDirector.tsx`, `src/chess/outcome.ts`, `src/ui` | mate: primer plano de la rendición del rey, `Victory` de la pieza que da mate y de su ejército, y pantalla de resultado; tablas con su motivo; deshacer levanta al rey. QA `mate` |
+| CC-045 | Hecho | 015 | `src/scene/CameraRig.tsx` | cámara libre del jugador: órbita de 360°, zoom al cursor hasta una miniatura, desplazamiento, doble clic o F para un primer plano de tres cuartos, R para volver; barra de cámara. QA `camera` |
 
 ## F4 — Audio
 

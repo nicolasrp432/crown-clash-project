@@ -1,6 +1,6 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-30 (F2 cerrada: las seis piezas son personajes de Blender). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-30 (F3 cerrada: combate por familias, VFX, jaque mate y cámara libre). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
@@ -14,7 +14,8 @@ Actualizado: 2026-11-30 (F2 cerrada: las seis piezas son personajes de Blender).
 |---|---|
 | F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
 | F2 Personajes | ✅ **las seis piezas hechas y verificadas**: El Recluta, El Monarca, La Soberana, El Arcanista, El Jinete y El Guardián. Pendiente de medir en GPU y móvil reales (F7) |
-| F3–F7 | pendientes (`docs/ROADMAP.md`) |
+| F3 Combate | ✅ escenificación y cámara por familia, VFX (rayo arcano, estelas, polvo), jaque mate con ceremonia y pantalla de resultado, y cámara libre del jugador |
+| F4–F7 | pendientes (`docs/ROADMAP.md`) |
 
 ## F2: El Recluta (hechos demostrados)
 
@@ -277,6 +278,48 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/rook_poses/`):
   - Capturas en `docs/review/f2-knight-*.jpg` y `f2-rook-*.jpg`; el tablero completo está en `f2-rook-board.jpg`.
 - Medición con el tablero completo (32 personajes de Blender): 314 draw calls, 236.848 triángulos, 11 programas, 39 texturas.
 
+## F3: combate por familias, cámara libre y jaque mate
+
+**Cámara del jugador (CC-045)** (`src/scene/CameraRig.tsx`):
+- **Movimiento:** órbita de 360° (de casi cenital a casi a ras de las piezas), zoom hacia el punto bajo el cursor desde el tablero entero hasta 0,85 unidades de una miniatura, y desplazamiento con clic derecho o dos dedos, con el objetivo limitado al tablero.
+- **Primer plano:** doble clic sobre una pieza (o F con una seleccionada) vuela a un tres cuartos frontal, encuadrado por la altura del personaje. El segundo clic del doble clic ya no deselecciona.
+- **Atajos:** R, Inicio o la barra (＋, －, ⌂) para volver o acercarse, y flechas para orbitar. El plano de recorte se acerca solo en los primeros planos.
+- **Duelos:** toman la cámara y la devuelven donde el jugador la dejó.
+- **Corregido:** al encadenar dos planos cinemáticos, la transición partía del objetivo del jugador y la cámara miraba un instante hacia otro lado. Lo detecté cruzando la posición registrada de la cámara con cada captura.
+
+**Escenificación por familia (CC-041)** (`src/combat/families.ts`, datos y geometría puros):
+
+| Familia | Cámara | Movimiento | Impacto |
+|---|---|---|---|
+| `light-melee` (peón, rey) | por encima del hombro | embestida corta | chispas doradas |
+| `arcane` (alfil) | plano abierto que se acerca con el rayo | quieto a 1,3 | rayo y motas en la luz de su facción |
+| `mounted-charge` (caballo) | travelling bajo junto a la carga | para a 1,15 + 0,6 y carga en los últimos 0,3 s | chispas, anillo de polvo |
+| `heavy-smash` (torre) | contrapicado desde el lado del defensor | casi quieto | polvo, anillo, sacudida máxima |
+| `queen-finisher` (reina) | órbita alrededor del combo | embestida corta | destello dorado |
+
+- El lado de cámara se elige contando las piezas que tapan en todos los planos de la familia, incluidas las pegadas a la lente; las que tapan bajan a opacidad 0,07 (antes 0,16, que dejaba fantasmas lechosos).
+- El caballo combate a 1,15 (antes 0,7, cuando su cabeza se metía dentro del defensor).
+
+**VFX (CC-042)** (`src/combat/vfx/BattleFx.tsx`): destello del color de la familia; partículas agrupadas (chispas, motas arcanas, polvo); el rayo arcano, cuyo núcleo y haz salen del hueso `Orb` del báculo y vuelan 0,2 s hasta el pecho del defensor; anillo de polvo; estelas sobre huesos (espadas, lanza y puños del gólem), solo en el golpe final; y motas de disolución del derrotado. Las estelas empezaban en la preparación y dibujaban paneles blancos (la lanza al bajar, la pirueta de la reina); ahora cada arma tiene su propia ventana e intensidad.
+
+**Jaque mate y tablas (CC-044):**
+- **Nombre del final:** `src/chess/outcome.ts` distingue mate, ahogado, triple repetición, material insuficiente y regla de los 50 movimientos.
+- **Ceremonia** (`src/combat/GameOverDirector.tsx`): primer plano del rey rindiéndose con su `Defeat`, atenuando las piezas que tapan; después, la pieza que da mate celebra y su ejército la sigue.
+- **Resultado:** el store recibe el final (`ending`) y la interfaz muestra la pantalla de resultado (Nueva partida, Deshacer jugada, Contemplar el tablero).
+- **Deshacer o reiniciar:** cancela la ceremonia, cierra el diálogo y levanta al rey.
+
+**Comprobaciones ejecutadas:**
+- typecheck OK y `npm test` 51/51. Los tests nuevos cubren el nombre del final (mate, ahogado de Loyd y triple repetición), el `ending` del store (se anuncia una vez y se borra al deshacer o reiniciar) y la escenificación (todas las familias, embestidas dentro de su ventana, estelas que no empiezan antes del clip y planos finitos sobre la peana).
+- `npm run build` OK (JS 1,43 MB).
+- QA en Chrome headless, todo sin errores de consola:
+  - `all`: incluye los seis duelos, `camera` y `mate`;
+  - `mate`: el rey reproduce `Defeat`, aparece la pantalla de victoria de la Orden Arcana y deshacer deja el historial en 3 jugadas, al rey en `Idle` y el diálogo cerrado;
+  - `camera`: distancias 15,4 → 2,35 (doble clic) → 1,97 (rueda) → 15,4 (R);
+  - `mate`, `camera` y `bishopduel` en móvil.
+- La QA admite `--every` y `--frames` para capturas densas de VFX.
+- Capturas en `docs/review/f3-families.jpg`, `f3-camera.jpg` y `f3-checkmate.jpg`.
+- Medición del tablero completo, sin cambios: 314 draw calls y 236.848 triángulos.
+
 ## No verificado
 
 - FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
@@ -288,16 +331,22 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/rook_poses/`):
 ```bash
 npm install && npm run typecheck && npm test && npm run build
 npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king, queen, bishop, knight o rook para el visor
-npm run qa -- all                              # en otra terminal; capturas en qa-shots/
+npm run qa -- all                              # en otra terminal; capturas en qa-shots/ (incluye camera y mate)
+npm run qa -- rookduel --every 40 --frames 2   # capturas densas para revisar VFX
 npm run blender:build -- pawn king queen bishop knight rook && npm run doctor
 ```
 
 ## Próximo hito recomendado
 
-**F3: combate por familias.** Los clips ya existen para las seis piezas; falta que cada familia tenga su escenificación:
-1. **CC-041:** desplazamiento y plano de cámara propios por familia. El alfil dispara a distancia, el caballo carga en línea, el gólem golpea con sacudida y la reina hace su combo.
-2. **CC-042:** VFX, empezando por el rayo arcano del alfil (origen en el hueso `Orb`; hoy solo hay el destello genérico sobre el defensor), el polvo del martillazo y la estela de la lanza y las espadas.
-3. **CC-044:** jaque mate, con la rendición del rey (`Defeat`), la `Victory` del ganador y el modal de resultado.
+**F4: audio (CC-080).** El combate ya se ve completo, pero suena en silencio. Hay que añadir SFX sintetizados por código (originales, sin licencias) y disparados por los mismos cues:
+- selección y pasos por tipo de pieza;
+- swing y metal;
+- piedra y polvo del gólem;
+- el hechizo del alfil;
+- la caída;
+- la fanfarria del mate.
+
+Después, F5 (menú, ajustes como la velocidad de batalla, historial y persistencia) y F6 (CPU).
 
 ## Plantilla de actualización para agentes
 

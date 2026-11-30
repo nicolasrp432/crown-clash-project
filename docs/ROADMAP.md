@@ -55,7 +55,7 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 
 **Aceptación:** 32 personajes con Idle en tablero, silueta reconocible en móvil sin depender del color, sin 404 ni warnings.
 
-### F3 — Combate (BattleDirector)
+### F3 — Combate (BattleDirector) — ✅ HECHA 2026-11-30 (más la cámara libre del jugador, CC-045)
 
 | ID | Entrega |
 |---|---|
@@ -64,6 +64,7 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 | CC-042 | VFX ligeros: chispas, polvo/onda, rayo arcano, estela de filo, disolución del derrotado. Sin destellos intensos. |
 | CC-043 | Tests de skip, undo, reset y callbacks tardíos; `impact` una sola vez por `duel.id`. |
 | CC-044 | Mate: rendición del rey + `Victory` del atacante + modal de resultado. |
+| CC-045 | Cámara libre del jugador para disfrutar de los personajes: órbita completa, zoom hasta una miniatura, desplazamiento y primer plano con doble clic. |
 
 **Aceptación:** cualquier captura de cualquier pieza termina el turno exactamente una vez, saltable, y se lee bien en móvil.
 

@@ -42,9 +42,25 @@ Todas las animaciones siguen el esquema anticipación → acción → impacto �
 
 ## Combate
 
-- Cámara baja y cercana, sobre el hombro. Se elige el lado con menos piezas en medio y se atenúan las que tapan.
+- Cada familia tiene su plano ([capturas](review/f3-families.jpg)):
+  - **peón y rey:** por encima del hombro;
+  - **alfil:** plano abierto con los dos contendientes que se acerca siguiendo el rayo;
+  - **caballo:** travelling bajo que corre junto a la carga;
+  - **torre:** contrapicado desde el lado del defensor, mirando al gólem hacia arriba;
+  - **reina:** órbita alrededor del combo.
+- Se elige el lado con menos piezas en medio, contando todo el plan; las que tapan se atenúan hasta casi desaparecer (opacidad 0,07).
 - Transiciones de cámara con la altura desacoplada: sube antes de cruzar el tablero y baja al final, así nunca roza las piezas.
-- Impacto: destello, chispas, sacudida y flash en el defensor. Sin sangre ni gore; sin destellos intensos de pantalla completa.
+- Impacto: destello en el color de la familia (dorado; luz de facción en el alfil), chispas, motas arcanas o polvo, anillo de polvo en el martillazo y la carga, y sacudida proporcional al peso (máxima en el gólem). El derrotado se disuelve en motas de su color. Sin sangre ni gore; sin destellos intensos de pantalla completa.
+- Estelas solo en el golpe, nunca en la preparación: filo de las espadas, lanza en ristre y puños del gólem (tenues).
+- **Jaque mate** ([capturas](review/f3-checkmate.jpg)): primer plano de tres cuartos del rey rindiéndose (las piezas que tapan se atenúan), luego la pieza que da mate celebra y su ejército la sigue; al final, la pantalla de resultado sobre el tablero.
+
+## Cámara del jugador
+
+Para disfrutar de las miniaturas ([capturas](review/f3-camera.jpg)):
+- **Órbita:** giro completo alrededor del tablero, desde casi cenital hasta casi a ras de las piezas.
+- **Zoom:** hacia el punto bajo el cursor, desde el tablero entero hasta una miniatura llenando la vista.
+- **Doble clic o F:** vuela a un primer plano de tres cuartos frontal de la pieza, encuadrada por su altura.
+- **Volver:** R, Inicio o ⌂ llevan a la vista del tablero. Los duelos toman la cámara y la devuelven donde el jugador la dejó.
 
 ## Personajes (F2)
 

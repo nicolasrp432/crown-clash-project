@@ -24,11 +24,14 @@ Mouse/touch/keyboard/HUD              CPU Worker (futuro)
 - `src/chess/actors.ts`: identidad estable de piezas derivada del historial (ADR-0007). Función pura.
 - `src/chess/coords.ts`: conversión de tablero a coordenadas del mundo.
 - `src/combat/choreography.ts`: specs de las 5 familias y planificador de cues (puro, testeado).
-- `src/combat/BattleDirector.tsx`: escenifica el duelo sobre los actores reales; emite cues al store; cámara, oclusión y VFX.
+- `src/combat/families.ts`: escenificación por familia (carrerilla, embestida, empuje, sacudida, color de impacto, estelas por pieza y planes de cámara). Datos y geometría puros, testeados.
+- `src/combat/BattleDirector.tsx`: escenifica el duelo sobre los actores reales; emite cues al store; elige el lado de cámara con menos piezas delante, atenúa las que tapan y dispara los VFX.
+- `src/combat/vfx/BattleFx.tsx`: VFX del duelo con objetos agrupados y un solo bucle por frame: destello, partículas (chispas, motas arcanas, polvo), rayo arcano desde el hueso `Orb`, anillo de polvo y estelas sobre huesos de arma.
+- `src/combat/GameOverDirector.tsx`: ceremonia de fin de partida (rendición del rey en primer plano, victoria del ganador y de su ejército) y anuncio del resultado; `src/chess/outcome.ts` nombra el final (mate o tablas y su motivo).
 - `src/scene/ChessScene.tsx`: Canvas, atmósfera y luces; deriva juego y actores del historial; puente de depuración solo en dev.
 - `src/scene/Board.tsx` + `textures.ts`: tablero (una draw call), marco, picking por punto de impacto y capas de feedback.
 - `src/scene/Actors.tsx` + `motion.ts`: actores por id, viajes por tipo de pieza, elevación al seleccionar, jaque.
-- `src/scene/CameraRig.tsx`: planos estratégico y de batalla, órbita limitada, sacudida.
+- `src/scene/CameraRig.tsx`: cámara del jugador (órbita de 360°, zoom al cursor de 0,85 al tablero entero, desplazamiento con el objetivo limitado al tablero, plano cercano adaptativo) y planos cinemáticos (`arc` u `orbit`) que devuelven la cámara donde el jugador la dejó; sacudida. API en `sceneBus.camera`: `setShot`, `shake`, `focus`, `home`, `zoom`.
 - `src/scene/sceneBus.ts`: registro imperativo de actores y API de cámara (transformaciones por frame fuera de React).
 - `src/scene/PieceFigure.tsx`: figura procedural de reserva (piezas sin personaje, carga o fallo del GLB).
 - `src/scene/characters/`: `registry.ts` (qué piezas tienen GLB, escala, paletas de facción), `CharacterModel.tsx` (clon por actor con esqueleto compartido y materiales propios) y `CharacterAnimator.ts` (mixer, fundidos, Defeat congelado y un **clip de reposo**: `Idle`, o `Check` mientras un rey está en jaque, al que vuelven los clips de una pasada, los viajes y los duelos cancelados). Contrato en `docs/ASSET_CONTRACT.md`.
@@ -70,7 +73,7 @@ Nunca invocar un combate "rey capturado". Tras comprobar `game.isCheckmate()` re
 
 ## Coreografías
 
-`choreographyFor(type)`: peón y rey → `light-melee`; torre → `heavy-smash`; caballo → `mounted-charge`; alfil → `arcane`; reina → `queen-finisher`. Cada spec define los tiempos de los cues desde `windup` y la distancia de enfrentamiento. `buildCueSchedule(spec, approach, timeScale)` garantiza cada cue una vez y en orden; `complete` deja `CAMERA_RETURN` para que vuelva la cámara. F3 añade el movimiento propio de cada familia y los clips GLB; hoy todas usan el melee genérico con sus tiempos.
+`choreographyFor(type)`: peón y rey → `light-melee`; torre → `heavy-smash`; caballo → `mounted-charge`; alfil → `arcane`; reina → `queen-finisher`. Cada spec define los tiempos de los cues desde `windup` y la distancia de enfrentamiento. `buildCueSchedule(spec, approach, timeScale)` garantiza cada cue una vez y en orden; `complete` deja `CAMERA_RETURN` para que vuelva la cámara. Sobre esos cues, `families.ts` define cómo se escenifica cada familia: el caballo se detiene a 1,15 + 0,6 de carrerilla y carga en los últimos 0,3 s; el alfil no se mueve y su rayo vuela 0,2 s hasta el impacto; el gólem apenas avanza y sacude el tablero; la reina se filma en órbita. Los clips `Attack` arrancan para que su `impactTime` caiga en el cue `impact`.
 
 ## Contrato de escena
 
