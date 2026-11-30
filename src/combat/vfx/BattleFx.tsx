@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, Quaternion, Vector3,
-  type Object3D, type Sprite, type SpriteMaterial,
+  type Group, type Object3D, type Sprite, type SpriteMaterial,
 } from 'three';
 import { createGlowTexture, createRingTexture } from '../../scene/textures';
 import type { BurstKind } from '../families';
@@ -10,7 +10,8 @@ import type { BurstKind } from '../families';
 /**
  * Duel VFX (CC-042): impact flash, particle bursts (sparks, arcane motes, stone dust), the bishop's
  * arcane bolt, the golem's dust ring and weapon trails. One component, pooled objects, one frame
- * loop; the battle director drives it imperatively. No full-screen flashes (art direction).
+ * loop; mounted once for the whole game and driven imperatively by the battle director. No
+ * full-screen flashes (art direction).
  */
 export type BattleFxApi = {
   flash: (at: Vector3, color: string, scale: number) => void;
@@ -56,6 +57,18 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
     glow.dispose(); ringTex.dispose();
     trails.forEach(t => { t.geometry.dispose(); (t.material as MeshBasicMaterial).dispose(); });
   }, [glow, ringTex, trails]);
+
+  // Every FX material is hidden until the first duel, so its shader would compile mid-fight (a visible
+  // hitch on the first capture). Compile them all once, up front, while nothing is on screen.
+  const root = useRef<Group>(null);
+  const { gl, camera, scene } = useThree();
+  useEffect(() => {
+    const g = root.current;
+    if (!g) return;
+    const hidden: Object3D[] = [];
+    g.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    try { gl.compile(g, camera, scene); } finally { hidden.forEach(o => { o.visible = false; }); }
+  }, [gl, camera, scene]);
 
   const flashRef = useRef<Sprite>(null);
   const flashState = useRef({ born: -1, scale: 1 });
@@ -241,7 +254,7 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
 
   const additive = { map: glow, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false } as const;
   return (
-    <group>
+    <group ref={root}>
       <sprite ref={flashRef} visible={false} renderOrder={10}>
         <spriteMaterial {...additive} color="#ffd892" opacity={0} />
       </sprite>

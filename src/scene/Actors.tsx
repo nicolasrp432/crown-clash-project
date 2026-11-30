@@ -14,6 +14,7 @@ import { characterAsset, framingFor } from './characters/registry';
 import { actorRegistry, camera, prefersReducedMotion, type ActorHandle } from './sceneBus';
 import { BASE_Y, buildAppear, buildTravel, type TravelKind } from './motion';
 import { createGlowTexture } from './textures';
+import { audio } from '../audio/engine';
 
 let sharedGlow: Texture | null = null;
 const glowTexture = () => (sharedGlow ??= createGlowTexture(64));
@@ -108,6 +109,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
       r.rotation.y = facingFor(actor);
       placedSquare.current = actor.square;
       if (appearOnMount.current) {
+        if (change.kind === 'undo') audio.play('appear', { at: [r.position.x, 0.4, r.position.z] });
         const tl = buildAppear(handle, prefersReducedMotion());
         travels.set(actor.id, tl);
       }

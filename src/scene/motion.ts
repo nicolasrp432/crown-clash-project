@@ -1,5 +1,7 @@
 import { gsap } from 'gsap';
 import type { PieceSymbol } from 'chess.js';
+import { audio } from '../audio/engine';
+import { travelSounds } from '../audio/cues';
 import { camera, headingTowards, nearestAngle, type ActorHandle } from './sceneBus';
 
 /** Height of the playable surface; actors stand on it. */
@@ -52,6 +54,17 @@ const PROFILES: Record<PieceSymbol, Profile> = {
   k: { duration: d => 0.46 + 0.13 * d, ease: 'power1.inOut', arc: bob(0.05, steps(2)), steps: steps(2), lean: -0.04, sway: 0.06, pre: 0.06, post: 0.14 },
 };
 
+/**
+ * A callback that fires only the first time. GSAP fires `call`s whenever the playhead crosses them,
+ * backwards too: a finished approach nested in a duel timeline is re-rendered backwards when its last
+ * tweens are killed (the attacker settling into the square), which replayed its last footfall and
+ * arrival shake. Sounds and shakes happen once.
+ */
+export function once(fn: () => void): () => void {
+  let done = false;
+  return () => { if (!done) { done = true; fn(); } };
+}
+
 function neutralBody(handle: ActorHandle, tl: gsap.core.Timeline, at: number | string, duration: number) {
   const { body } = handle;
   tl.to(body.rotation, { x: 0, z: 0, duration, ease: 'power2.out' }, at)
@@ -86,6 +99,11 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
     }, 0);
     if (finalFacing !== undefined) tl.to(root.rotation, { y: nearestAngle(root.rotation.y, finalFacing), duration, ease: 'power2.inOut' }, 0);
     neutralBody(handle, tl, 0, duration);
+    // Undo/reset travel silently (the rewind sound covers it); a settle or a reduced move just lands.
+    if (options.kind !== 'restore') {
+      const name = options.type === 'r' ? 'stepHeavy' : options.kind === 'settle' || options.type === 'b' || options.type === 'q' ? 'land' : 'step';
+      tl.call(once(() => audio.play(name, { at: [root.position.x, 0.3, root.position.z] })), [], duration);
+    }
     return tl;
   }
 
@@ -123,7 +141,8 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
       root.position.set(from.x + dx * e, y, from.z + dz * e);
       if (sway) body.rotation.z = sway * Math.sin(Math.PI * footfalls * proxy.t);
       if (heavy && !options.reduced) {
-        const step = Math.floor(proxy.t * footfalls + 0.5);
+        // On each landing of the bob (the last one is the arrival shake below).
+        const step = Math.min(footfalls - 1, Math.floor(proxy.t * footfalls));
         if (step !== lastStep && step > 0) { lastStep = step; camera.shake(0.045, 0.16); }
       }
     },
@@ -137,9 +156,13 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   }
 
   const arrive = anticipation + travel;
+  // Footfalls, hooves, the glide and the dash, timed on the same profile (src/audio/cues.ts).
+  for (const sound of travelSounds(options.type, handle.actor.color, { anticipation, travel, footfalls })) {
+    tl.call(once(() => audio.play(sound.name, { ...sound.params, at: [root.position.x, 0.3, root.position.z] })), [], sound.at);
+  }
   if (clips) tl.call(() => { if (clips.current === 'Move') clips.play(clips.rest, { fade: 0.25 }); }, [], arrive);
-  if (options.type === 'n' && !options.reduced) tl.call(() => camera.shake(0.06, 0.18), [], arrive - 0.02);
-  if (heavy && !options.reduced) tl.call(() => camera.shake(0.08, 0.22), [], arrive);
+  if (options.type === 'n' && !options.reduced) tl.call(once(() => camera.shake(0.06, 0.18)), [], arrive - 0.02);
+  if (heavy && !options.reduced) tl.call(once(() => camera.shake(0.08, 0.22)), [], arrive);
 
   // 3. Recovery and turning back to face the enemy.
   neutralBody(handle, tl, arrive, p.post + 0.06);

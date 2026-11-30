@@ -1,0 +1,95 @@
+import type { Color, PieceSymbol } from 'chess.js';
+import type { ChoreographyId } from '../combat/choreography';
+import type { SfxName, SfxParams } from './sfx';
+
+/**
+ * When each sound plays (CC-080), as pure data from the same times that drive the animation:
+ * duels from the cue schedule, travel from the footfalls of the movement profile. Tested without
+ * WebAudio; the battle director and the movement builder only place them on their timelines.
+ */
+export type SoundSource = 'attacker' | 'defender' | 'impact';
+export type PlannedSound = { at: number; name: SfxName; from: SoundSource; params?: SfxParams; gain?: number };
+
+/** How heavily each piece hits the ground (golem heaviest, the horse next). */
+export const WEIGHT: Readonly<Record<PieceSymbol, number>> = { p: 0.95, b: 0.9, q: 1, k: 1.1, n: 1.35, r: 1.7 };
+
+export type DuelTimes = {
+  windup: number;
+  attack: number;
+  impact: number;
+  /** When the root lunge (the knight's charge run) begins. */
+  lungeStart: number;
+  /** When the bishop's bolt leaves the orb (impact − flight). */
+  boltLaunch: number;
+  /** When the defender's body hits the stone. */
+  fall: number;
+  /** When the defender starts dissolving. */
+  fadeStart: number;
+  despawn: number;
+};
+
+type Fighter = { type: PieceSymbol; color: Color };
+
+/** Every sound of one duel, sorted by time. The blow always lands exactly on `impact`. */
+export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: Fighter, t: DuelTimes): PlannedSound[] {
+  const out: PlannedSound[] = [];
+  const add = (at: number, name: SfxName, from: SoundSource, params?: SfxParams, gain?: number) => out.push({ at, name, from, ...(params ? { params } : {}), ...(gain ? { gain } : {}) });
+  switch (family) {
+    case 'light-melee':
+      add(t.impact - 0.16, 'swing', 'attacker');
+      add(t.impact, 'clash', 'impact');
+      break;
+    case 'queen-finisher':
+      // The combo: a cut, the pirouette, the lunge, and a blow that rings longer.
+      add(t.attack + 0.04, 'swing', 'attacker', undefined, 0.8);
+      add((t.attack + t.impact) / 2, 'swing', 'attacker', undefined, 0.7);
+      add(t.impact - 0.13, 'swing', 'attacker');
+      add(t.impact, 'clash', 'impact', { weight: 1.6 });
+      break;
+    case 'mounted-charge':
+      add(t.attack, 'rear', 'attacker');
+      add(t.lungeStart, 'gallop', 'attacker', { duration: Math.max(0.1, t.impact - t.lungeStart) });
+      add(t.impact, 'lanceHit', 'impact');
+      break;
+    case 'heavy-smash':
+      add(t.windup, 'golemWindup', 'attacker', { duration: Math.max(0.2, t.impact - t.windup) });
+      add(t.impact, 'smash', 'impact');
+      break;
+    case 'arcane':
+      add(t.attack, 'arcaneCharge', 'attacker', { color: attacker.color, duration: Math.max(0.12, t.boltLaunch - t.attack) });
+      add(t.boltLaunch, 'arcaneBolt', 'attacker', { color: attacker.color, duration: t.impact - t.boltLaunch });
+      add(t.impact, 'arcaneImpact', 'impact', { color: attacker.color });
+      break;
+  }
+  const weight = WEIGHT[defender.type];
+  add(t.impact, 'hurt', 'defender', { weight }, family === 'arcane' ? 0.6 : 1);
+  add(t.fall, 'fall', 'defender', { weight });
+  add(t.fadeStart, 'dissolve', 'defender', { color: defender.color });
+  add(t.despawn + 0.05, 'triumph', 'attacker', { color: attacker.color });
+  return out.sort((a, b) => a.at - b.at);
+}
+
+export type TravelTimes = { anticipation: number; travel: number; footfalls: number };
+export type TravelSound = { at: number; name: SfxName; params?: SfxParams };
+
+/**
+ * Sounds of a full-personality travel (a move, the approach to a duel, the castling rook), on the
+ * landings of the movement profile's bob: footfall i touches the stone at anticipation + travel·i/n.
+ */
+export function travelSounds(type: PieceSymbol, color: Color, t: TravelTimes): TravelSound[] {
+  const arrive = t.anticipation + t.travel;
+  const footfalls = (name: SfxName) => Array.from({ length: t.footfalls }, (_, i) => ({ at: t.anticipation + t.travel * (i + 1) / t.footfalls, name }));
+  switch (type) {
+    case 'p':
+    case 'k':
+      return footfalls('step');
+    case 'r':
+      return footfalls('stepHeavy');
+    case 'n':
+      return [{ at: t.anticipation * 0.6, name: 'leap' }, { at: arrive - 0.02, name: 'hoof' }];
+    case 'b':
+      return [{ at: t.anticipation, name: 'glide', params: { color, duration: t.travel } }, { at: arrive, name: 'land' }];
+    case 'q':
+      return [{ at: t.anticipation, name: 'dash' }, { at: arrive, name: 'land' }];
+  }
+}

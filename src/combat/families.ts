@@ -72,20 +72,33 @@ export type DuelGeometry = {
   dir: [number, number];
   /** +1 / -1: which side of the attack line the camera films from. */
   side: 1 | -1;
+  /** Extra camera height to look over pieces standing in the way (0 = the plan's own height). */
+  lift?: number;
 };
+
+/** Camera heights tried, lowest first, when pieces stand between the lens and the fight. */
+export const CAMERA_LIFTS = [0, 0.9, 1.8] as const;
 
 export type ShotTimes = { approach: number; attack: number; impact: number; lungeStart: number };
 export type PlannedShot = { at: number; duration: number; shot: CameraShot };
 
 const v3 = (x: number, y: number, z: number): Vec3 => [x, y, z];
 
-/** Every framing of a plan for one side: used to pick the side with fewer pieces in the way. */
+/** Every framing of a plan for one side and height: used to pick the framing with fewer pieces in the way. */
 export function planFramings(plan: CameraPlan, g: DuelGeometry): { position: Vec3; target: Vec3 }[] {
   return planShots(plan, g, { approach: 0.6, attack: 1, impact: 1.4, lungeStart: 1 }).map(s => s.shot as { position: Vec3; target: Vec3 });
 }
 
 /** The camera moves of one duel, absolute times on the duel timeline. */
 export function planShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): PlannedShot[] {
+  const lift = g.lift ?? 0;
+  if (!lift) return planLevelShots(plan, g, t);
+  return planLevelShots(plan, g, t).map(s => s.shot.kind === 'battle'
+    ? { ...s, shot: { ...s.shot, position: [s.shot.position[0], s.shot.position[1] + lift, s.shot.position[2]] as Vec3 } }
+    : s);
+}
+
+function planLevelShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): PlannedShot[] {
   const [sx, sz] = g.stand, [tx, tz] = g.defender, [dx, dz] = g.dir;
   const nx = -dz * g.side, nz = dx * g.side;          // side vector
   const mx = (sx + tx) / 2, mz = (sz + tz) / 2;       // midpoint

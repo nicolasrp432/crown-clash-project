@@ -3,14 +3,22 @@ import { createRoot } from 'react-dom/client';
 import { GameUI } from './ui/GameUI';
 import './style.css';
 import { useGameStore } from './chess/store';
+import { QA_HOOKS } from './debug';
+import { audio, installAudio, renderSfx } from './audio/engine';
+import { startAudioDirector } from './audio/director';
+import { SFX_NAMES } from './audio/sfx';
+import { useAudioSettings } from './audio/settings';
 
-if (import.meta.env.DEV) {
+installAudio();
+startAudioDirector();
+
+if (QA_HOOKS) {
   const w = window as unknown as { __cc?: Record<string, unknown> };
-  w.__cc = { ...w.__cc, store: useGameStore };
+  w.__cc = { ...w.__cc, store: useGameStore, audio: { engine: audio, render: renderSfx, names: SFX_NAMES, settings: useAudioSettings } };
 }
 
 const root = createRoot(document.getElementById('root')!);
-const viewerType = import.meta.env.DEV ? new URLSearchParams(location.search).get('viewer') : null;
+const viewerType = QA_HOOKS ? new URLSearchParams(location.search).get('viewer') : null;
 if (viewerType) {
   // Dev-only animation viewer (/?viewer=pawn); dynamic import keeps it out of production bundles.
   const symbols: Record<string, 'p' | 'n' | 'b' | 'r' | 'q' | 'k'> = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };

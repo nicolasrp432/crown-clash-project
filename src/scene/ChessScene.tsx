@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import type { Square } from 'chess.js';
@@ -7,12 +7,15 @@ import { squareToWorld } from '../chess/coords';
 import { deriveActors } from '../chess/actors';
 import { replayGame, useGameStore } from '../chess/store';
 import { BattleDirector } from '../combat/BattleDirector';
+import { BattleFx, type BattleFxApi } from '../combat/vfx/BattleFx';
 import { GameOverDirector } from '../combat/GameOverDirector';
 import { ActorLayer } from './Actors';
 import { Board, SURFACE_Y, type LegalTarget } from './Board';
 import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
-import { actorRegistry, type Vec3 } from './sceneBus';
+import { actorRegistry, camera as lens, type Vec3 } from './sceneBus';
 import { framingFor } from './characters/registry';
+import { QA_HOOKS } from '../debug';
+import { audio } from '../audio/engine';
 
 const BACKGROUND = '#0b1018';
 
@@ -65,7 +68,26 @@ function Atmosphere() {
   </>;
 }
 
-/** Dev-only hooks for tools/qa: project a square to CSS pixels inside the canvas. */
+/**
+ * Places sounds for the listener (CC-080): pan by the source's bearing from the lens, and a little
+ * louder as the camera comes close (a duel close-up, a zoom onto a miniature).
+ */
+function AudioSpatializer() {
+  const cam = useThree(s => s.camera);
+  useEffect(() => {
+    const v = new Vector3();
+    audio.setSpatializer(([x, y, z]) => {
+      v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+      const pan = Math.max(-1, Math.min(1, Math.atan2(v.x, -v.z) / (Math.PI / 2))) * 0.6;
+      const distance = Math.max(0.5, v.length());
+      return { pan, gain: Math.max(0.7, Math.min(1.35, Math.pow(9 / distance, 0.3))) };
+    });
+    return () => audio.setSpatializer(null);
+  }, [cam]);
+  return null;
+}
+
+/** QA hooks for tools/qa (dev, or a VITE_QA=1 build): project a square to CSS pixels inside the canvas. */
 function DebugBridge() {
   const three = useThree();
   const { camera, size, gl } = three;
@@ -77,6 +99,8 @@ function DebugBridge() {
     renderInfo() {
       return { calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
     },
+    /** The scene camera bus (focus, home, zoom), for QA scripts. */
+    camera: lens,
     /** Player camera: position, orbit target and distance between them. */
     cameraInfo() {
       const target = controls?.target ?? new Vector3();
@@ -90,6 +114,27 @@ function DebugBridge() {
       const id = deriveActors(useGameStore.getState().history).bySquare.get(square);
       const anim = id ? actorRegistry.get(id)?.anim : undefined;
       return anim ? { current: anim.current, rest: anim.rest } : null;
+    },
+    /** Emissive intensity of the self-lit (CC_Glow) material of the character on `square`. */
+    glowAt(square: Square) {
+      const id = deriveActors(useGameStore.getState().history).bySquare.get(square);
+      let value: number | null = null;
+      actorRegistry.get(id ?? '')?.body.traverse(o => {
+        const m = (o as unknown as { material?: { name: string; emissiveIntensity: number } }).material;
+        if (m?.name === 'CC_Glow') value = m.emissiveIntensity;
+      });
+      return value;
+    },
+    /** The pieces nearest the lens right now (QA for foreground blobs). */
+    nearLens(count = 3) {
+      return actorRegistry.all()
+        .map(h => ({ square: h.actor.square, d: +Math.hypot(h.root.position.x - camera.position.x, 0.5 - camera.position.y, h.root.position.z - camera.position.z).toFixed(2) }))
+        .sort((a, b) => a.d - b.d).slice(0, count);
+    },
+    /** Pieces currently hidden from a cinematic shot, and how many are half-faded. */
+    hiddenActors() {
+      const all = actorRegistry.all();
+      return { hidden: all.filter(h => !h.root.visible).map(h => h.actor.square), total: all.length };
     },
     squareToScreen(square: Square, y = SURFACE_Y) {
       const [x, , z] = squareToWorld(square);
@@ -132,6 +177,7 @@ function Battlefield() {
     // White faces -Z (front azimuth π), black faces +Z (front azimuth 0).
     return { point: [x, y, z], distance, front: piece.color === 'w' ? Math.PI : 0 };
   };
+  const fx = useRef<BattleFxApi>(null);
   const pointerTargets = useRef({ game, legalTargets, interactive });
   pointerTargets.current = { game, legalTargets, interactive };
 
@@ -159,10 +205,12 @@ function Battlefield() {
       onHover={onBoardHover}
     />
     <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} isLegalTarget={isLegalTarget} checkSquare={checkSquare} />
-    {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} />}
+    <BattleFx ref={fx} />
+    {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} fx={fx} />}
     <GameOverDirector snapshot={snapshot} />
     <CameraRig locked={!!duel} selectedPoint={selectedPoint} />
-    {import.meta.env.DEV && <DebugBridge />}
+    <AudioSpatializer />
+    {QA_HOOKS && <DebugBridge />}
   </>;
 }
 

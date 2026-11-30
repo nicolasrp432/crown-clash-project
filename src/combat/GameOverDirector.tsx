@@ -6,34 +6,46 @@ import { replayGame, useGameStore } from '../chess/store';
 import { actorRegistry, camera, prefersReducedMotion, type ActorHandle, type Vec3 } from '../scene/sceneBus';
 import { framingFor } from '../scene/characters/registry';
 import { fadeActors, OCCLUDER_OPACITY } from './BattleDirector';
+import { audio } from '../audio/engine';
 
 /** A low three-quarter front close-up of an actor (actors face -Z at rotation.y = 0). */
-function portrait(h: ActorHandle, side: 1 | -1, scale = 1): { position: Vec3; target: Vec3 } {
+function portrait(h: ActorHandle, side: 1 | -1, scale = 1, lift = 0): { position: Vec3; target: Vec3 } {
   const { y, distance } = framingFor(h.actor.type);
   const ry = h.root.rotation.y;
   const fx = -Math.sin(ry), fz = -Math.cos(ry);           // the actor's front
   const a = Math.atan2(fx, fz) + side * 0.6;               // three-quarter
   const d = distance * scale;
   const { x, z } = h.root.position;
-  return { position: [x + Math.sin(a) * d * 0.94, y + d * 0.32, z + Math.cos(a) * d * 0.94], target: [x, y * 0.95, z] };
+  return { position: [x + Math.sin(a) * d * 0.94, y + d * 0.32 + lift, z + Math.cos(a) * d * 0.94], target: [x, y * 0.95, z] };
 }
 
-/** Pieces between the lens and the subject (or right against the lens). */
+/** Pieces between the lens and the subject (or right against the lens), sampled at waist and head height. */
 function blockers(shot: { position: Vec3; target: Vec3 }, subject: ActorHandle): ActorHandle[] {
-  const [px, , pz] = shot.position, [tx, , tz] = shot.target;
-  const abx = tx - px, abz = tz - pz, len2 = abx * abx + abz * abz || 1;
+  const [px, py, pz] = shot.position, [tx, ty, tz] = shot.target;
+  const abx = tx - px, aby = ty - py, abz = tz - pz, len2 = abx * abx + aby * aby + abz * abz || 1;
+  const near = (x: number, y: number, z: number) => {
+    const t = Math.max(0, Math.min(1, ((x - px) * abx + (y - py) * aby + (z - pz) * abz) / len2));
+    return t < 0.92 && Math.hypot(px + abx * t - x, py + aby * t - y, pz + abz * t - z) < 0.45;
+  };
   return actorRegistry.all().filter(h => {
     if (h === subject) return false;
     const { x, z } = h.root.position;
-    const t = Math.max(0, Math.min(1, ((x - px) * abx + (z - pz) * abz) / len2));
-    return t < 0.92 && Math.hypot(px + abx * t - x, pz + abz * t - z) < 0.45;
+    return near(x, 0.35, z) || near(x, 0.85, z);
   });
 }
 
-/** The three-quarter portrait (left or right of the face) with fewer pieces in the way. */
+/**
+ * The three-quarter portrait (left or right of the face, level or looking down over the ranks) with
+ * the fewest pieces in the way; a raised lens costs a little, so it is only used when it helps.
+ */
 function bestPortrait(h: ActorHandle, scale = 1, prefer: 1 | -1 = 1) {
-  const a = portrait(h, prefer, scale), b = portrait(h, -prefer as 1 | -1, scale);
-  return blockers(b, h).length < blockers(a, h).length ? b : a;
+  let best = { shot: portrait(h, prefer, scale), score: Infinity };
+  for (const lift of [0, 0.55, 1.1]) for (const side of [prefer, -prefer as 1 | -1]) {
+    const shot = portrait(h, side, scale, lift);
+    const score = blockers(shot, h).length + lift * 0.8 + (side === prefer ? 0 : 0.1);
+    if (score < best.score) best = { shot, score };
+  }
+  return best.shot;
 }
 
 /**
@@ -55,6 +67,9 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
     const store = useGameStore.getState;
     const reduced = prefersReducedMotion();
     const tl = gsap.timeline();
+    const sound = audio.scope();
+    let announced = false;
+    const spot = (h: ActorHandle): Vec3 => [h.root.position.x, 0.6, h.root.position.z];
     let cameraTaken = false;
     let king: ActorHandle | undefined;
     // Pieces faded out of a portrait; restored when the camera moves on.
@@ -77,27 +92,32 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
       };
       if (king) {
         const k = king;
+        const surrender = reduced ? 0 : 0.75;
         tl.call(() => shoot(bestPortrait(k, 1, 1), k, 1.0), [], 0)
-          .call(() => k.anim?.play('Defeat', { fade: 0.25 }), [], reduced ? 0 : 0.75);   // the surrender
+          .call(() => { k.anim?.play('Defeat', { fade: 0.25 }); sound.play('toll', { at: spot(k) }); }, [], surrender)   // the surrender
+          .call(() => sound.play('fall', { weight: 1.1, gain: 0.7, at: spot(k) }), [], surrender + 0.85);
       }
       if (winner) {
         const w = winner;
         tl.call(() => shoot(bestPortrait(w, 1.1, -1), w, 0.9), [], king ? 2.7 : 0)
-          .call(() => w.anim?.play('Victory', { fade: 0.2 }), [], king ? 3.1 : 0.3);
+          .call(() => { w.anim?.play('Victory', { fade: 0.2 }); sound.play('fanfare', { color: outcome.winner, at: spot(w) }); }, [], king ? 3.1 : 0.3);
       }
       // The rest of the victorious army joins in, a little out of step.
       army.forEach(h => tl.call(() => { if (h.anim?.current === h.anim?.rest) h.anim?.play('Victory', { fade: 0.25 }); }, [], 3.3 + Math.random() * 0.7));
       tl.call(() => {
+        announced = true;
         store().announceEnding();
         unfade();
         if (cameraTaken) { cameraTaken = false; camera.setShot({ kind: 'strategic' }, 1.1); }
       }, [], reduced ? 1.4 : 4.6);
     } else {
-      tl.call(() => store().announceEnding(), [], 0.6);
+      tl.call(() => { announced = true; sound.play('draw'); store().announceEnding(); }, [], 0.6);
     }
 
     return () => {
       tl.kill();
+      // Undo or a new game silences the bell and the fanfare (quickly mid-ceremony, gently after).
+      sound.release(announced ? 0.4 : 0.12);
       unfade();
       if (cameraTaken) camera.setShot({ kind: 'strategic' }, 0.6);
       // Undo/reset during or after the ceremony: the king stands up again.

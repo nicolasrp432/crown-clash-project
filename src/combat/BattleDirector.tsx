@@ -1,20 +1,23 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, type RefObject } from 'react';
 import { Color, Vector3, type Material, type Mesh, type MeshStandardMaterial } from 'three';
 import { gsap } from 'gsap';
 import type { ActorSnapshot } from '../chess/actors';
 import { useGameStore, type Duel } from '../chess/store';
 import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMotion, type ActorHandle, type Vec3 } from '../scene/sceneBus';
-import { BASE_Y, buildTravel } from '../scene/motion';
+import { BASE_Y, buildTravel, once } from '../scene/motion';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
-import { ARCANE_LIGHT, planFramings, planShots, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
-import { BattleFx, type BattleFxApi } from './vfx/BattleFx';
+import { ARCANE_LIGHT, CAMERA_LIFTS, planFramings, planShots, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
+import type { BattleFxApi } from './vfx/BattleFx';
+import { audio } from '../audio/engine';
+import { QA_HOOKS } from '../debug';
+import { duelSounds } from '../audio/cues';
 
 /** Time a defender with a Defeat clip needs between impact and fading out (recoil → kneel → slump). */
 const DEFEAT_HOLD = 1.0;
 
-type MaterialState = { material: Material; transparent: boolean; opacity: number; emissive?: Color };
+type MaterialState = { material: Material; transparent: boolean; opacity: number; emissive?: Color; emissiveIntensity?: number };
 
 function collectMaterials(handle: ActorHandle): MaterialState[] {
   const out: MaterialState[] = [];
@@ -24,7 +27,7 @@ function collectMaterials(handle: ActorHandle): MaterialState[] {
     const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of list) {
       const std = material as MeshStandardMaterial;
-      out.push({ material, transparent: material.transparent, opacity: material.opacity, emissive: std.emissive?.clone() });
+      out.push({ material, transparent: material.transparent, opacity: material.opacity, emissive: std.emissive?.clone(), emissiveIntensity: std.emissiveIntensity });
     }
   });
   return out;
@@ -36,8 +39,15 @@ function restoreMaterials(states: MaterialState[]) {
     s.material.opacity = s.opacity;
     const std = s.material as MeshStandardMaterial;
     if (s.emissive && std.emissive) std.emissive.copy(s.emissive);
+    if (s.emissiveIntensity !== undefined) { gsap.killTweensOf(std); std.emissiveIntensity = s.emissiveIntensity; }
     s.material.needsUpdate = true;
   }
+}
+
+/** The self-lit materials of a character: the bishop's orb and runes (CC_Glow). */
+function glowMaterials(states: MaterialState[]): { material: MeshStandardMaterial; base: number }[] {
+  return states.filter(s => s.material.name === 'CC_Glow')
+    .map(s => ({ material: s.material as MeshStandardMaterial, base: s.emissiveIntensity ?? 1 }));
 }
 
 type Shot = { position: Vec3; target: Vec3 };
@@ -56,9 +66,14 @@ function segmentDistance(p: Vec3, a: Vec3, b: Vec3) {
 function occludersFor(shot: Shot, exclude: ActorHandle[]): ActorHandle[] {
   return actorRegistry.all().filter(h => {
     if (exclude.includes(h)) return false;
-    const { d, t } = segmentDistance([h.root.position.x, 0.55, h.root.position.z], shot.position, shot.target);
+    const { x, z } = h.root.position;
+    const { d, t } = segmentDistance([x, 0.55, z], shot.position, shot.target);
     // Includes pieces right beside the lens (t clamps to 0): a miniature against the glass hides everything.
-    return t < 0.97 && d < 0.62;
+    if (t < 0.97 && d < 0.62) return true;
+    // A miniature at about half the distance to the fight looks twice the duellists' size: a blob
+    // filling a corner of the frame.
+    const [cx, cy, cz] = shot.position, [tx, ty, tz] = shot.target;
+    return Math.hypot(x - cx, 0.5 - cy, z - cz) < 0.55 * Math.hypot(tx - cx, ty - cy, tz - cz);
   });
 }
 
@@ -69,41 +84,49 @@ function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHa
   return [...set];
 }
 
-/** Which side of the attack line to film from: fewer pieces in the way, slight preference for the player's side. */
-function pickSide(g: Omit<DuelGeometry, 'side'>, plan: CameraPlan, exclude: ActorHandle[]): 1 | -1 {
-  const score = (side: 1 | -1) => {
+/**
+ * How to film the duel: which side of the attack line and how high. Fewest pieces in the way wins;
+ * a raised lens costs a little (it flattens the shot) and so does filming from the far side.
+ */
+function pickFraming(g: Omit<DuelGeometry, 'side'>, plan: CameraPlan, exclude: ActorHandle[]): { side: 1 | -1; lift: number } {
+  let best = { side: 1 as 1 | -1, lift: 0, score: Infinity };
+  for (const lift of CAMERA_LIFTS) for (const side of [1, -1] as const) {
     const sideZ = g.dir[0] * side;
-    return occludersOf(planFramings(plan, { ...g, side }), exclude).length + (sideZ < -0.2 ? 0.75 : 0);
-  };
-  return score(1) <= score(-1) ? 1 : -1;
+    const score = occludersOf(planFramings(plan, { ...g, side, lift }), exclude).length + (sideZ < -0.2 ? 0.75 : 0) + lift * 0.9;
+    if (score < best.score) best = { side, lift, score };
+  }
+  return best;
 }
 
-/** Opacity of pieces standing in a cinematic shot: low enough that overlapping parts don't turn milky. */
-export const OCCLUDER_OPACITY = 0.07;
+/**
+ * Pieces still standing in a shot fade out completely and are hidden (no ghost, no shadow on the
+ * board), then come back when the camera returns.
+ */
+export const OCCLUDER_OPACITY = 0;
 
 /** Fades actors that stand in a shot (to < 1) or brings them back (to = 1). */
 export function fadeActors(handles: ActorHandle[], to: number, duration: number) {
   for (const h of handles) {
+    if (to > 0) h.root.visible = true;
     const states = collectMaterials(h);
-    for (const s of states) {
+    states.forEach((s, i) => {
       s.material.transparent = true;
       s.material.depthWrite = to >= 1;
       gsap.to(s.material, { opacity: to, duration, ease: 'power2.inOut', overwrite: true, onComplete: () => {
         if (to >= 1) { s.material.transparent = false; s.material.needsUpdate = true; }
+        if (to <= 0 && i === 0) h.root.visible = false;
       } });
       s.material.needsUpdate = true;
-    }
+    });
   }
 }
 
-export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: ActorSnapshot }) {
+export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: ActorSnapshot; fx: RefObject<BattleFxApi | null> }) {
   // Identities are captured once per duel, from the pre-capture position.
   const ids = useMemo(() => ({
     attacker: snapshot.bySquare.get(duel.from),
     defender: snapshot.bySquare.get(duel.capturedSquare),
   }), [duel.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const fx = useRef<BattleFxApi>(null);
 
   useEffect(() => {
     const store = useGameStore.getState;
@@ -122,6 +145,8 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     const spec = choreographyFor(duel.attacker.type);
     const historyLength = store().history.length;
     const defenderMaterials = collectMaterials(D);
+    const attackerGlow = glowMaterials(collectMaterials(A));
+    const defenderGlow = glowMaterials(defenderMaterials);
 
     const staging = STAGING[spec.id];
     const tx = D.root.position.x, tz = D.root.position.z;
@@ -154,20 +179,23 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
 
     // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
     const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number] };
-    const side = pickSide(geometry, staging.camera, [A, D]);
-    const shots = planShots(staging.camera, { ...geometry, side }, { approach, attack: at.attack, impact: at.impact, lungeStart });
+    const framing = pickFraming(geometry, staging.camera, [A, D]);
+    const shots = planShots(staging.camera, { ...geometry, ...framing }, { approach, attack: at.attack, impact: at.impact, lungeStart });
     let cameraReturned = false;
     for (const { at: when, duration, shot } of shots) {
       if (when <= 0) camera.setShot(shot, duration);
       else tl.call(() => { if (!cameraReturned) camera.setShot(shot, duration); }, [], when);
     }
     const occluders = occludersOf(shots.map(s => s.shot as { position: Vec3; target: Vec3 }), [A, D]);
+    if (QA_HOOKS) (window as unknown as { __ccFraming?: unknown }).__ccFraming = { plan: staging.camera, ...framing, hidden: occluders.map(h => h.actor.square), shots: shots.map(s => s.shot.kind === 'battle' ? s.shot.position.map(v => +v.toFixed(2)) : null) };
     fadeActors(occluders, OCCLUDER_OPACITY, 0.35);
     let occludersRestored = false;
     const restoreOccluders = () => { if (!occludersRestored) { occludersRestored = true; fadeActors(occluders, 1, 0.45); } };
 
+    let completed = false;
     for (const { cue, at: time } of schedule) {
       tl.call(() => {
+        if (cue === 'complete') completed = true;
         if (cue === 'despawn') { cameraReturned = true; camera.setShot({ kind: 'strategic' }, CAMERA_RETURN); restoreOccluders(); }
         store().battleCue(duel.id, cue);
       }, [], time);
@@ -217,6 +245,11 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     const chest = new Vector3(tx - dirX * 0.15, 0.62, tz - dirZ * 0.15);
     if (staging.bolt) {
       const flight = reduced ? 0.08 : 0.2;
+      // The orb gathers light while the staff levels, flares as the bolt leaves, then settles.
+      for (const { material, base } of attackerGlow) {
+        tl.to(material, { emissiveIntensity: base * 2.8, duration: Math.max(0.1, at.impact - flight - at.attack), ease: 'power2.in' }, at.attack)
+          .to(material, { emissiveIntensity: base, duration: 0.45, ease: 'power2.out' }, at.impact - flight + 0.04);
+      }
       tl.call(() => {
         const orb = A.body.getObjectByName('Orb');
         const fallback = new Vector3();
@@ -250,6 +283,14 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     const fall = at.despawn - at.reaction;
     tl.to(D.root.position, { x: tx + dirX * staging.knockback, z: tz + dirZ * staging.knockback, duration: 0.16, ease: 'power2.out' }, at.impact);
     let fadeStart: number, fadeLength: number;
+    // A fallen bishop's orb gutters and goes dark as he slumps, before his motes rise.
+    for (const { material, base } of defenderGlow) {
+      tl.to(material, { keyframes: [
+        { emissiveIntensity: base * 0.35, duration: 0.06 }, { emissiveIntensity: base * 1.1, duration: 0.05 },
+        { emissiveIntensity: base * 0.2, duration: 0.08 }, { emissiveIntensity: base * 0.6, duration: 0.04 },
+        { emissiveIntensity: 0.02, duration: 0.3, ease: 'power2.in' },
+      ] }, at.impact + 0.1);
+    }
     if (defenderClips) {
       tl.call(() => defenderClips.play('Hit', { fade: 0.05 }), [], at.impact)
         // Skip Defeat's own recoil: Hit already sold the blow.
@@ -281,9 +322,29 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
         .to(A.body.position, { y: 0.13, duration: 0.13, ease: 'power2.out', yoyo: true, repeat: 1 }, at.reaction + 0.12);
     }
 
+    // Sound (CC-080): the family's plan on this same timeline, placed where each thing happens.
+    const sound = audio.scope();
+    const where = {
+      attacker: (): Vec3 => [A.root.position.x, 0.5, A.root.position.z],
+      defender: (): Vec3 => [D.root.position.x, 0.5, D.root.position.z],
+      impact: (): Vec3 => [ix, 0.6, iz],
+    };
+    const plan = duelSounds(spec.id, duel.attacker, duel.defender, {
+      windup: at.windup, attack: at.attack, impact: at.impact, lungeStart,
+      boltLaunch: at.impact - (reduced ? 0.08 : 0.2),
+      // A clip defender's knees hit the stone ~0.3 s into Defeat (started at impact + 0.2).
+      fall: defenderClips ? at.impact + 0.5 : at.reaction + fall * 0.5,
+      fadeStart, despawn: at.despawn,
+    });
+    for (const s of plan) tl.call(once(() => sound.play(s.name, { ...s.params, gain: s.gain, at: where[s.from]() })), [], Math.max(0, s.at));
+
     return () => {
       tl.kill();
+      // Skipped or cancelled: cut what is still ringing (a natural end has nothing left to cut).
+      if (!completed) sound.release(0.08);
       fx.current?.stopTrails();
+      // The attacking bishop's orb always settles back to its own glow.
+      for (const { material, base } of attackerGlow) gsap.to(material, { emissiveIntensity: base, duration: 0.2, overwrite: true });
       const s = store();
       const committed = s.history.length === historyLength + 1 && s.history.at(-1) === duel.san;
       if (!committed) {
@@ -304,5 +365,5 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     };
   }, [duel.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <BattleFx ref={fx} />;
+  return null;
 }
