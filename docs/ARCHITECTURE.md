@@ -93,6 +93,14 @@ Agente D puede editar `src/ui/*` y CSS.
 
 **No fusionar** si cambia el contrato de clips o `Duel` sin actualizar consumidores y tests. Cada agente informa cambios en `docs/STATE.md`, idealmente con ramas separadas al colaborar desde el mismo ordenador.
 
+## Audio (F4)
+
+- `src/audio/engine.ts`: contexto creado en el primer gesto; voz → paneo → cercanía → bus → volumen → limitador, más envío a una reverberación de sala generada localmente. `scope()` agrupa los sonidos de un duelo o de la ceremonia para cortarlos si se salta o se deshace.
+- `src/audio/synth.ts` y `sfx.ts`: primitivas (tono, ruido filtrado, metal modal, campana, cristal, metales, grava) y recetas. Funcionan con cualquier `BaseAudioContext`, así que la QA las renderiza offline con las mismas recetas que suenan en vivo.
+- `src/audio/cues.ts`: cuándo suena cada cosa, como datos puros. `duelSounds` parte de los tiempos del duelo y `travelSounds` de los apoyos del perfil de movimiento. `BattleDirector`, `GameOverDirector` y `motion.ts` solo los colocan en sus timelines, de modo que saltar o deshacer los cancela con el resto.
+- `src/audio/director.ts`: sonidos que dependen del estado del juego (selección, jaque y deshacer), suscrito al store.
+- Los `call` de GSAP se disparan también hacia atrás: los de sonido o sacudida van envueltos en `once()`.
+
 ## Rendimiento
 
 - Render WebGL 2 primero. DPR de escena [1,1.75] actual (a medir); luego perfiles Low/Balanced/High.
@@ -102,6 +110,7 @@ Agente D puede editar `src/ui/*` y CSS.
 - Animación Idle de 32 figuras: presupuestar trabajo de CPU, evitar React re-renders por frame, usar `AnimationMixer` / `useAnimations`.
 - Suspender o limitar renderizado de la escena oculta cuando cambie pestaña y corregir cancelación de eventos.
 - Performance debe verificarse en Android y Safari iOS reales, no asumir números.
+- Medido en F4 (Apple M5, build de producción): 60 FPS estables con vsync; 480–520 FPS sin límite; 60 FPS con la CPU 6× más lenta en viewport móvil. `BattleFx` precompila sus shaders al cargar. Para medir: `npm run build:qa`, `npm run preview:qa` y `npm run qa -- perf --gpu --url http://localhost:5200`.
 
 ## Evolución propuesta de carpetas
 
@@ -112,6 +121,6 @@ src/
   scene/          Canvas, camera, board, lights, characters
   ui/             HUD, promotion modal, settings, game menu
   ai/             ChessAIEngine + worker alfa-beta (futuro, ADR-0006)
-  audio/          audio bus y sincronización (futuro)
+  audio/          motor WebAudio, recetas sintetizadas, plan de sonido por cue, ajustes (F4)
   config/         perfiles de rendimiento (futuro)
 ```

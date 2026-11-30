@@ -41,7 +41,7 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
-| CC-080 | Pendiente | 041 | `src/audio/*` | WebAudio desbloqueado al primer gesto; SFX sintetizados por cue; volumen y mute persistentes |
+| CC-080 | Hecho | 041 | `src/audio/*` | WebAudio desbloqueado al primer gesto; 39 SFX sintetizados por cue, espacializados por la cámara; volumen y mute persistentes (panel, barra y tecla M). QA `sounds` (offline) y `audio` (partida real, golpe a < 1 ms del cue) |
 
 ## F5 — Producto
 
@@ -63,7 +63,7 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
-| CC-070 | Pendiente | 050 | `src/config/quality.ts` | perfiles Low/Balanced/High, DPR adaptativo, code-split; FPS medidos en dispositivos reales |
+| CC-070 | En curso | 050 | `src/config/quality.ts` | perfiles Low/Balanced/High, DPR adaptativo, code-split; FPS medidos en dispositivos reales. **Hecho:** medición en GPU real de escritorio (QA `perf --gpu`, build `build:qa`) y precompilación de los shaders de VFX. **Falta:** Android e iOS reales y el fotograma de commit (~37 ms sin vsync) |
 | CC-090 | Pendiente | todo | CI / docs | build reproducible; despliegue privado solo con autorización |
 
 ## Protocolo

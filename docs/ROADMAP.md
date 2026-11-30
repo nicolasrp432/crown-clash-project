@@ -23,7 +23,7 @@ Todo lo que no empuje uno de esos 8 puntos queda fuera (ver final).
 - Las piezas se renderizan con `key={square}`: no tienen identidad. Al mover, React desmonta y monta otra pieza → teletransporte. **Bloquea** animaciones de movimiento, clips por personaje y duelos creíbles.
 - `BattleStage` coloca al atacante en un offset fijo (`x: -1.45`), no viene desde su casilla real; la cámara hace `lookAt` solo durante el tween.
 - No hay rig: el script del peón anima solo transformaciones del objeto raíz.
-- Sin audio, sin menú, sin persistencia, sin CPU.
+- Sin menú, sin persistencia, sin CPU (el audio llegó en F4).
 
 ## Fases
 
@@ -68,7 +68,7 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 
 **Aceptación:** cualquier captura de cualquier pieza termina el turno exactamente una vez, saltable, y se lee bien en móvil.
 
-### F4 — Audio
+### F4 — Audio — ✅ HECHA 2026-11-30 (más la luz del orbe, el encuadre sin piezas que tapen y la medición en GPU real)
 
 | ID | Entrega |
 |---|---|

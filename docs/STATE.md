@@ -1,6 +1,6 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-30 (F3 cerrada: combate por familias, VFX, jaque mate y cámara libre). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-30 (F4 cerrada: audio sintetizado; rendimiento medido en GPU real; luz del orbe y encuadre de duelos corregidos). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
@@ -15,7 +15,8 @@ Actualizado: 2026-11-30 (F3 cerrada: combate por familias, VFX, jaque mate y cá
 | F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
 | F2 Personajes | ✅ **las seis piezas hechas y verificadas**: El Recluta, El Monarca, La Soberana, El Arcanista, El Jinete y El Guardián. Pendiente de medir en GPU y móvil reales (F7) |
 | F3 Combate | ✅ escenificación y cámara por familia, VFX (rayo arcano, estelas, polvo), jaque mate con ceremonia y pantalla de resultado, y cámara libre del jugador |
-| F4–F7 | pendientes (`docs/ROADMAP.md`) |
+| F4 Audio | ✅ 39 efectos sintetizados por código, sincronizados con los cues, espacializados por la cámara; volumen y silencio persistentes |
+| F5–F7 | pendientes (`docs/ROADMAP.md`); de F7 ya hay medición en GPU real de escritorio (ver F4) |
 
 ## F2: El Recluta (hechos demostrados)
 
@@ -320,9 +321,51 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/rook_poses/`):
 - Capturas en `docs/review/f3-families.jpg`, `f3-camera.jpg` y `f3-checkmate.jpg`.
 - Medición del tablero completo, sin cambios: 314 draw calls y 236.848 triángulos.
 
+## F4: audio, rendimiento medido y ajustes de combate
+
+**Audio (CC-080)** (`src/audio/`): todo se sintetiza en el navegador con WebAudio (osciladores, ruido filtrado y envolventes); no hay archivos de audio, licencias ni descargas.
+- **Motor** (`engine.ts`): el contexto se crea con el primer gesto del jugador; antes, los sonidos se descartan. Cadena: voz → paneo estéreo → ganancia por cercanía → bus → volumen → limitador, con un envío a una reverberación de sala de piedra cuya respuesta se genera localmente. Al ocultar la pestaña se suspende y no se acumulan sonidos.
+- **Recetas** (`sfx.ts`, sobre `synth.ts`): 29 efectos, 39 contando sus variantes de facción y peso:
+  - selección y deselección, con un timbre por facción (latón cálido para Marfil, cristal para la Orden Arcana);
+  - movimiento: pasos, pisadas del gólem con grava, cascos, salto, galope, encabritado, deslizamiento del alfil, carrera de la reina y aterrizaje;
+  - combate: tajo, choque de acero, lanzazo, piedra que rechina y martillazo, carga del hechizo, rayo e impacto arcano, golpe recibido, caída (más pesada para el gólem y el caballo), disolución en la escala de la facción y floritura del vencedor;
+  - partida: jaque (timbal y tritono de metales), la campana del rey que se rinde, la fanfarria del ganador (Marfil en do, la Orden en re con cristal), tablas, deshacer y la pieza que reaparece.
+- **Cuándo suena** (`cues.ts`, puro y testeado): los duelos usan el mismo calendario de cues que la animación y el golpe cae exactamente en `impact`. Los pasos caen en los apoyos del perfil de movimiento. Selección, jaque (cuando la jugada termina, nunca en el mate) y deshacer los dispara `director.ts` desde el store. Un duelo saltado o deshecho corta lo que aún suena.
+- **Espacio:** el paneo sigue el ángulo de la fuente respecto a la lente, y cuanto más cerca está la cámara, más presencia tiene el sonido.
+- **Ajustes:** silencio y volumen en el panel («SONIDO»), botón en la barra de la cámara y tecla M. Se guardan en `localStorage` y siguen funcionando aunque el almacenamiento esté bloqueado.
+
+**Rendimiento medido en GPU real** (`npm run qa -- perf --gpu`, Apple M5 por Metal; build de producción con `npm run build:qa` y `npm run preview:qa`):
+
+| Medición | Resultado |
+|---|---|
+| Escritorio con vsync (1366×900) | 60 FPS en vista general, primer plano y duelos (caballo y reina); peor fotograma 16,8 ms |
+| Sin límite de fotogramas | 480–520 FPS, mediana de 1,7–2,1 ms por fotograma |
+| Móvil emulado (390×844 a 2×) con la CPU 6× más lenta | 59,5–60 FPS; un solo fotograma de 33 ms en el primer duelo |
+
+- El primer duelo compilaba los shaders de los efectos a mitad del combate: 50 ms con la CPU 6× más lenta y 133 ms en el primer arranque en desarrollo. Ahora `BattleFx` vive montado toda la partida y precompila sus materiales al cargar.
+- La medición en desarrollo exageraba los tirones (React en modo dev). Por eso existe `npm run build:qa`: un build de producción con los ganchos de QA, que el build normal elimina (comprobado: 0 apariciones en `dist/`).
+- QA nueva: `perf`, con `--gpu`, `--uncapped`, `--cpu <n>` y `--profile`.
+
+**Luz del orbe:** el orbe del alfil se carga mientras nivela el báculo y destella al soltar el rayo. Si el alfil cae, el orbe parpadea y se apaga antes de que su figura se disuelva (QA `orb`: 1,6 → 0,02). Deshacer le devuelve el brillo.
+
+**Piezas que tapan:** la cámara del duelo prueba cada lado del ataque a tres alturas (0, +0,9 y +1,8). Cuenta las piezas en la línea de visión y las que quedan a menos de la mitad de distancia que la pelea, que se verían como manchas en una esquina, y elige el plano con menos estorbos. Elevarse tiene un pequeño coste. Lo que aún estorbe se desvanece del todo y se oculta, sin fantasma ni sombra, y vuelve al terminar. El retrato del mate usa la misma idea, con prueba de oclusión en 3D. QA `occluders`, con cuatro duelos en tablero lleno: la reina se filma elevada +1,8, el rey +0,9 (antes un casco tapaba una esquina), el alfil +1,8 y la torre a ras; ninguna pieza oculta y ninguna olvidada.
+
+**Corregido:**
+- Al asentarse el atacante, GSAP volvía a reproducir hacia atrás el final de su aproximación, anidada en el duelo, y sonaba un paso de más y repetía la sacudida de llegada del gólem y del caballo. Los `call` de sonido y sacudida se disparan una sola vez (`once` en `motion.ts`).
+- La sacudida de los pasos del gólem caía en lo alto del paso; ahora cae en el apoyo.
+
+**Comprobaciones ejecutadas:**
+- typecheck OK, `npm test` 64/64 (13 nuevos: plan de sonido por familia, rayo que aterriza en el impacto, pasos en los apoyos y ajustes con almacenamiento roto o fuera de rango) y build OK (JS 1,46 MB).
+- QA `sounds`: renderiza offline las 39 variantes. Ninguna está en silencio, satura (pico ≤ 1,02 antes del limitador) ni tiene muestras no finitas, y todas declaran bien cuándo terminan. Hoja de espectrogramas en `docs/review/f4-sound-effects.jpg`.
+- QA `audio`, partida real: selección y deselección; pasos y cascos; un duelo por familia, cada golpe a menos de 1 ms de su cue `impact`, sin sonidos descartados; jaque tras el duelo; mate con campana y fanfarria 2,4 s después y sin jaque; deshacer con su sonido; la tecla M silencia todo y queda guardada.
+- `all` sin errores de consola; `mate`, `audio` y `bishopduel` también en móvil.
+- Capturas en `docs/review/f4-orb-and-framing.jpg`.
+
 ## No verificado
 
-- FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
+- FPS en Android e iOS reales: el M5 es una GPU de escritorio y la ralentización de CPU no emula una GPU móvil.
+- En modo sin límite queda un fotograma de unos 37 ms hacia el final de cada duelo, al confirmar la captura. Con vsync no se nota en escritorio. La causa probable es que React vuelve a renderizar los 32 actores; queda para F7.
+- El sonido no lo ha escuchado nadie: se verificó por niveles, espectrogramas y tiempos. Falta una escucha en altavoces y auriculares reales (mezcla, volumen relativo y gusto).
 - Interacción táctil real; solo se emuló el viewport.
 - Inspección del rig en vivo vía MCP: se perdió la conexión. Se sustituyó por renders headless y mediciones por script.
 
@@ -333,20 +376,22 @@ npm install && npm run typecheck && npm test && npm run build
 npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king, queen, bishop, knight o rook para el visor
 npm run qa -- all                              # en otra terminal; capturas en qa-shots/ (incluye camera y mate)
 npm run qa -- rookduel --every 40 --frames 2   # capturas densas para revisar VFX
+npm run qa -- sounds                           # cada efecto renderizado offline: niveles, WAV y espectrogramas
+npm run qa -- audio                            # sonidos de una partida real, sincronía con los cues
+npm run build:qa && npm run preview:qa         # build de producción con ganchos de QA en :5200
+npm run qa -- perf --gpu --url http://localhost:5200 [--mobile --cpu 6] [--uncapped]
 npm run blender:build -- pawn king queen bishop knight rook && npm run doctor
 ```
 
 ## Próximo hito recomendado
 
-**F4: audio (CC-080).** El combate ya se ve completo, pero suena en silencio. Hay que añadir SFX sintetizados por código (originales, sin licencias) y disparados por los mismos cues:
-- selección y pasos por tipo de pieza;
-- swing y metal;
-- piedra y polvo del gólem;
-- el hechizo del alfil;
-- la caída;
-- la fanfarria del mate.
+**F5: producto completo (CC-020, CC-021, CC-024).** El juego ya se ve y se oye completo; le falta envoltorio:
+- menú de inicio (2 jugadores locales; vs CPU cuando llegue F6);
+- ajustes: duración de las batallas (completas, rápidas o desactivadas), sonido (ya hecho) y calidad;
+- historial SAN y piezas capturadas;
+- partida guardada al recargar.
 
-Después, F5 (menú, ajustes como la velocidad de batalla, historial y persistencia) y F6 (CPU).
+Antes, conviene una escucha real del audio para ajustar la mezcla a gusto.
 
 ## Plantilla de actualización para agentes
 

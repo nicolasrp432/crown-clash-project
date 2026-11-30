@@ -57,10 +57,12 @@ Los tiempos son guías iniciales, no cronogramas definitivos. El contacto no cal
 
 ## Audio
 
-- Sonido de botón/casilla, pasos cortos, swing, choque, reacción cómica, música de fondo opcional.
+- Sonido de selección, pasos cortos con carácter por pieza, tajo, choque, reacción breve y caricaturesca (nunca gore). La música de fondo sigue siendo opcional y fuera del MVP.
 - Reproducir audio tras interacción del usuario (restricciones autoplay móviles).
 - Un solo impacto por `duel.id`, sincronizado al cue `impact`.
-- Ofrecer volumen/mute y recordar configuración local más adelante.
+- Volumen y silencio, recordados en el navegador.
+- Cada facción tiene su voz: el Reino de Marfil suena a latón cálido y oro; la Orden Arcana, a cristal y luz fría (selección, hechizo, disolución, floritura y fanfarria).
+- Implementado en F4 (`src/audio/`, ver `docs/STATE.md`).
 
 ## UX y accesibilidad
 

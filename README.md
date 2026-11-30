@@ -95,9 +95,9 @@ docs/              fuente de verdad para diseño y agentes
 
 ## Qué funciona hoy / qué falta
 
-✅ Reglas completas, identidad estable de piezas, movimiento con personalidad por tipo, feedback de tablero, las seis piezas de Blender con rig rígido, duelos escenificados por familia con VFX (rayo arcano, carga, martillazo, combo), jaque mate con rendición del rey y pantalla de resultado, cámara libre (órbita, zoom hasta las miniaturas, doble clic para acercarse), visor de animaciones y QA visual automatizado. Estado detallado en [docs/STATE.md](docs/STATE.md).
+✅ Reglas completas, identidad estable de piezas, movimiento con personalidad por tipo, feedback de tablero, las seis piezas de Blender con rig rígido, duelos escenificados por familia con VFX (rayo arcano, carga, martillazo, combo), jaque mate con rendición del rey y pantalla de resultado, cámara libre (órbita, zoom hasta las miniaturas, doble clic para acercarse), audio sintetizado por código y sincronizado con cada golpe (volumen y silencio con M), visor de animaciones y QA visual y de audio automatizada. Estado detallado en [docs/STATE.md](docs/STATE.md).
 
-⏳ Audio (F4), menú y ajustes (F5), IA (F6), rendimiento medido en dispositivos reales (F7). **No confundas la presencia del código o la configuración con una verificación de ejecución.**
+⏳ Menú y ajustes (F5), IA (F6) y rendimiento en móviles reales (F7; el escritorio ya está medido en GPU real). **No confundas la presencia del código o la configuración con una verificación de ejecución.**
 
 ## Condiciones de desarrollo
 
