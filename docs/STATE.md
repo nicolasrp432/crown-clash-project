@@ -1,19 +1,19 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-30 (alfil de F2 cerrado). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-30 (F2 cerrada: las seis piezas son personajes de Blender). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
 - Node v24.18.0. Blender 5.2.2 LTS en `/Applications/Blender.app`, accesible con `tools/blender/run.sh`. `uvx` disponible.
 - MCP de Blender: conectado y respondiendo a `get_addon_status` y `get_scene_info`. Dejó de responder al intentar `open_mainfile` desde el addon (ver `docs/BLENDER_MCP.md`); para reanudarlo hay que reiniciar su servidor en Blender. El flujo de producción es headless.
-- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` de 290 a 345 KiB, `.glb` de 396 a 452 KiB).
+- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` de 290 a 400 KiB, `.glb` de 369 a 467 KiB).
 
 ## Fases
 
 | Fase | Estado |
 |---|---|
 | F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
-| F2 Personajes | 🟡 **El Recluta (peón), El Monarca (rey), La Soberana (reina) y El Arcanista (alfil) hechos y verificados**; faltan caballo y torre |
+| F2 Personajes | ✅ **las seis piezas hechas y verificadas**: El Recluta, El Monarca, La Soberana, El Arcanista, El Jinete y El Guardián. Pendiente de medir en GPU y móvil reales (F7) |
 | F3–F7 | pendientes (`docs/ROADMAP.md`) |
 
 ## F2: El Recluta (hechos demostrados)
@@ -200,6 +200,83 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/bishop_poses/`
   - Capturas en `docs/review/f2-bishop-board.jpg` y `f2-bishop-blender.jpg`.
 - Medición con 16 peones, 2 reyes, 2 reinas y 4 alfiles: 290 draw calls, 180.856 triángulos, 11 programas, 31 texturas.
 
+## F2: El Jinete (caballo)
+
+**Modelo** (`tools/blender/pieces/knight.py`): **esqueleto propio de montura**, de 32 huesos. Tiene cuerpo, cuello, cabeza, cola y cuatro patas de dos segmentos con un hueso de casco que se mantiene plano. El jinete es el tronco humanoide montado sobre el caballo, con anclajes `Lance_R` y `Shield_L`.
+- Caballo de guerra con gualdrapa entera del color de la facción, rosetas doradas y una testera de armadura con púa y gema. La cabeza grande y el cuello con crin llevan la silueta del caballo de ajedrez.
+- Jinete con yelmo cerrado y penacho, sobreveste con cruz, escudo con chevrón y lanza con banderola.
+- 7.202 triángulos, 11 materiales (nuevo `CC_Coat`), 467 KiB, altura 1,130 hasta la punta de la lanza.
+- Facciones: en Marfil es un tordo claro con gualdrapa carmesí; en Arcana, un caballo negro con gualdrapa turquesa.
+- Iteración de diseño: la primera versión parecía un poni de juguete bajo un jinete enorme. Engordé el cuerpo y las patas y agrandé un 30 % cabeza y cuello. Acorté el hocico para que la nariz no saliera de la casilla en reposo.
+
+**IK de cascos** (`knight_anim.py`): `hoof_ik` planta los cascos con IK de dos segmentos para cualquier cabeceo y desplazamiento del cuerpo; `folded` dobla las patas en el suelo respetando la longitud de cada segmento. Ambos se vuelven a resolver en cada fotograma intermedio.
+
+**Clips:**
+
+| Clip | Duración | Qué hace |
+|---|---|---|
+| `Idle` | 3,00 s | respira, sacude la cabeza, mueve la cola y piafa; el jinete otea con la lanza en vertical |
+| `Move` | 0,50 s | el salto: manos recogidas, patas estiradas, lanza baja |
+| `Attack` | 1,25 s | se encabrita, cae y carga con la lanza en ristre; impacto a 0,625 s (cue 0,65 s de `mounted-charge`) |
+| `Hit` | 0,58 s | se espanta medio encabritado; el jinete alza el escudo |
+| `Defeat` | 1,83 s | se le doblan las manos y se tumba; el jinete se derrumba sobre el cuello y la lanza cae a la peana |
+| `Victory` | 1,50 s | levade: las manos baten el aire y la lanza en alto |
+
+Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/knight_poses/`, cada una sobre su estado del caballo): lanza vertical con riendas y escudo, lanza en ristre, lanza en alto y lanza caída.
+
+**Corregido gracias a la holgura del build:**
+- El casco giraba con la caña y su borde se hundía en la peana; añadí un hueso de casco que lo mantiene plano.
+- El gesto de piafar y el paso a doblar las manos hundían el casco al interpolar.
+- La rodilla doblada se pasaba de su sitio cuando el punto pedido no estaba a la distancia del segmento.
+- La cabeza del caballo atravesaba la peana al final de la derrota.
+
+## F2: El Guardián (torre)
+
+**Modelo** (`tools/blender/pieces/rook.py`): gólem de piedra con forma de torre de ajedrez. Usa el **esqueleto humanoide con proporciones de gólem** (piernas cortas, hombros anchos y antebrazos largos) más dos anclajes, `Turret_L` y `Turret_R` (22 huesos).
+- El torso es una torre coronada por un parapeto almenado, abierto por delante; dentro asoma la cabeza, con ojos que brillan.
+- Lleva torrecillas almenadas en los hombros, puños enormes, piernas como pilares, bandas de bronce, una placa en el pecho con un corazón de luz y un estandarte.
+- 7.152 triángulos, 7 materiales (nuevo `CC_Stone`; reutiliza `CC_Glow`), 369 KiB, altura 0,823.
+- Facciones: en Marfil es arenisca con estandarte carmesí; en Arcana, pizarra con estandarte turquesa.
+- Iteraciones de diseño en revisión:
+  - la cabeza sobresalía como la de un robot, así que la hundí en el parapeto;
+  - quité un disco de bronce que parecía una tapa;
+  - aplané las rodilleras, que parecían bolas;
+  - aclaré la pizarra Arcana, que se veía negra en el tablero.
+
+**Clips:**
+
+| Clip | Duración | Qué hace |
+|---|---|---|
+| `Idle` | 3,00 s | respiración pesada, miradas lentas, flexiona los puños |
+| `Move` | 0,67 s | pisotón balanceando la torre de un pie a otro |
+| `Attack` | 1,42 s | puños juntos en alto, pausa y martillazo; impacto a 0,708 s (cue 0,73 s de `heavy-smash`) |
+| `Hit` | 0,67 s | se tambalea hacia atrás y da un paso para no caer |
+| `Defeat` | 1,83 s | cae de rodilla, se vuelca sobre los puños y se le desprenden las torrecillas |
+| `Victory` | 1,50 s | se golpea el pecho y ruge con los puños en alto |
+
+Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/rook_poses/`): martillo, martillazo, puño al pecho, puños en la peana y torrecillas caídas.
+
+**Corregido:**
+- **Alcance:** con brazos de proporción humana, el gólem no llegaba a la peana ni volcado (se quedaba a 13 cm). Le di antebrazos largos y un vuelco mayor; el martillazo termina en el aire, a la altura del enemigo.
+- **Holgura:**
+  - el balanceo lateral de cadera ladeaba los pies;
+  - la espinilla, ancha, bajaba al flexionarse;
+  - el paso a la rodilla en tierra y las almenas de las torrecillas caídas se hundían.
+
+**Integración de ambos:** `registry.ts` (`n` y `r`), paleta Arcana (`CC_Coat`, `CC_Stone`), escenarios QA `knightduel` y `rookduel`. En la segunda captura de cada uno la víctima es otra pieza igual, así que también se ve su `Defeat` en partida. **Las seis piezas son ya personajes de Blender.**
+
+**Comprobaciones ejecutadas:**
+- typecheck OK, `npm test` 36/36 y `npm run build` OK: JS 1,42 MB y los 6 GLB en `dist/models`. `doctor` valida los seis.
+- Validador: `knight.glb` y `rook.glb` OK y sin avisos; huellas `5a1f9f15a58ab34d` y `102e539241cc468e` idénticas en 3 builds.
+- QA en Chrome headless:
+  - `viewer --piece knight` y `--piece rook`: 6 clips en ambas facciones (`docs/review/f2-knight-browser-clips.jpg`, `f2-rook-browser-clips.jpg`).
+  - `knightduel`: 2.Cxd5 y 3…Cxd5 (caballo contra caballo).
+  - `rookduel`: 3.Txh6 y 3…Txh6 (torre contra torre).
+  - En ambos el historial confirma cada captura una sola vez.
+  - `all` (incluidos el enroque, que ahora mueve al gólem con su `Move`, y los seis duelos) y `knightduel --mobile` / `rookduel --mobile`: OK, sin errores de consola.
+  - Capturas en `docs/review/f2-knight-*.jpg` y `f2-rook-*.jpg`; el tablero completo está en `f2-rook-board.jpg`.
+- Medición con el tablero completo (32 personajes de Blender): 314 draw calls, 236.848 triángulos, 11 programas, 39 texturas.
+
 ## No verificado
 
 - FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
@@ -210,18 +287,17 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/bishop_poses/`
 
 ```bash
 npm install && npm run typecheck && npm test && npm run build
-npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king, queen o bishop para el visor
+npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king, queen, bishop, knight o rook para el visor
 npm run qa -- all                              # en otra terminal; capturas en qa-shots/
-npm run blender:build -- pawn king queen bishop && npm run assets:validate -- public/models/bishop.glb
+npm run blender:build -- pawn king queen bishop knight rook && npm run doctor
 ```
 
 ## Próximo hito recomendado
 
-**Seguir con F2, un personaje cada vez, con el mismo estándar.** Orden sugerido:
-1. **Caballo**: esqueleto propio de montura (jinete y caballo en una pieza), salto en arco y embestida.
-2. **Torre**: esqueleto de gólem, pisadas pesadas y golpe descendente.
-
-Después, F3: coreografías por familia y VFX.
+**F3: combate por familias.** Los clips ya existen para las seis piezas; falta que cada familia tenga su escenificación:
+1. **CC-041:** desplazamiento y plano de cámara propios por familia. El alfil dispara a distancia, el caballo carga en línea, el gólem golpea con sacudida y la reina hace su combo.
+2. **CC-042:** VFX, empezando por el rayo arcano del alfil (origen en el hueso `Orb`; hoy solo hay el destello genérico sobre el defensor), el polvo del martillazo y la estela de la lanza y las espadas.
+3. **CC-044:** jaque mate, con la rendición del rey (`Defeat`), la `Victory` del ganador y el modal de resultado.
 
 ## Plantilla de actualización para agentes
 

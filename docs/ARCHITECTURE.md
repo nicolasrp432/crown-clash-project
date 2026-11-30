@@ -32,7 +32,7 @@ Mouse/touch/keyboard/HUD              CPU Worker (futuro)
 - `src/scene/sceneBus.ts`: registro imperativo de actores y API de cámara (transformaciones por frame fuera de React).
 - `src/scene/PieceFigure.tsx`: figura procedural de reserva (piezas sin personaje, carga o fallo del GLB).
 - `src/scene/characters/`: `registry.ts` (qué piezas tienen GLB, escala, paletas de facción), `CharacterModel.tsx` (clon por actor con esqueleto compartido y materiales propios) y `CharacterAnimator.ts` (mixer, fundidos, Defeat congelado y un **clip de reposo**: `Idle`, o `Check` mientras un rey está en jaque, al que vuelven los clips de una pasada, los viajes y los duelos cancelados). Contrato en `docs/ASSET_CONTRACT.md`.
-- `src/viewer/CharacterViewer.tsx`: visor de clips solo en dev (`/?viewer=pawn`, `/?viewer=king`, `/?viewer=queen`, `/?viewer=bishop`), fuera del bundle de producción.
+- `src/viewer/CharacterViewer.tsx`: visor de clips solo en dev (`/?viewer=` + `pawn`, `king`, `queen`, `bishop`, `knight` o `rook`), fuera del bundle de producción.
 - `src/ui/GameUI.tsx`: HUD, selector de promoción, mensajes por fase, saltar animación.
 - `tools/qa/capture.mjs`: QA visual en Chrome headless con clics reales.
 

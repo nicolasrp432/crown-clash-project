@@ -1,6 +1,6 @@
 # Contrato de personajes 3D — Blender → Three.js
 
-Decisiones: [ADR-0003](adr/0003-blender-source.md) (Blender es la fuente) y [ADR-0005](adr/0005-rigid-rig-characters.md) (esqueletos rígidos). Implementaciones de referencia: el peón **El Recluta**, el rey **El Monarca**, la reina **La Soberana** y el alfil **El Arcanista** (F2).
+Decisiones: [ADR-0003](adr/0003-blender-source.md) (Blender es la fuente) y [ADR-0005](adr/0005-rigid-rig-characters.md) (esqueletos rígidos). Implementaciones de referencia: el peón **El Recluta**, el rey **El Monarca**, la reina **La Soberana**, el alfil **El Arcanista**, el caballo **El Jinete** y la torre **El Guardián** (F2): las seis piezas.
 
 ## Archivos y regeneración
 
@@ -17,7 +17,7 @@ Decisiones: [ADR-0003](adr/0003-blender-source.md) (Blender es la fuente) y [ADR
 | Registro runtime | `src/scene/characters/registry.ts` | código |
 
 ```bash
-npm run blender:build -- pawn king queen bishop                # genera .blend + .glb + manifiesto (headless)
+npm run blender:build -- pawn king queen bishop knight rook                # genera .blend + .glb + manifiesto (headless)
 npm run assets:validate -- public/models/pawn.glb           # contrato del GLB, sin Blender
 bash tools/blender/run.sh -b assets/blender/pawn.blend -P tools/blender/review.py -- <dir>   # renders de revisión
 npm run qa -- viewer                                        # clips en navegador (dev server en :5199)
@@ -25,7 +25,7 @@ npm run qa -- viewer                                        # clips en navegador
 
 `tools/blender/run.sh` busca Blender en `$BLENDER`, en el `PATH` o en `/Applications/Blender.app`. **No edites a mano el `.blend` ni el `.glb`:** cambia el script y regenera. Un retoque hecho a mano en Blender (por ejemplo vía MCP) debe trasladarse al script.
 
-**Reproducibilidad.** La geometría y las animaciones son deterministas. El exportador glTF de Blender 5.2 puede emitir los mismos triángulos en distinto **orden** entre builds, así que el hash del archivo varía. El validador imprime una **huella independiente del orden** (`fingerprint`), que es la que debe coincidir entre builds. El Recluta: `de76fe07e03e92ef`. El Monarca: `693b1b3e67448c30` (estable en 3 builds). La Soberana: `e4120e938026f392` (estable en 3 builds). El Arcanista: `65e23d644e77d9cc` (estable en 3 builds, incluido el corte booleano de la mitra con el solver exacto).
+**Reproducibilidad.** La geometría y las animaciones son deterministas. El exportador glTF de Blender 5.2 puede emitir los mismos triángulos en distinto **orden** entre builds, así que el hash del archivo varía. El validador imprime una **huella independiente del orden** (`fingerprint`), que es la que debe coincidir entre builds. El Recluta: `de76fe07e03e92ef`. El Monarca: `693b1b3e67448c30` (estable en 3 builds). La Soberana: `e4120e938026f392` (estable en 3 builds). El Arcanista: `65e23d644e77d9cc` (estable en 3 builds, incluido el corte booleano de la mitra con el solver exacto). El Jinete: `5a1f9f15a58ab34d`. El Guardián: `102e539241cc468e` (ambos estables en 3 builds).
 
 ## Coordenadas, escala y orientación
 
@@ -38,7 +38,7 @@ npm run qa -- viewer                                        # clips en navegador
 
 ## Esqueleto
 
-`humanoid_bones(HumanoidProportions)` genera el esqueleto bípedo común para peón, rey, reina y alfil. Caballo y torre/gólem tendrán esqueletos propios con la misma interfaz de clips.
+`humanoid_bones(HumanoidProportions)` genera el esqueleto bípedo común para peón, rey, reina, alfil y torre. El gólem de la torre lo usa con proporciones propias (piernas cortas, hombros anchos y antebrazos largos), así hereda el IK de piernas y el kit de clips. El caballo tiene su propio esqueleto de montura con la misma interfaz de clips.
 
 ```text
 Root ─ Hips ─┬─ Spine ─ Chest ─┬─ Neck ─ Head
@@ -49,10 +49,23 @@ Root ─ Hips ─┬─ Spine ─ Chest ─┬─ Neck ─ Head
              └─ Thigh_R ─ Shin_R ─ Foot_R
 ```
 
-El alfil sustituye `Weapon_R` por `Hand_R ─ Staff_R ─ Orb`: el orbe es un anclaje hijo del báculo.
+El alfil sustituye `Weapon_R` por `Hand_R ─ Staff_R ─ Orb`: el orbe es un anclaje hijo del báculo. La torre no lleva arma; sus anclajes son `Turret_L` y `Turret_R`, hijos de los brazos.
+
+Esqueleto de montura del caballo (`knight.py`, 32 huesos):
+
+```text
+Root ─ Horse (cuerpo, apunta al frente) ─┬─ HorseNeck ─ HorseHead
+                                          ├─ Tail
+                                          ├─ Leg_FL ─ Shin_FL ─ Hoof_FL   (y FR, HL, HR)
+                                          └─ Hips (jinete) ─ Spine ─ Chest ─┬─ Neck ─ Head
+                                                                           ├─ … ─ Hand_L ─ Shield_L
+                                                                           └─ … ─ Hand_R ─ Lance_R
+```
+
+`Horse` +X encabrita (levanta el morro); su offset mueve todo el caballo *in place*. Las piernas del jinete son piezas rígidas de su `Hips`.
 
 - **Nombres sin `.`, `:`, `/`, `[` ni `]`.** `PropertyBinding` de Three.js elimina esos caracteres, y eso desemparejaría pistas y huesos.
-- **Anclajes** (`add_anchor`): huesos de equipamiento como `Weapon_R`, `Shield_L` (peón), `Crown` y `Cape` (rey y reina), `Staff_R` y `Orb` (alfil). Las piezas se unen a ellos y se animan aparte. Por ejemplo, la espada cae al suelo en `Defeat`, el escudo se contrarrota en guardia, la corona se tambalea en `Hit`, el rey se la quita en su rendición, y el orbe del alfil sale disparado al lanzar, orbita en `Victory` y rueda por el tablero en `Defeat`.
+- **Anclajes** (`add_anchor`): huesos de equipamiento como `Weapon_R`, `Shield_L` (peón), `Crown` y `Cape` (rey y reina), `Staff_R` y `Orb` (alfil), `Lance_R` y `Shield_L` (caballo), `Turret_L` y `Turret_R` (torre). Las piezas se unen a ellos y se animan aparte. Por ejemplo, la espada cae al suelo en `Defeat`, el escudo se contrarrota en guardia, la corona se tambalea en `Hit`, el rey se la quita en su rendición, el orbe del alfil sale disparado al lanzar, orbita en `Victory` y rueda por el tablero en `Defeat`, la lanza del jinete cae a la peana y las torrecillas del gólem se desprenden al caer.
 - **Unión rígida:** cada pieza de malla se une al 100 % a un hueso. Todas las piezas forman **una sola malla con skinning**: una draw call por material, no por pieza. `bind_parts` comprueba que cada vértice tenga exactamente un peso de 1,0.
 - Rotaciones de pose en **ejes de armadura**, convertidas a cuaternión local. El roll de un hueso no cambia el significado de un ángulo. La semántica de cada eje está en la cabecera de `pawn_anim.py`.
 
@@ -60,7 +73,7 @@ El alfil sustituye `Weapon_R` por `Hand_R ─ Staff_R ─ Orb`: el orbe es un an
 
 Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_PALETTES`):
 
-`CC_Armor`, `CC_Trim`, `CC_Cloth`, `CC_Leather`, `CC_Skin`, `CC_Wood`, `CC_Base`, `CC_Dark`, `CC_Steel`, y en el rey `CC_Fur` (armiño), `CC_Hair` (barba y pelo) y `CC_Gem` (gemas, con un poco de emisión en runtime). La reina añade `CC_Pearl` (perlas; piedra lunar en Arcana). El alfil añade `CC_Linen` (túnica: crema en Marfil, medianoche en Arcana) y `CC_Glow` (orbe y runas: **emisivo** en el color de la facción, luz dorada en Marfil y cian en Arcana; `CharacterModel` le pone `emissive = color` con intensidad 1,6).
+`CC_Armor`, `CC_Trim`, `CC_Cloth`, `CC_Leather`, `CC_Skin`, `CC_Wood`, `CC_Base`, `CC_Dark`, `CC_Steel`, y en el rey `CC_Fur` (armiño), `CC_Hair` (barba y pelo) y `CC_Gem` (gemas, con un poco de emisión en runtime). La reina añade `CC_Pearl` (perlas; piedra lunar en Arcana). El alfil añade `CC_Linen` (túnica: crema en Marfil, medianoche en Arcana) y `CC_Glow` (orbe y runas: **emisivo** en el color de la facción, luz dorada en Marfil y cian en Arcana; `CharacterModel` le pone `emissive = color` con intensidad 1,6; también los ojos y el corazón del gólem). El caballo añade `CC_Coat` (pelaje: tordo claro en Marfil, negro en Arcana) y la torre `CC_Stone` (arenisca en Marfil, pizarra en Arcana).
 
 - Los valores por defecto del GLB corresponden a **Marfil**. **Arcana** cambia armadura, metal de los adornos, tela, cuero, madera, peana y piel.
 - `CC_Steel` (hoja) y `CC_Dark` (ojos) son comunes a ambas facciones.
@@ -69,15 +82,15 @@ Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_P
 
 ## Clips
 
-| Clip | Bucle | El Recluta | El Monarca | La Soberana | El Arcanista | Notas |
-|---|---|---|---|---|---|---|
-| `Idle` | sí | 2,00 s | 2,50 s | 2,50 s | 3,00 s | peón: respira con el escudo. Rey: apoyado en la espada con las dos manos, otea el campo. Reina: guardia baja, puño en la cadera, contrapposto. Alfil: levita con el báculo en vertical y la palma arriba; se acaricia la barba. Fase aleatoria por actor |
-| `Move` | sí | 0,67 s | 0,83 s | 0,50 s | 1,00 s | peón: pasos cortos. Rey: paso solemne, puño en la cadera, espada al hombro. Reina: salto del dash, espada atrás y capa al viento. Alfil: se desliza inclinado, báculo adelantado, piernas colgando dentro de la túnica. Se reproduce a ×1,25 durante el viaje |
-| `Attack` | no | 0,92 s | 1,00 s | 1,33 s | 1,33 s | **`impactTime`**: 0,375 s el peón, 0,417 s el rey, 0,833 s la reina, 0,667 s el alfil (en el manifiesto; ≤ el cue `impact` de su coreografía). Reina: tajo, revés, pirueta de 360° y estocada a fondo. Alfil: sube, alza el báculo sobre el hombro y lo nivela como una lanza; el orbe sale de la media luna en el impacto |
-| `Hit` | no | 0,58 s | 0,58 s | 0,58 s | 0,58 s | retroceso. El rey se sujeta la corona, que se tambalea. La reina se lleva la mano al corazón. El alfil sale despedido hacia arriba con los brazos abiertos y se estabiliza |
-| `Defeat` | no | 1,33 s | 2,00 s | 1,83 s | 1,83 s | **mantiene la pose final**. Peón: cae de rodillas y suelta la espada. Rey: **rendición** (se arrodilla, deja caer la espada, se quita la corona y la ofrece). Reina: cae de rodilla, la espada cae a la piedra, se inclina y la corona se le ladea. Alfil: falla la levitación y cae sobre la peana, se apoya en el báculo, este se le escapa y cae al tablero, y el orbe salta y rueda |
-| `Victory` | no | 1,17 s | 1,33 s | 1,50 s | 1,50 s | espada al cielo; la reina saluda con la hoja vertical ante el rostro y hace un floreo; el alfil sube más alto con el báculo en alto y el orbe da una vuelta sobre la media luna. Vuelve al reposo |
-| `Check` | sí | — | 1,50 s | — | — | solo el rey: alarma en bucle, espada en alto, mano en la corona y mirada a ambos lados |
+| Clip | Bucle | El Recluta | El Monarca | La Soberana | El Arcanista | El Jinete | El Guardián | Notas |
+|---|---|---|---|---|---|---|---|---|
+| `Idle` | sí | 2,00 s | 2,50 s | 2,50 s | 3,00 s | 3,00 s | 3,00 s | peón: respira con el escudo. Rey: apoyado en la espada con las dos manos, otea el campo. Reina: guardia baja, puño en la cadera, contrapposto. Alfil: levita con el báculo en vertical y la palma arriba; se acaricia la barba. Caballo: respira, sacude la cabeza, mueve la cola y piafa. Gólem: respiración pesada y miradas lentas. Fase aleatoria por actor |
+| `Move` | sí | 0,67 s | 0,83 s | 0,50 s | 1,00 s | 0,50 s | 0,67 s | peón: pasos cortos. Rey: paso solemne, puño en la cadera, espada al hombro. Reina: salto del dash, espada atrás y capa al viento. Alfil: se desliza inclinado, báculo adelantado, piernas colgando dentro de la túnica. Caballo: el salto, manos recogidas y lanza baja. Gólem: pisotón balanceando la torre. Se reproduce a ×1,25 durante el viaje |
+| `Attack` | no | 0,92 s | 1,00 s | 1,33 s | 1,33 s | 1,25 s | 1,42 s | **`impactTime`**: 0,375 s el peón, 0,417 s el rey, 0,833 s la reina, 0,667 s el alfil, 0,625 s el caballo, 0,708 s la torre (en el manifiesto; ≤ el cue `impact` de su coreografía). Reina: tajo, revés, pirueta de 360° y estocada a fondo. Alfil: sube, alza el báculo sobre el hombro y lo nivela como una lanza; el orbe sale de la media luna en el impacto. Caballo: se encabrita, cae y carga con la lanza en ristre. Gólem: puños juntos en alto, pausa y martillazo |
+| `Hit` | no | 0,58 s | 0,58 s | 0,58 s | 0,58 s | 0,58 s | 0,67 s | retroceso. El rey se sujeta la corona, que se tambalea. La reina se lleva la mano al corazón. El alfil sale despedido hacia arriba con los brazos abiertos y se estabiliza. El caballo se espanta medio encabritado. El gólem se tambalea y da un paso atrás |
+| `Defeat` | no | 1,33 s | 2,00 s | 1,83 s | 1,83 s | 1,83 s | 1,83 s | **mantiene la pose final**. Peón: cae de rodillas y suelta la espada. Rey: **rendición** (se arrodilla, deja caer la espada, se quita la corona y la ofrece). Reina: cae de rodilla, la espada cae a la piedra, se inclina y la corona se le ladea. Alfil: falla la levitación y cae sobre la peana, se apoya en el báculo, este se le escapa y cae al tablero, y el orbe salta y rueda. Caballo: se le doblan las manos y se tumba; el jinete se derrumba sobre el cuello y la lanza cae. Gólem: de rodilla, se vuelca sobre los puños y se le caen las torrecillas |
+| `Victory` | no | 1,17 s | 1,33 s | 1,50 s | 1,50 s | 1,50 s | 1,50 s | espada al cielo; la reina saluda con la hoja vertical ante el rostro y hace un floreo; el alfil sube más alto con el báculo en alto y el orbe da una vuelta sobre la media luna; el caballo hace una levade batiendo el aire con las manos y lanza en alto; el gólem se golpea el pecho y ruge con los puños en alto. Vuelve al reposo |
+| `Check` | sí | — | 1,50 s | — | — | — | — | solo el rey: alarma en bucle, espada en alto, mano en la corona y mirada a ambos lados |
 
 - **Nunca hay root motion.** `Root` no se anima; el desplazamiento entre casillas pertenece a R3F. La cadera puede moverse *in place*.
 - Cada clip anima todos los huesos en cada clave (pose de reposo si no se especifica), así los fundidos no arrastran pistas de otro clip.
@@ -92,6 +105,8 @@ Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_P
 - **Capas largas:** la de la reina llega casi a la peana. Al echarse atrás el torso, o al oscilar la capa hacia delante, el bajo trasero baja; esas claves giran `Cape` hacia atrás más o menos lo mismo que la inclinación. Su bajo solo cubre la espalda (trapecio): los bordes que cuelgan detrás del cuerpo suben al girar la capa, así que la rodilla en el suelo no los hunde.
 - **Levitación** (alfil): cada clave sube la cadera `HOVER` (0,03) y levanta los pies con ella, así las piernas cuelgan dentro de la túnica y se ve el hueco entre bajo y peana. En la caída de `Defeat` los pies vuelven a plantarse con IK (con la cadera bajada, unos pies sin IK atravesaban la peana; la holgura lo detectó).
 - **Anclajes encadenados** (orbe del alfil): el offset de `Orb` se expresa en el marco del báculo. Si el báculo gira entre dos claves, el orbe describe un arco; por eso solo rueda cuando el báculo ya está quieto en el suelo, y sus posiciones salen de `staff_down.py`.
+- **Cascos** (caballo): `hoof_ik` planta cada casco con IK de dos segmentos en el plano sagital, para cualquier cabeceo y desplazamiento del cuerpo (rodilla hacia delante en las manos, corvejón hacia atrás en las patas). Un hueso `Hoof` mantiene el casco plano: girando con la caña, su borde se hundía en la peana. Las patas dobladas (`folded`) fijan la altura de la rodilla respetando la longitud real de cada segmento. Ambas se vuelven a resolver en cada fotograma intermedio, como los pies de los humanoides.
+- **Alcance** (gólem): con piernas cortas y hombro alto, unos brazos de proporción humana no llegaban a la peana ni volcado. Los antebrazos son largos y en el suelo se vuelca mucho; el martillazo termina en el aire, a la altura del enemigo.
 - **Giros completos** (pirueta de la reina): la cadera rota en claves de ≤ 130° y todas las claves posteriores mantienen `Hips` en −360°, para que el cuaternión no deshaga la vuelta pasando por cero.
 - **Contactos** (`tools/blender/pose_solve.py`): resuelve por cinemática directa evaluada en Blender los ángulos de una pose con contactos: dos manos en la empuñadura, puño en la cadera, mano en la corona, espada plana en la peana, corona en la mano. Los resultados se pegan en `<pieza>_anim.py`; las specs se versionan junto a la pieza y pueden compartir utilidades en `<pieza>_poses/_common.py`.
 
@@ -109,17 +124,17 @@ Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_P
 
 ## Presupuestos y medición
 
-| Métrica | Presupuesto | El Recluta | El Monarca | La Soberana | El Arcanista |
-|---|---|---|---|---|---|
-| Triángulos por personaje | ≤ 8.000 | 7.774 | 7.582 | 6.734 | 6.582 |
-| GLB | — | 396 KiB | 452 KiB | 419 KiB | 404 KiB (sin comprimir; meshopt o Draco quedan para F7) |
-| Huesos | — | 22 | 23 | 23 | 22 |
-| Materiales / draw calls por personaje | — | 9 | 11 | 11 | 12 |
-| Altura en reposo (sin escala) | — | 0,917 | 1,076 | 1,104 | 1,052 |
+| Métrica | Presupuesto | El Recluta | El Monarca | La Soberana | El Arcanista | El Jinete | El Guardián |
+|---|---|---|---|---|---|---|---|
+| Triángulos por personaje | ≤ 8.000 | 7.774 | 7.582 | 6.734 | 6.582 | 7.202 | 7.152 |
+| GLB | — | 396 KiB | 452 KiB | 419 KiB | 404 KiB | 467 KiB | 369 KiB (sin comprimir; meshopt o Draco quedan para F7) |
+| Huesos | — | 22 | 23 | 23 | 22 | 32 | 22 |
+| Materiales / draw calls por personaje | — | 9 | 11 | 11 | 12 | 11 | 7 |
+| Altura en reposo (sin escala) | — | 0,917 | 1,076 | 1,104 | 1,052 | 1,130 (punta de la lanza) | 0,823 |
 
-Escena con 16 peones, 2 reyes, 2 reinas y 4 alfiles (escritorio, `renderInfo()`): 290 draw calls, 180.856 triángulos, 11 programas, 31 texturas. Sin los alfiles eran 262 y 155.576; con peones y reyes, 254 y 142.516; con solo los peones, 244 y 127.736.
+Tablero completo, **32 personajes de Blender** (escritorio, `renderInfo()`): 314 draw calls, 236.848 triángulos, 11 programas, 39 texturas. Antes de caballos y torres (4 figuras procedurales) eran 290 y 180.856; sin los alfiles, 262 y 155.576; con peones y reyes, 254 y 142.516; con solo los peones, 244 y 127.736.
 
-La validación en GPU real (FPS en escritorio, Android e iOS) está pendiente (F7). Riesgo anotado: con 32 personajes de unos 8 mil triángulos más la pasada de sombras, se superan los 500 mil triángulos. Habrá que valorar un LOD bajo para la cámara estratégica.
+La validación en GPU real (FPS en escritorio, Android e iOS) está pendiente (F7). Con los 32 personajes la escena mide 236.848 triángulos por fotograma (por debajo de la estimación previa de 500 mil). Falta medir FPS en GPU real; el LOD bajo para la cámara estratégica (CC-051) solo se hará si esa medición lo exige.
 
 ## Lista de aceptación de un personaje
 
@@ -133,7 +148,7 @@ La validación en GPU real (FPS en escritorio, Android e iOS) está pendiente (F
    - huella.
 3. Renders de `review.py`: silueta en guardia y desde el ángulo estratégico, y poses clave de cada clip.
 4. `npm run qa -- viewer --piece <pieza>`: todos los clips del manifiesto se posan en el navegador con ambas facciones (tiempos sacados del manifiesto).
-5. `npm run qa -- all` (incluye `check`, `kingduel`, `queenduel` y `bishopduel`) y `capture --mobile`, sin errores ni excepciones en la consola del navegador.
+5. `npm run qa -- all` (incluye `check`, `kingduel`, `queenduel`, `bishopduel`, `knightduel` y `rookduel`) y `capture --mobile`, sin errores ni excepciones en la consola del navegador.
 6. Registrar la pieza en `registry.ts` (URL, manifiesto, escala) y anotar las cifras en esta página.
 
 **Nunca** usar imágenes o modelos de terceros sin licencia verificada, ni copiar personajes de Battle Chess o Pawned Souls.
