@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { replayGame, useGameStore, type GamePhase } from '../chess/store';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { replayGame, useGameStore, type Ending, type GamePhase } from '../chess/store';
 import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 
@@ -7,6 +7,31 @@ const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: 
 const CAMERA_HINT = TOUCH
   ? 'UN DEDO: GIRAR · DOS DEDOS: ZOOM Y MOVER · DOBLE TOQUE: ACERCARSE'
   : 'ARRASTRA: GIRAR · RUEDA: ZOOM · CLIC DERECHO: MOVER · DOBLE CLIC: ACERCARSE';
+
+const FACTION = { w: { subject: 'el Reino de Marfil', of: 'del Reino de Marfil' }, b: { subject: 'la Orden Arcana', of: 'de la Orden Arcana' } } as const;
+const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de los 50 movimientos' } as const;
+
+/** The result screen (CC-044): shown once the closing cinematic has played. */
+function EndingDialog({ ending, onNewGame, onUndo, onClose }: { ending: Ending; onNewGame: () => void; onUndo: () => void; onClose: () => void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => { first.current?.focus(); }, []);
+  const mate = ending.kind === 'checkmate';
+  const loser = mate ? (ending.winner === 'w' ? 'b' : 'w') : null;
+  return <div className="ending-overlay" role="dialog" aria-modal="true" aria-labelledby="ending-title" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+    <div className={`ending-card ${mate ? `ending-${ending.winner}` : 'ending-draw'}`}>
+      <span className="eyebrow">{mate ? 'JAQUE MATE' : 'TABLAS'}</span>
+      <h2 id="ending-title">{mate ? `Victoria ${FACTION[ending.winner].of}` : DRAW_TITLE[ending.reason]}</h2>
+      <p>{mate
+        ? `El rey ${FACTION[loser!].of} se rinde tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`
+        : `Ningún ejército puede reclamar el trono. ${ending.plies} jugadas; última: ${ending.lastMove}.`}</p>
+      <div className="ending-actions">
+        <button ref={first} onClick={onNewGame}>Nueva partida</button>
+        <button onClick={onUndo}>↶ Deshacer jugada</button>
+        <button onClick={onClose}>Contemplar el tablero</button>
+      </div>
+    </div>
+  </div>;
+}
 
 const PHASE_HINT: Partial<Record<GamePhase, string>> = {
   battling: 'La batalla está en curso. La posición se actualizará al terminar.',
@@ -27,7 +52,9 @@ export function GameUI() {
   const undo = useGameStore(s=>s.undo);
   const reset = useGameStore(s=>s.reset);
   const game = useMemo(()=>replayGame(history),[history]);
-  const message = game.isCheckmate() ? `Jaque mate · ganan ${game.turn()==='w'?'las negras':'las blancas'}`:
+  const ending = useGameStore(s=>s.ending);
+  const [dismissed, setDismissed] = useState<Ending | null>(null);
+  const message = game.isCheckmate() ? `Jaque mate · vence ${game.turn()==='w'?FACTION.b.subject:FACTION.w.subject}`:
     game.isDraw() ? 'Partida terminada en tablas' : game.isCheck() ? '¡Jaque!' : 'Selecciona una pieza para mover';
 
   return <main className="app-shell">
@@ -41,6 +68,7 @@ export function GameUI() {
         <div className="board-header"><span>THE ROYAL BATTLEGROUND</span><span>8 × 8 · TURN-BASED</span></div>
         <ChessScene/>
         {duel && <div className="battle-badge">⚔ CINEMATIC BATTLE</div>}
+        {ending && dismissed !== ending && <EndingDialog ending={ending} onNewGame={reset} onUndo={undo} onClose={()=>setDismissed(ending)} />}
         {promotion && <div className="promotion-overlay" role="dialog" aria-label="Elige la promoción del peón"><p>ELIGE TU PROMOCIÓN</p><div className="promotion-choices">{(['q','r','b','n'] as const).map(piece => <button key={piece} onClick={()=>choosePromotion(piece)} aria-label={`Promocionar a ${({q:'reina',r:'torre',b:'alfil',n:'caballo'})[piece]}`}>{({q:'♛',r:'♜',b:'♝',n:'♞'})[piece]}</button>)}</div><button className="promotion-cancel" onClick={cancelPromotion}>Cancelar</button></div>}
         <div className="camera-tools" role="toolbar" aria-label="Cámara">
           <button onClick={()=>camera.zoom(0.7)} disabled={!!duel} aria-label="Acercar la cámara" title="Acercar (+)">＋</button>

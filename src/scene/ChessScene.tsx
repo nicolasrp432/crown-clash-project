@@ -7,6 +7,7 @@ import { squareToWorld } from '../chess/coords';
 import { deriveActors } from '../chess/actors';
 import { replayGame, useGameStore } from '../chess/store';
 import { BattleDirector } from '../combat/BattleDirector';
+import { GameOverDirector } from '../combat/GameOverDirector';
 import { ActorLayer } from './Actors';
 import { Board, SURFACE_Y, type LegalTarget } from './Board';
 import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
@@ -159,6 +160,7 @@ function Battlefield() {
     />
     <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} isLegalTarget={isLegalTarget} checkSquare={checkSquare} />
     {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} />}
+    <GameOverDirector snapshot={snapshot} />
     <CameraRig locked={!!duel} selectedPoint={selectedPoint} />
     {import.meta.env.DEV && <DebugBridge />}
   </>;

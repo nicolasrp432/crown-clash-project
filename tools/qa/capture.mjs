@@ -6,7 +6,7 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
+ * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -73,7 +73,13 @@ const shot = async name => {
   writeFileSync(file, Buffer.from(data, 'base64'));
   console.log('saved', file);
 };
-const frames = async (name, count, everyMs) => { for (let i = 0; i < count; i++) { await shot(`${name}-${String(i).padStart(2, '0')}`); await sleep(everyMs); } };
+// --every <ms> overrides frame spacing; --frames <n> multiplies the frame count (dense VFX inspection).
+const everyOverride = Number(flag('--every', '0'));
+const countScale = Number(flag('--frames', '1'));
+const frames = async (name, count, everyMs) => {
+  const n = Math.round(count * countScale), every = everyOverride || everyMs;
+  for (let i = 0; i < n; i++) { await shot(`${name}-${String(i).padStart(2, '0')}`); await sleep(every); }
+};
 const phase = () => evaluate('window.__cc.store.getState().phase');
 const waitIdle = async (timeout = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < timeout) { if (await phase() === 'idle') return; await sleep(60); } throw new Error('timeout waiting for idle, phase=' + await phase()); };
 const click = async square => {
@@ -250,6 +256,27 @@ const scenarios = {
     if (!(wheeled.distance < focused.distance)) throw new Error('wheel did not zoom in');
     if (Math.abs(home.distance - start.distance) > 0.3) throw new Error('R did not return to the board view');
     if (selectedAfterDouble !== 'e1') throw new Error('double click toggled the selection');
+  },
+  async mate() {
+    // Fool's mate: 1.f3 e5 2.g4 Qh4#. The white king surrenders on camera, the Arcane queen celebrates,
+    // then the result screen; undo stands the king back up and closes it.
+    for (const [f, t] of [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4']]) { await move(f, t); await waitIdle(); }
+    await move('d8', 'h4');
+    await frames('mate', 14, 300);
+    const during = JSON.parse(await evaluate('JSON.stringify(window.__cc.clipAt("e1"))'));
+    let dialog = '';
+    for (let i = 0; i < 60 && !dialog; i++) { dialog = await evaluate(`document.querySelector('.ending-overlay')?.innerText ?? ''`); if (!dialog) await sleep(100); }
+    await sleep(900); await shot('mate-result');
+    console.log('king clip after the mate:', JSON.stringify(during), '· dialog:', JSON.stringify(dialog.replace(/\n+/g, ' | ')));
+    if (during?.current !== 'Defeat') throw new Error('the mated king did not surrender (Defeat)');
+    if (!/JAQUE MATE/.test(dialog) || !/Orden Arcana/.test(dialog)) throw new Error('no checkmate result screen');
+    await evaluate(`[...document.querySelectorAll('.ending-actions button')].find(b => b.textContent.includes('Deshacer')).click()`);
+    await sleep(1200); await shot('mate-undone');
+    const after = JSON.parse(await evaluate('JSON.stringify(window.__cc.clipAt("e1"))'));
+    const open = await evaluate(`!!document.querySelector('.ending-overlay')`);
+    const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
+    console.log('after undo: history', JSON.stringify(history), '· king', JSON.stringify(after), '· dialog open', open);
+    if (open || history.length !== 3 || after?.current === 'Defeat') throw new Error('undo did not restore the position after the mate');
   },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }

@@ -1,5 +1,6 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js';
 import { create } from 'zustand';
+import { outcomeOf, type Outcome } from './outcome';
 
 export type Fighter = { type: PieceSymbol; color: Color };
 
@@ -28,6 +29,9 @@ export type Duel = {
 /** A committed, non-capturing move whose animation is still playing (input locked). */
 export type Motion = { id: number; san: string };
 
+/** A finished game, announced by the scene once its closing cinematic has played (null otherwise). */
+export type Ending = Outcome & { plies: number; lastMove: string };
+
 /** Why the history last changed; the scene uses it to pick how actors travel. */
 export type HistoryChange = { seq: number; kind: 'init' | 'move' | 'capture' | 'undo' | 'reset' };
 
@@ -40,6 +44,7 @@ type GameStore = {
   motion: Motion | null;
   change: HistoryChange;
   lastMove: string;
+  ending: Ending | null;
   select: (square: Square) => void;
   choosePromotion: (piece: 'q' | 'r' | 'b' | 'n') => void;
   cancelPromotion: () => void;
@@ -49,6 +54,8 @@ type GameStore = {
   finishBattle: (expectedDuelId?: number) => void;
   undo: () => void;
   reset: () => void;
+  /** Publishes the result of the current position if the game is over (idempotent). */
+  announceEnding: () => void;
 };
 
 let transitionSequence = 0;
@@ -106,6 +113,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     motion: null,
     change: change('init'),
     lastMove: '—',
+    ending: null,
     select(square) {
       const { history, selected, phase } = get();
       if (phase !== 'idle' && phase !== 'selecting') return;
@@ -184,13 +192,20 @@ export const useGameStore = create<GameStore>((set, get) => {
         phase: 'idle',
         change: change('undo'),
         lastMove: next.at(-1) ?? '—',
+        ending: null,
       });
     },
     reset() {
       set({
         history: [], selected: null, duel: null, motion: null, promotion: null,
-        phase: 'idle', change: change('reset'), lastMove: '—',
+        phase: 'idle', change: change('reset'), lastMove: '—', ending: null,
       });
+    },
+    announceEnding() {
+      const { history, ending, duel } = get();
+      if (duel || (ending && ending.plies === history.length)) return;
+      const outcome = outcomeOf(replayGame(history));
+      if (outcome) set({ ending: { ...outcome, plies: history.length, lastMove: history.at(-1) ?? '—' } });
     },
   };
 });
