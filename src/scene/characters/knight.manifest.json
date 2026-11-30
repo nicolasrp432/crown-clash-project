@@ -1,0 +1,83 @@
+{
+  "asset": "Knight",
+  "generator": "tools/blender/pieces/knight.py via cc_rig.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Horse",
+    "HorseNeck",
+    "HorseHead",
+    "Tail",
+    "Leg_FL",
+    "Shin_FL",
+    "Hoof_FL",
+    "Leg_FR",
+    "Shin_FR",
+    "Hoof_FR",
+    "Leg_HL",
+    "Shin_HL",
+    "Hoof_HL",
+    "Leg_HR",
+    "Shin_HR",
+    "Hoof_HR",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Shoulder_L",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Shield_L",
+    "Shoulder_R",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Lance_R"
+  ],
+  "materials": [
+    "CC_Base",
+    "CC_Cloth",
+    "CC_Coat",
+    "CC_Trim",
+    "CC_Gem",
+    "CC_Leather",
+    "CC_Hair",
+    "CC_Dark",
+    "CC_Armor",
+    "CC_Steel",
+    "CC_Wood"
+  ],
+  "triangles": 7202,
+  "height": 1.13,
+  "clips": {
+    "Idle": {
+      "duration": 3.0,
+      "loop": true
+    },
+    "Move": {
+      "duration": 0.5,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.25,
+      "loop": false,
+      "impactTime": 0.625
+    },
+    "Hit": {
+      "duration": 0.5833333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.8333333333333333,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.5,
+      "loop": false
+    }
+  },
+  "glbBytes": 478556
+}
