@@ -10,8 +10,8 @@ import { PieceFigure } from './PieceFigure';
 import { pointToSquare } from './Board';
 import { CharacterErrorBoundary, CharacterModel } from './characters/CharacterModel';
 import type { CharacterAnimator } from './characters/CharacterAnimator';
-import { characterAsset } from './characters/registry';
-import { actorRegistry, prefersReducedMotion, type ActorHandle } from './sceneBus';
+import { characterAsset, framingFor } from './characters/registry';
+import { actorRegistry, camera, prefersReducedMotion, type ActorHandle } from './sceneBus';
 import { BASE_Y, buildAppear, buildTravel, type TravelKind } from './motion';
 import { createGlowTexture } from './textures';
 
@@ -182,7 +182,17 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
       if (behind && behind !== actor.square && isLegalTarget(behind)) return;
     }
     e.stopPropagation();
-    if (e.delta < 6) onSelect(actor.square);
+    // The second click of a double click is the focus gesture, not a deselect.
+    if (e.delta < 6 && e.nativeEvent.detail < 2) onSelect(actor.square);
+  };
+  // Double click: fly the camera to this miniature.
+  const handleDoubleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    const r = root.current;
+    if (!r) return;
+    const { y, distance } = framingFor(actor.type);
+    // Actors face -Z when rotation.y = 0 (asset contract): the front's azimuth is rotation.y + π.
+    camera.focus([r.position.x, y, r.position.z], distance, r.rotation.y + Math.PI);
   };
 
   const asset = characterAsset(actor.type);
@@ -193,6 +203,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     <group
       ref={root}
       onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
       onPointerOver={() => onHover(actor.square)}
       onPointerOut={() => onHover(null)}
     >

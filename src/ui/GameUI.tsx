@@ -1,6 +1,12 @@
 import { useMemo } from 'react';
 import { replayGame, useGameStore, type GamePhase } from '../chess/store';
 import { ChessScene } from '../scene/ChessScene';
+import { camera } from '../scene/sceneBus';
+
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+const CAMERA_HINT = TOUCH
+  ? 'UN DEDO: GIRAR · DOS DEDOS: ZOOM Y MOVER · DOBLE TOQUE: ACERCARSE'
+  : 'ARRASTRA: GIRAR · RUEDA: ZOOM · CLIC DERECHO: MOVER · DOBLE CLIC: ACERCARSE';
 
 const PHASE_HINT: Partial<Record<GamePhase, string>> = {
   battling: 'La batalla está en curso. La posición se actualizará al terminar.',
@@ -36,7 +42,12 @@ export function GameUI() {
         <ChessScene/>
         {duel && <div className="battle-badge">⚔ CINEMATIC BATTLE</div>}
         {promotion && <div className="promotion-overlay" role="dialog" aria-label="Elige la promoción del peón"><p>ELIGE TU PROMOCIÓN</p><div className="promotion-choices">{(['q','r','b','n'] as const).map(piece => <button key={piece} onClick={()=>choosePromotion(piece)} aria-label={`Promocionar a ${({q:'reina',r:'torre',b:'alfil',n:'caballo'})[piece]}`}>{({q:'♛',r:'♜',b:'♝',n:'♞'})[piece]}</button>)}</div><button className="promotion-cancel" onClick={cancelPromotion}>Cancelar</button></div>}
-        <div className="board-footer">PULSA UNA PIEZA Y DESPUÉS UNA CASILLA VÁLIDA</div>
+        <div className="camera-tools" role="toolbar" aria-label="Cámara">
+          <button onClick={()=>camera.zoom(0.7)} disabled={!!duel} aria-label="Acercar la cámara" title="Acercar (+)">＋</button>
+          <button onClick={()=>camera.zoom(1.4)} disabled={!!duel} aria-label="Alejar la cámara" title="Alejar (−)">－</button>
+          <button onClick={()=>camera.home()} disabled={!!duel} aria-label="Volver a la vista del tablero" title="Vista del tablero (R)">⌂</button>
+        </div>
+        <div className="board-footer"><span>PULSA UNA PIEZA Y DESPUÉS UNA CASILLA VÁLIDA</span><span className="camera-hint">{CAMERA_HINT}</span></div>
       </div>
       <aside className="panel">
         <span className="eyebrow">WAR ROOM</span>
@@ -54,7 +65,7 @@ export function GameUI() {
           <button onClick={reset}>↺ Reiniciar</button>
         </div>
         {duel && !duel.committed && <button className="skip" onClick={()=>finishBattle(duel.id)}>Saltar animación →</button>}
-        <div className="notes"><b>VERTICAL SLICE</b><p>Figuras geométricas temporales: los personajes de Blender (GLB) con clips llegan en F2 y las coreografías por familia en F3.</p></div>
+        <div className="notes"><b>CÁMARA</b><p>{TOUCH ? 'Gira con un dedo, pellizca para acercarte y arrastra con dos dedos para moverte. Doble toque sobre una pieza para verla de cerca.' : 'Arrastra para girar, rueda para acercarte al punto bajo el cursor y clic derecho para moverte. Doble clic sobre una pieza para verla de cerca. Teclado: flechas, + y −, F (pieza seleccionada) y R (vista del tablero).'}</p></div>
       </aside>
     </div>
   </main>;

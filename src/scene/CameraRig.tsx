@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { Vector3, type PerspectiveCamera } from 'three';
+import { MOUSE, TOUCH, Vector3, type PerspectiveCamera } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { gsap } from 'gsap';
-import { camera as cameraBus, prefersReducedMotion, type CameraShot } from './sceneBus';
+import { camera as cameraBus, nearestAngle, prefersReducedMotion, type CameraShot, type Vec3 } from './sceneBus';
 
 export const CAMERA_FOV = 36;
+
+/** Closest the player can bring the lens to a target: a miniature fills the view. */
+export const MIN_DISTANCE = 0.85;
+/** Polar limits (radians from straight down): from almost top-down to almost eye level. */
+const MIN_POLAR = 0.1;
+const MAX_POLAR = 1.45;
+/** The orbit target stays over the board (x, z) and at miniature height (y). */
+const TARGET_BOUNDS = { xz: 4.4, yMin: 0.05, yMax: 1.2 };
+/** Default close-up distance when focusing a piece. */
+const FOCUS_DISTANCE = 1.9;
 
 /** Strategic 3/4 view that fits the whole board for the current aspect ratio. */
 export function strategicPose(aspect: number) {
@@ -21,26 +31,54 @@ export function strategicPose(aspect: number) {
   return { position, target, distance, elevation };
 }
 
-export function CameraRig({ interactive }: { interactive: boolean }) {
-  const { camera, size } = useThree() as { camera: PerspectiveCamera; size: { width: number; height: number } };
+/** Spherical offset (radius, polar from +Y, azimuth around +Y with 0 = +Z) of `p` around `t`. */
+function spherical(p: Vector3, t: Vector3) {
+  const d = p.clone().sub(t);
+  const r = Math.max(1e-6, d.length());
+  return { r, polar: Math.acos(Math.min(1, Math.max(-1, d.y / r))), azimuth: Math.atan2(d.x, d.z) };
+}
+
+function fromSpherical(t: Vector3, r: number, polar: number, azimuth: number) {
+  return new Vector3(t.x + r * Math.sin(polar) * Math.sin(azimuth), t.y + r * Math.cos(polar), t.z + r * Math.sin(polar) * Math.cos(azimuth));
+}
+
+type Props = {
+  /** True while a duel owns the lens (cinematic shots); the player can't steer then. */
+  locked: boolean;
+  /** Framing of the selected piece, for the F key. */
+  selectedPoint: () => { point: Vec3; distance: number; front: number } | null;
+};
+
+/**
+ * The player's camera (orbit, zoom to cursor, pan over the board) plus the cinematic shots the
+ * battle director asks for. After a duel the lens returns to wherever the player left it.
+ */
+export function CameraRig({ locked, selectedPoint }: Props) {
+  const { camera, size, gl } = useThree() as { camera: PerspectiveCamera; size: { width: number; height: number }; gl: { domElement: HTMLElement } };
   const controls = useRef<OrbitControlsImpl>(null);
   const aspect = size.width / Math.max(1, size.height);
   const pose = useMemo(() => strategicPose(aspect), [aspect]);
-  const finePointer = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches, []);
+  const maxDistance = pose.distance * 1.3;
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
+  const selectedRef = useRef(selectedPoint);
+  selectedRef.current = selectedPoint;
 
   const state = useRef({
-    mode: 'strategic' as 'strategic' | 'tweening' | 'battle',
+    mode: 'free' as 'free' | 'tweening' | 'battle',
     position: new Vector3(),
     target: new Vector3(),
     saved: null as null | { position: Vector3; target: Vector3 },
     tween: null as gsap.core.Tween | null,
     shake: { intensity: 0, until: 0, duration: 1 },
+    /** The player has moved the view: a resize keeps it instead of re-framing. */
+    userMoved: false,
   });
 
-  // Re-frame on resize while in the strategic view.
+  // Re-frame on resize while the player hasn't taken the camera.
   useEffect(() => {
     const s = state.current;
-    if (s.mode !== 'strategic') { s.saved = { position: pose.position.clone(), target: pose.target.clone() }; return; }
+    if (s.mode !== 'free' || s.userMoved) return;
     camera.position.copy(pose.position);
     controls.current?.target.copy(pose.target);
     camera.lookAt(pose.target);
@@ -49,15 +87,38 @@ export function CameraRig({ interactive }: { interactive: boolean }) {
 
   useEffect(() => {
     const s = state.current;
-    const tweenTo = (position: Vector3, target: Vector3, duration: number, onDone?: () => void) => {
+    const currentTarget = () => (controls.current?.target ?? s.target).clone();
+
+    /**
+     * 'arc': straight over the ground with the height decoupled (climbs first, drops last) so the
+     * lens never skims the pieces. 'orbit': angle, radius and height interpolated around the target.
+     */
+    const tweenTo = (position: Vector3, target: Vector3, duration: number, path: 'arc' | 'orbit', onDone?: () => void) => {
       s.tween?.kill();
-      const from = { p: camera.position.clone(), t: (controls.current?.target ?? s.target).clone() };
-      if (s.mode === 'strategic') { s.position.copy(from.p); s.target.copy(from.t); }
+      const from = { p: camera.position.clone(), t: currentTarget() };
+      if (s.mode === 'free') { s.position.copy(from.p); s.target.copy(from.t); }
       s.mode = 'tweening';
       const proxy = { k: 0 };
+      if (duration <= 0.02) {
+        s.position.copy(position); s.target.copy(target);
+        onDone?.();
+        return;
+      }
       const planar = gsap.parseEase('power3.inOut');
-      // Height is decoupled from the ground path so the lens never skims across the pieces:
-      // climbing shots rise first, descending shots stay high and drop at the end.
+      if (path === 'orbit') {
+        const a = spherical(from.p, from.t), b = spherical(position, target);
+        const az = nearestAngle(a.azimuth, b.azimuth);
+        s.tween = gsap.to(proxy, {
+          k: 1, duration, ease: 'none',
+          onUpdate: () => {
+            const k = planar(proxy.k);
+            s.target.lerpVectors(from.t, target, k);
+            s.position.copy(fromSpherical(s.target, a.r + (b.r - a.r) * k, a.polar + (b.polar - a.polar) * k, a.azimuth + (az - a.azimuth) * k));
+          },
+          onComplete: onDone,
+        });
+        return;
+      }
       const vertical = gsap.parseEase(position.y > from.p.y ? 'power3.out' : 'power3.in');
       const arc = Math.min(1.2, from.p.distanceTo(position) * 0.08);
       s.tween = gsap.to(proxy, {
@@ -75,21 +136,39 @@ export function CameraRig({ interactive }: { interactive: boolean }) {
       });
     };
 
+    /** Hand the lens back to the player's controls at `position` looking at `target`. */
+    const release = (position: Vector3, target: Vector3) => {
+      s.mode = 'free';
+      camera.position.copy(position);
+      controls.current?.target.copy(target);
+      controls.current?.update();
+    };
+
+    /** A player-view move (focus, home, keys): smooth unless reduced motion; ignored during battles. */
+    const playerMove = (position: Vector3, target: Vector3, duration: number) => {
+      if (s.mode === 'battle' || s.saved || lockedRef.current) return;
+      tweenTo(position, target, prefersReducedMotion() ? 0 : duration, 'orbit', () => release(position, target));
+    };
+
+    const clampTarget = (t: Vector3) => new Vector3(
+      Math.max(-TARGET_BOUNDS.xz, Math.min(TARGET_BOUNDS.xz, t.x)),
+      Math.max(TARGET_BOUNDS.yMin, Math.min(TARGET_BOUNDS.yMax, t.y)),
+      Math.max(-TARGET_BOUNDS.xz, Math.min(TARGET_BOUNDS.xz, t.z)),
+    );
+
     cameraBus.bind({
       setShot(shot: CameraShot, duration = 0.7) {
         const reduced = prefersReducedMotion();
         if (shot.kind === 'battle') {
-          if (s.mode === 'strategic') s.saved = { position: camera.position.clone(), target: (controls.current?.target ?? pose.target).clone() };
+          if (!s.saved) s.saved = s.mode === 'tweening' ? { position: s.position.clone(), target: s.target.clone() }
+            : { position: camera.position.clone(), target: currentTarget() };
           const position = new Vector3(...shot.position), target = new Vector3(...shot.target);
-          tweenTo(position, target, reduced ? 0.01 : duration, () => { s.mode = 'battle'; });
+          tweenTo(position, target, reduced ? 0 : duration, shot.path ?? 'arc', () => { s.mode = 'battle'; });
         } else {
           const back = s.saved ?? { position: pose.position, target: pose.target };
-          tweenTo(back.position, back.target, reduced ? 0.01 : duration, () => {
-            s.mode = 'strategic';
+          tweenTo(back.position, back.target, reduced ? 0 : duration, 'arc', () => {
             s.saved = null;
-            camera.position.copy(back.position);
-            controls.current?.target.copy(back.target);
-            controls.current?.update();
+            release(back.position, back.target);
           });
         }
       },
@@ -100,17 +179,93 @@ export function CameraRig({ interactive }: { interactive: boolean }) {
           s.shake = { intensity, until: now + duration, duration };
         }
       },
+      focus(point, distance = FOCUS_DISTANCE, front) {
+        const target = clampTarget(new Vector3(...point));
+        const now = spherical(camera.position, currentTarget());
+        // A close-up reads best from a low three-quarter angle, whatever the current tilt.
+        const polar = Math.min(1.22, Math.max(1.0, now.polar));
+        // Faces and crests are on the front: take the three-quarter view nearer the current bearing.
+        let azimuth = now.azimuth;
+        if (front !== undefined) {
+          const sides = [front - 0.62, front + 0.62].map(a => nearestAngle(now.azimuth, a));
+          azimuth = Math.abs(sides[0] - now.azimuth) <= Math.abs(sides[1] - now.azimuth) ? sides[0] : sides[1];
+        }
+        s.userMoved = true;
+        playerMove(fromSpherical(target, Math.max(MIN_DISTANCE, distance), polar, azimuth), target, 0.9);
+      },
+      home() {
+        s.userMoved = false;
+        playerMove(pose.position.clone(), pose.target.clone(), 0.9);
+      },
+      zoom(factor) {
+        const t = currentTarget();
+        const now = spherical(camera.position, t);
+        s.userMoved = true;
+        playerMove(fromSpherical(t, Math.min(maxDistance, Math.max(MIN_DISTANCE, now.r * factor)), now.polar, now.azimuth), t, 0.3);
+      },
     });
-    return () => { s.tween?.kill(); cameraBus.bind(null); };
-  }, [camera, pose]);
+
+    // Keyboard: arrows orbit, +/- zoom, F focuses the selected piece, R or Home returns to the board.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const t = currentTarget();
+      const now = spherical(camera.position, t);
+      const orbit = (dPolar: number, dAzimuth: number) => {
+        s.userMoved = true;
+        playerMove(fromSpherical(t, now.r, Math.min(MAX_POLAR, Math.max(MIN_POLAR, now.polar + dPolar)), now.azimuth + dAzimuth), t, 0.22);
+      };
+      switch (e.key) {
+        case 'ArrowLeft': orbit(0, -0.18); break;
+        case 'ArrowRight': orbit(0, 0.18); break;
+        case 'ArrowUp': orbit(-0.1, 0); break;
+        case 'ArrowDown': orbit(0.1, 0); break;
+        case '+': case '=': cameraBus.zoom(0.75); break;
+        case '-': case '_': cameraBus.zoom(1.33); break;
+        case 'f': case 'F': { const p = selectedRef.current(); if (p) cameraBus.focus(p.point, p.distance, p.front); break; }
+        case 'r': case 'R': case 'Home': cameraBus.home(); break;
+        default: return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { s.tween?.kill(); cameraBus.bind(null); window.removeEventListener('keydown', onKey); };
+  }, [camera, pose, maxDistance]);
+
+  // The player grabbing the view counts as moving it (resizes then keep it).
+  useEffect(() => {
+    const c = controls.current;
+    if (!c) return;
+    const onStart = () => { state.current.userMoved = true; };
+    c.addEventListener('start', onStart);
+    return () => c.removeEventListener('start', onStart);
+  }, []);
 
   // OrbitControls updates at priority -1, so this runs after it.
   useFrame(({ clock }) => {
     const s = state.current;
-    if (s.mode !== 'strategic') {
+    const c = controls.current;
+    if (c) c.enabled = s.mode === 'free' && !lockedRef.current;
+    if (s.mode !== 'free') {
       camera.position.copy(s.position);
       camera.lookAt(s.target);
+    } else if (c) {
+      // Keep the orbit target over the board: panning and zoom-to-cursor never drift off into the fog.
+      const t = c.target;
+      const cx = Math.max(-TARGET_BOUNDS.xz, Math.min(TARGET_BOUNDS.xz, t.x));
+      const cy = Math.max(TARGET_BOUNDS.yMin, Math.min(TARGET_BOUNDS.yMax, t.y));
+      const cz = Math.max(-TARGET_BOUNDS.xz, Math.min(TARGET_BOUNDS.xz, t.z));
+      if (cx !== t.x || cy !== t.y || cz !== t.z) {
+        camera.position.x += cx - t.x; camera.position.y += cy - t.y; camera.position.z += cz - t.z;
+        t.set(cx, cy, cz);
+      }
     }
+    // Close-ups need a nearer clipping plane; far shots keep depth precision.
+    const distance = camera.position.distanceTo(s.mode === 'free' && c ? c.target : s.target);
+    const near = Math.min(0.1, Math.max(0.02, distance * 0.025));
+    if (Math.abs(near - camera.near) > near * 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
+
     const now = performance.now() / 1000;
     const remaining = s.shake.until - now;
     if (remaining > 0) {
@@ -122,26 +277,28 @@ export function CameraRig({ interactive }: { interactive: boolean }) {
     }
   });
 
-  const polar = Math.PI / 2 - pose.elevation;
   return (
     <OrbitControls
       ref={controls}
       makeDefault
-      enabled={interactive}
+      domElement={gl.domElement}
       target={pose.target}
-      enablePan={false}
-      enableRotate={finePointer}
+      enablePan
+      screenSpacePanning={false}
+      zoomToCursor
+      enableRotate
       enableZoom
       enableDamping
-      dampingFactor={0.08}
-      rotateSpeed={0.45}
-      zoomSpeed={0.6}
-      minPolarAngle={Math.max(0.2, polar - 0.32)}
-      maxPolarAngle={Math.min(1.3, polar + 0.22)}
-      minAzimuthAngle={-0.55}
-      maxAzimuthAngle={0.55}
-      minDistance={pose.distance * 0.72}
-      maxDistance={pose.distance * 1.15}
+      dampingFactor={0.09}
+      rotateSpeed={0.55}
+      zoomSpeed={0.9}
+      panSpeed={0.8}
+      mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }}
+      touches={{ ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }}
+      minPolarAngle={MIN_POLAR}
+      maxPolarAngle={MAX_POLAR}
+      minDistance={MIN_DISTANCE}
+      maxDistance={maxDistance}
     />
   );
 }

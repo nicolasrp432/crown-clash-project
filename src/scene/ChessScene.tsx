@@ -10,7 +10,8 @@ import { BattleDirector } from '../combat/BattleDirector';
 import { ActorLayer } from './Actors';
 import { Board, SURFACE_Y, type LegalTarget } from './Board';
 import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
-import { actorRegistry } from './sceneBus';
+import { actorRegistry, type Vec3 } from './sceneBus';
+import { framingFor } from './characters/registry';
 
 const BACKGROUND = '#0b1018';
 
@@ -65,13 +66,20 @@ function Atmosphere() {
 
 /** Dev-only hooks for tools/qa: project a square to CSS pixels inside the canvas. */
 function DebugBridge() {
-  const { camera, size, gl } = useThree();
+  const three = useThree();
+  const { camera, size, gl } = three;
+  const controls = three.controls as unknown as { target: Vector3 } | null;
   const w = window as unknown as { __cc?: Record<string, unknown> };
   w.__cc = {
     ...w.__cc,
     /** Real renderer counters for the last frame (draw calls, triangles, programs, geometries). */
     renderInfo() {
       return { calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
+    },
+    /** Player camera: position, orbit target and distance between them. */
+    cameraInfo() {
+      const target = controls?.target ?? new Vector3();
+      return { position: camera.position.toArray(), target: target.toArray(), distance: camera.position.distanceTo(target) };
     },
     hasPiece(square: Square) {
       return deriveActors(useGameStore.getState().history).bySquare.has(square);
@@ -114,6 +122,15 @@ function Battlefield() {
   const lastMove = duel ? null : snapshot.lastPly ? { from: snapshot.lastPly.from, to: snapshot.lastPly.to } : null;
 
   const interactive = phase === 'idle' || phase === 'selecting';
+  const selectedPoint = (): { point: Vec3; distance: number; front: number } | null => {
+    const sq = useGameStore.getState().selected;
+    const piece = sq ? replayGame(useGameStore.getState().history).get(sq) : undefined;
+    if (!sq || !piece) return null;
+    const [x, , z] = squareToWorld(sq);
+    const { y, distance } = framingFor(piece.type);
+    // White faces -Z (front azimuth π), black faces +Z (front azimuth 0).
+    return { point: [x, y, z], distance, front: piece.color === 'w' ? Math.PI : 0 };
+  };
   const pointerTargets = useRef({ game, legalTargets, interactive });
   pointerTargets.current = { game, legalTargets, interactive };
 
@@ -142,7 +159,7 @@ function Battlefield() {
     />
     <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} isLegalTarget={isLegalTarget} checkSquare={checkSquare} />
     {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} />}
-    <CameraRig interactive={interactive} />
+    <CameraRig locked={!!duel} selectedPoint={selectedPoint} />
     {import.meta.env.DEV && <DebugBridge />}
   </>;
 }

@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 import type { Square } from 'chess.js';
 import { squareToWorld } from '../chess/coords';
 import { createBoardTextures, createFrameTexture, createGlowTexture, createRingTexture } from './textures';
-import { prefersReducedMotion } from './sceneBus';
+import { camera, prefersReducedMotion } from './sceneBus';
 
 export const SURFACE_Y = 0.08;
 const FRAME_OUTER = 9.3;
@@ -186,7 +186,8 @@ export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare,
         position={[0, SURFACE_Y, 0]}
         userData={{ playSurface: true }}
         receiveShadow
-        onClick={e => { e.stopPropagation(); if (!isTap(e)) return; const sq = pointToSquare(e.point.x, e.point.z); if (sq) onSquare(sq); }}
+        onClick={e => { e.stopPropagation(); if (!isTap(e) || e.nativeEvent.detail > 1) return; const sq = pointToSquare(e.point.x, e.point.z); if (sq) onSquare(sq); }}
+        onDoubleClick={e => { e.stopPropagation(); camera.focus([e.point.x, 0.3, e.point.z], 2.4); }}
         onPointerMove={e => setHover(pointToSquare(e.point.x, e.point.z))}
         onPointerOut={() => setHover(null)}
       >

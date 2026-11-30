@@ -29,13 +29,29 @@ export const actorRegistry = {
   all() { return [...actors.values()]; },
 };
 
+export type Vec3 = [number, number, number];
+
+/**
+ * `orbit` battle shots travel around `target` (angle, radius and height interpolated) instead of
+ * cutting straight across, for the queen's circling combo and tracking shots.
+ */
 export type CameraShot =
   | { kind: 'strategic' }
-  | { kind: 'battle'; position: [number, number, number]; target: [number, number, number] };
+  | { kind: 'battle'; position: Vec3; target: Vec3; path?: 'arc' | 'orbit' };
 
 type CameraApi = {
   setShot: (shot: CameraShot, duration?: number) => void;
   shake: (intensity: number, duration?: number) => void;
+  /**
+   * Player view: fly to look at a point from close. `front` (azimuth the subject faces, around +Y
+   * with 0 = +Z) turns the lens to a three-quarter front view; otherwise the bearing is kept.
+   * Ignored during battles.
+   */
+  focus: (point: Vec3, distance?: number, front?: number) => void;
+  /** Player view: back to the whole-board view. */
+  home: () => void;
+  /** Player view: dolly in (< 1) or out (> 1). */
+  zoom: (factor: number) => void;
 };
 
 let cameraApi: CameraApi | null = null;
@@ -43,6 +59,9 @@ export const camera = {
   bind(api: CameraApi | null) { cameraApi = api; },
   setShot(shot: CameraShot, duration?: number) { cameraApi?.setShot(shot, duration); },
   shake(intensity: number, duration?: number) { cameraApi?.shake(intensity, duration); },
+  focus(point: Vec3, distance?: number, front?: number) { cameraApi?.focus(point, distance, front); },
+  home() { cameraApi?.home(); },
+  zoom(factor: number) { cameraApi?.zoom(factor); },
 };
 
 export function prefersReducedMotion(): boolean {

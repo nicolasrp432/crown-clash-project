@@ -6,7 +6,7 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
+ * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -213,6 +213,43 @@ const scenarios = {
     const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
     console.log('history after rook captures:', JSON.stringify(history));
     if (history.at(-1) !== 'Rxh6' || history[4] !== 'Rxh6' || history.length !== 6) throw new Error('rook captures did not commit exactly once');
+  },
+  async camera() {
+    // The player's lens: double click a piece to fly close, wheel toward a point, drag to orbit
+    // (a drag never selects), R to return to the whole-board view.
+    const info = () => evaluate('JSON.stringify(window.__cc.cameraInfo())').then(JSON.parse);
+    const start = await info();
+    const king = await evaluate(`window.__cc.squareToScreen('e1', 0.75)`);
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x: king.x, y: king.y, button: 'left', clickCount, buttons: type === 'mousePressed' ? 1 : 0 });
+    }
+    await sleep(1300); await shot('camera-focus-king');
+    const focused = await info();
+    const selectedAfterDouble = await evaluate('window.__cc.store.getState().selected');
+    // Wheel toward the middle of the view (zoom goes to the point under the cursor).
+    const mid = await evaluate(`(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.45 }; })()`);
+    for (let i = 0; i < 4; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mid.x, y: mid.y, deltaX: 0, deltaY: -240 }); await sleep(60); }
+    await sleep(900); await shot('camera-wheel-in');
+    const wheeled = await info();
+    const cx = mid.x, cy = mid.y;
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1, buttons: 1 });
+    for (let i = 1; i <= 12; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx + i * 22, y: cy - i * 4, button: 'left', buttons: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx + 264, y: cy - 48, button: 'left', clickCount: 1, buttons: 0 });
+    await sleep(900); await shot('camera-orbit');
+    const orbited = await info();
+    const selectedAfterDrag = await evaluate('window.__cc.store.getState().selected');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'r', code: 'KeyR', text: 'r' });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'r', code: 'KeyR' });
+    await sleep(1300); await shot('camera-home');
+    const home = await info();
+    const d = x => Math.round(x.distance * 100) / 100;
+    console.log('positions: focus', focused.position.map(v => v.toFixed(2)).join(','), 'wheel', wheeled.position.map(v => v.toFixed(2)).join(','), 'orbit', orbited.position.map(v => v.toFixed(2)).join(','));
+    console.log('camera distances: start', d(start), '→ focus', d(focused), '→ wheel', d(wheeled), '→ orbit', d(orbited), '→ home', d(home));
+    console.log('selected after double click:', selectedAfterDouble, '· after drag:', selectedAfterDrag);
+    if (!(focused.distance < 3)) throw new Error('double click did not bring the camera close');
+    if (!(wheeled.distance < focused.distance)) throw new Error('wheel did not zoom in');
+    if (Math.abs(home.distance - start.distance) > 0.3) throw new Error('R did not return to the board view');
+    if (selectedAfterDouble !== 'e1') throw new Error('double click toggled the selection');
   },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }

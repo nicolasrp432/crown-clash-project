@@ -38,6 +38,13 @@ export function characterAsset(type: PieceSymbol): CharacterAsset | undefined {
   return CHARACTER_ASSETS[type];
 }
 
+/** Close-up framing for a piece: orbit target at mid-height and a distance that fits the whole miniature. */
+export function framingFor(type: PieceSymbol): { y: number; distance: number } {
+  const asset = CHARACTER_ASSETS[type];
+  const height = asset ? asset.manifest.height * asset.scale : 1.0;
+  return { y: height * 0.52, distance: Math.max(1.6, height * 1.95) };
+}
+
 /** Seconds from the start of `Attack` to the blade's contact frame. */
 export function impactTime(type: PieceSymbol): number | undefined {
   return CHARACTER_ASSETS[type]?.manifest.clips.Attack?.impactTime;
