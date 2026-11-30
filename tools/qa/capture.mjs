@@ -7,7 +7,7 @@
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
  * Flags: --gpu (real GPU via Metal) --uncapped (no vsync) --mobile --every <ms> --frames <n>
- * Scenarios: perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
+ * Scenarios: cpu | modes | perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -110,7 +110,12 @@ if (cpuRate > 1) await send('Emulation.setCPUThrottlingRate', { rate: cpuRate })
 const isViewer = scenario === 'viewer';
 await send('Page.navigate', { url: isViewer ? `${url}/?viewer=${flag('--piece', 'pawn')}` : url });
 const readyCheck = isViewer ? '!!(window.__cc && window.__cc.viewer && window.__cc.viewer.ready())' : '!!(window.__cc && window.__cc.squareToScreen)';
-const waitReady = async () => { for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); } await sleep(1500); };
+const waitReady = async () => {
+  for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); }
+  // The start menu opens on load; game scenarios start on the board (the menu has its own scenario).
+  if (!isViewer && !args.includes('--keep-menu')) await evaluate('window.__cc.ui?.getState().setMenu(false)');
+  await sleep(1500);
+};
 await waitReady();
 /** Back to the game after a scenario replaced the page (the sound sheet). */
 const reloadGame = async () => { await send('Emulation.setDeviceMetricsOverride', viewport); await send('Page.navigate', { url }); await sleep(300); await waitReady(); };
@@ -378,6 +383,85 @@ const scenarios = {
     }
     console.table(rows);
   },
+  async cpu() {
+    // Against the CPU, through the menu like a player: the CPU answers, its pieces can't be moved by
+    // the player, the level changes mid-game, undo gives back two plies, and its captures are duels.
+    const state = () => evaluate('JSON.stringify((s => ({ history: s.history, mode: s.mode, thinking: s.thinking, phase: s.phase, duel: !!s.duel, selected: s.selected }))(window.__cc.store.getState()))').then(JSON.parse);
+    const clickText = text => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(text)})); if (!b) throw new Error('no button ' + ${JSON.stringify(text)}); b.click(); })()`);
+    await evaluate('window.__cc.ui.getState().setMenu(true)'); await sleep(300);
+    await clickText('Contra la máquina'); await sleep(200);
+    await clickText('Escudero'); await clickText('Reino de Marfil'); await shot('cpu-menu');
+    await clickText('Comenzar'); await sleep(500);
+    let st = await state();
+    console.log('mode:', JSON.stringify(st.mode));
+    if (st.mode.kind !== 'cpu' || st.mode.human !== 'w' || st.mode.level !== 0) throw new Error('menu did not start a CPU game');
+    await move('e2', 'e4');
+    let sawThinking = false;
+    for (let i = 0; i < 60; i++) { st = await state(); if (st.thinking) { sawThinking = true; if (i === 3) await shot('cpu-thinking'); } if (st.history.length === 2 && st.phase === 'idle') break; await sleep(100); }
+    console.log('after 1.e4:', JSON.stringify(st.history), '· thinking shown:', sawThinking);
+    if (st.history.length !== 2 || !sawThinking) throw new Error('the CPU did not answer');
+    // Its pieces are not ours: clicking one selects nothing.
+    await click('g8'); await sleep(200);
+    if ((await state()).selected) throw new Error('the player could select a CPU piece');
+    await evaluate(`[...document.querySelectorAll('.level-control button')][1].click()`); await evaluate(`[...document.querySelectorAll('.level-control button')][1].click()`);
+    st = await state(); console.log('level after + +:', st.mode.level);
+    if (st.mode.level !== 2) throw new Error('level control did not change the level');
+    await evaluate('window.__cc.store.getState().undo()'); await sleep(900);
+    st = await state(); console.log('after undo:', JSON.stringify(st.history));
+    if (st.history.length !== 0) throw new Error('undo against the CPU did not give back both plies');
+    // A free queen: 1.e4 e5 2.Nf3 Qh4?? — the CPU (White, Caballero) must take it with a duel.
+    await evaluate(`window.__cc.store.getState().loadGame(['e4','e5','Nf3','Qh4'], { kind: 'cpu', human: 'b', level: 2 })`);
+    let duelSeen = false;
+    for (let i = 0; i < 120; i++) { st = await state(); if (st.duel) { if (!duelSeen) await sleep(900), await shot('cpu-duel'); duelSeen = true; } if (st.history.length === 5 && st.phase === 'idle') break; await sleep(100); }
+    console.log('CPU reply to 2...Qh4??:', st.history.at(-1), '· duel:', duelSeen);
+    if (st.history[4] !== 'Nxh4' || !duelSeen) throw new Error('the CPU did not take the hanging queen with a duel');
+    // Playing Black from the start: the CPU opens.
+    await evaluate(`window.__cc.store.getState().newGame({ kind: 'cpu', human: 'b', level: 4 })`);
+    const t0 = Date.now();
+    for (let i = 0; i < 80; i++) { st = await state(); if (st.history.length === 1 && st.phase === 'idle') break; await sleep(100); }
+    console.log('Gran Maestre opens with', st.history[0], 'after', Date.now() - t0, 'ms');
+    if (st.history.length !== 1) throw new Error('the CPU did not open as White');
+    await shot('cpu-panel');
+  },
+  async modes() {
+    // Save and continue after a reload; quick battles are faster; battles off keep the camera home.
+    const state = () => evaluate('JSON.stringify((s => ({ history: s.history, mode: s.mode, phase: s.phase }))(window.__cc.store.getState()))').then(JSON.parse);
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5']]) { await move(f, t); await waitIdle(); }
+    const timeCapture = async (battles, from, to) => {
+      await evaluate(`window.__cc.settings.getState().set({ battles: '${battles}' })`);
+      const t0 = Date.now(); let minDistance = 99;
+      await move(from, to);
+      while (Date.now() - t0 < 9000) {
+        minDistance = Math.min(minDistance, (await evaluate('JSON.stringify(window.__cc.cameraInfo())').then(JSON.parse)).distance);
+        if (Date.now() - t0 > 300 && await phase() === 'idle') break; await sleep(50);
+      }
+      return { ms: Date.now() - t0, minDistance: +minDistance.toFixed(2) };
+    };
+    const full = await timeCapture('full', 'e4', 'd5');
+    await evaluate('window.__cc.store.getState().undo()'); await sleep(900);
+    const quick = await timeCapture('quick', 'e4', 'd5');
+    await evaluate('window.__cc.store.getState().undo()'); await sleep(900);
+    const off = await timeCapture('off', 'e4', 'd5');
+    console.log('capture exd5 — full:', JSON.stringify(full), '· quick:', JSON.stringify(quick), '· off:', JSON.stringify(off));
+    if (!(quick.ms < full.ms * 0.8)) throw new Error('quick battles are not faster');
+    if (!(off.ms < 2000) || off.minDistance < 10) throw new Error('battles off still took the camera or too long');
+    const history = (await state()).history;
+    if (history.at(-1) !== 'exd5' || history.length !== 3) throw new Error('capture did not commit once in each mode');
+    await evaluate(`window.__cc.settings.getState().set({ battles: 'full' })`);
+    // Reload: the menu offers to continue, and continuing restores the exact game.
+    await send('Page.navigate', { url }); await sleep(300);
+    for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); }
+    await sleep(1200);
+    const offer = await evaluate(`document.querySelector('.menu-resume')?.innerText ?? ''`);
+    await shot('modes-continue');
+    console.log('menu after reload:', JSON.stringify(offer.replace(/\n+/g, ' | ')));
+    if (!/Continuar/.test(offer)) throw new Error('no continue offer after reload');
+    await evaluate(`document.querySelector('.menu-resume').click()`); await sleep(1500);
+    const restored = (await state()).history;
+    console.log('restored:', JSON.stringify(restored));
+    if (JSON.stringify(restored) !== JSON.stringify(history)) throw new Error('continue did not restore the game');
+    await shot('modes-restored');
+  },
   async sounds() {
     // Every effect rendered offline in the browser (same recipes as live): level, length, a WAV and a
     // spectrogram each, and a contact sheet. Faction and weight variants where the recipe has them.
@@ -528,8 +612,9 @@ try {
   const list = scenario === 'all' ? Object.keys(scenarios) : [scenario];
   for (const name of list) {
     if (name === 'viewer' && !isViewer) continue;
-    if (!isViewer) await evaluate('window.__cc.store.getState().reset()');
-    await sleep(500);
+    // Every scenario starts as a fresh two-player game with default battles.
+    if (!isViewer) await evaluate(`(() => { window.__cc.settings.getState().set({ battles: 'full' }); window.__cc.store.getState().newGame({ kind: 'local' }); })()`);
+    await sleep(1300);   // the lens may swing back to White's end after a game played as Black
     await scenarios[name]();
   }
 } catch (err) {
