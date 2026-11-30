@@ -1,6 +1,6 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-29 (reina de F2 cerrada). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-30 (alfil de F2 cerrado). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
@@ -13,7 +13,7 @@ Actualizado: 2026-11-29 (reina de F2 cerrada). Este documento separa **verificad
 | Fase | Estado |
 |---|---|
 | F1 Tablero vivo | ✅ hecho y verificado (ver ADR-0007, `docs/review/` de F1 en el historial de QA) |
-| F2 Personajes | 🟡 **El Recluta (peón), El Monarca (rey) y La Soberana (reina) hechos y verificados**; faltan alfil, caballo y torre |
+| F2 Personajes | 🟡 **El Recluta (peón), El Monarca (rey), La Soberana (reina) y El Arcanista (alfil) hechos y verificados**; faltan caballo y torre |
 | F3–F7 | pendientes (`docs/ROADMAP.md`) |
 
 ## F2: El Recluta (hechos demostrados)
@@ -157,6 +157,49 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/queen_poses/`)
   - Capturas en `docs/review/f2-queen-board.jpg` y `f2-queen-blender.jpg`.
 - Medición con 16 peones, 2 reyes y 2 reinas: 262 draw calls, 155.576 triángulos, 11 programas, 27 texturas.
 
+## F2: El Arcanista (alfil)
+
+**Modelo** (`tools/blender/pieces/bishop.py`): esqueleto humanoide con `Staff_R` y `Orb`, hijo del báculo (22 huesos).
+- Sabio alto que **levita** a un palmo de su peana: el hueco entre el bajo de la túnica y la piedra se ve en todos los clips menos en la caída de la derrota.
+- Su firma es la **mitra alta con la muesca diagonal** del alfil de ajedrez, forrada del color de la facción (corte booleano exacto, determinista). Lleva barba larga y puntiaguda, capa corta redondeada con broche, capucha caída, túnica hasta el suelo con panel frontal de runas brillantes, mangas acampanadas y un grimorio al cinto.
+- El báculo termina en una media luna dorada que acuna un **orbe flotante**.
+- 6.582 triángulos, 12 materiales (nuevos `CC_Linen` y `CC_Glow`), 404 KiB, altura 1,052.
+- Facciones: Marfil con túnica crema, capa carmesí y luz dorada; Arcana con túnica de medianoche, capa turquesa y luz cian. `CC_Glow` es emisivo en el color de su facción.
+- Iteraciones de diseño en revisión: la muesca de la mitra apenas se veía (se ensanchó), las mangas asomaban por encima de la capa y la túnica era demasiado ancha para una figura alta.
+
+**Clips** (`bishop_anim.py`):
+
+| Clip | Duración | Qué hace |
+|---|---|---|
+| `Idle` | 3,00 s | levita con el báculo vertical y la palma arriba; se acaricia la barba, calculador |
+| `Move` | 1,00 s | se desliza inclinado, báculo adelantado |
+| `Attack` | 1,33 s | sube, alza el báculo sobre el hombro, lo nivela como una lanza y el orbe sale disparado; impacto a 0,667 s, por debajo del cue de 0,70 s de `arcane` |
+| `Hit` | 0,58 s | despedido hacia arriba con los brazos abiertos |
+| `Defeat` | 1,83 s | falla la levitación, cae sobre la peana y se apoya en el báculo; el báculo se le escapa, cae al tablero y el orbe salta y rueda |
+| `Victory` | 1,50 s | sube más alto con el báculo en alto; el orbe da una vuelta sobre la media luna |
+
+Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/bishop_poses/`): guardia, mano en la barba, carga, disparo, exaltación, apoyo en el báculo, báculo cayendo y báculo en el suelo (con las posiciones del orbe al rodar).
+
+**Corregido gracias a la holgura del build:** en la caída, las piernas sin IK atravesaban la peana 5 cm (`Defeat` fotograma 24). Las claves en el suelo plantan ahora los pies.
+
+**Corregido en la revisión visual:**
+- En la carga, el báculo cruzaba por delante de la cara; ahora va alto y abierto sobre el hombro.
+- Apoyado en el báculo, este le tapaba la cara y el orbe coincidía con la mitra; ahora lo planta a su derecha, con la mano izquierda en la rodilla.
+- Al soltarlo, el báculo atravesaba la túnica; ahora el puño se abre y el báculo se ladea hacia fuera antes de caer.
+- El orbe salía demasiado lejos en el impacto.
+
+**Integración:** `registry.ts` (`b`), paleta Arcana (`CC_Linen`, `CC_Glow`), emisión de `CC_Glow` en `CharacterModel`, escenario QA `bishopduel`. La coreografía `arcane` ya existía (distancia 1,3, impacto a 0,70 s); el rayo arcano sigue siendo trabajo de F3 (CC-042): hoy el impacto es el destello genérico sobre el defensor.
+
+**Comprobaciones ejecutadas:**
+- typecheck OK, `npm test` 36/36 y `npm run build` OK: JS 1,41 MB y `dist/models/bishop.glb` presente. `doctor` valida los cuatro GLB.
+- Validador: `bishop.glb` OK, huella `65e23d644e77d9cc` idéntica en 3 builds.
+- QA en Chrome headless:
+  - `viewer --piece bishop`: 6 clips en ambas facciones (`docs/review/f2-bishop-browser-clips.jpg`).
+  - `bishopduel` (nuevo): 3.Axf7+ (alfil de Marfil) y 4…Axf2+ (alfil Arcano). Cada captura da jaque y el historial confirma cada una una sola vez.
+  - `all` y `bishopduel --mobile`: OK, sin errores de consola.
+  - Capturas en `docs/review/f2-bishop-board.jpg` y `f2-bishop-blender.jpg`.
+- Medición con 16 peones, 2 reyes, 2 reinas y 4 alfiles: 290 draw calls, 180.856 triángulos, 11 programas, 31 texturas.
+
 ## No verificado
 
 - FPS en GPU real (escritorio, Android, iOS). Los fotogramas de swiftshader no representan la velocidad real.
@@ -167,16 +210,16 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/queen_poses/`)
 
 ```bash
 npm install && npm run typecheck && npm test && npm run build
-npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king o queen para el visor
+npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king, queen o bishop para el visor
 npm run qa -- all                              # en otra terminal; capturas en qa-shots/
-npm run blender:build -- pawn king queen && npm run assets:validate -- public/models/queen.glb
+npm run blender:build -- pawn king queen bishop && npm run assets:validate -- public/models/bishop.glb
 ```
 
 ## Próximo hito recomendado
 
 **Seguir con F2, un personaje cada vez, con el mismo estándar.** Orden sugerido:
-1. **Alfil**: esqueleto humanoide con anclaje `Staff_R`, levitación arcana y canalización.
-2. **Caballo** y **torre**, con esqueletos propios (montura y gólem).
+1. **Caballo**: esqueleto propio de montura (jinete y caballo en una pieza), salto en arco y embestida.
+2. **Torre**: esqueleto de gólem, pisadas pesadas y golpe descendente.
 
 Después, F3: coreografías por familia y VFX.
 

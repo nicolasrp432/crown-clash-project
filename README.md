@@ -2,7 +2,7 @@
 
 **Ajedrez 3D con personajes de fantasía estilizada y capturas cinematográficas, diseñado para navegador y móvil.**
 
-Proyecto personal, *pre-alpha*. Reglas completas con chess.js; el peón (El Recluta), el rey (El Monarca) y la reina (La Soberana) ya son personajes de Blender animados (F2); el resto de piezas usan figuras procedurales hasta su turno.
+Proyecto personal, *pre-alpha*. Reglas completas con chess.js; el peón (El Recluta), el rey (El Monarca), la reina (La Soberana) y el alfil (El Arcanista) ya son personajes de Blender animados (F2); el resto de piezas usan figuras procedurales hasta su turno.
 
 ## Iniciar en local
 
@@ -28,7 +28,7 @@ npm run doctor      # comprueba Node, Blender, uvx y assets
 ```bash
 npm run blender:build -- pawn                        # genera .blend + .glb + manifiesto (Blender headless)
 npm run assets:validate -- public/models/pawn.glb    # comprueba el contrato del GLB
-npm run qa -- viewer --piece queen                   # posa todos los clips en el navegador (con npm run dev -- --port 5199)
+npm run qa -- viewer --piece bishop                  # posa todos los clips en el navegador (con npm run dev -- --port 5199)
 ```
 
 `tools/blender/run.sh` busca Blender en `$BLENDER`, en el `PATH` o en `/Applications/Blender.app`. Con el servidor de desarrollo, `/?viewer=pawn` abre el visor de animaciones. Contrato y procedimiento completos en [docs/ASSET_CONTRACT.md](docs/ASSET_CONTRACT.md).
@@ -95,7 +95,7 @@ docs/              fuente de verdad para diseño y agentes
 
 ## Qué funciona hoy / qué falta
 
-✅ Reglas completas, identidad estable de piezas, movimiento con personalidad por tipo, feedback de tablero, cámara estratégica y de batalla, duelos con cues, peón, rey y reina de Blender con rig rígido integrados en tablero y duelos (el rey con bucle de jaque y rendición), visor de animaciones, QA visual automatizado. Estado detallado en [docs/STATE.md](docs/STATE.md).
+✅ Reglas completas, identidad estable de piezas, movimiento con personalidad por tipo, feedback de tablero, cámara estratégica y de batalla, duelos con cues, peón, rey, reina y alfil de Blender con rig rígido integrados en tablero y duelos (el rey con bucle de jaque y rendición), visor de animaciones, QA visual automatizado. Estado detallado en [docs/STATE.md](docs/STATE.md).
 
 ⏳ Resto de personajes (F2), coreografías por familia y VFX (F3), audio (F4), menú y ajustes (F5), IA (F6), rendimiento medido en dispositivos reales (F7). **No confundas la presencia del código o la configuración con una verificación de ejecución.**
 
