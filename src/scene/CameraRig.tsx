@@ -87,7 +87,8 @@ export function CameraRig({ locked, selectedPoint }: Props) {
 
   useEffect(() => {
     const s = state.current;
-    const currentTarget = () => (controls.current?.target ?? s.target).clone();
+    // Where the lens looks now: the player's orbit target, or the running cinematic target.
+    const currentTarget = () => (s.mode === 'free' && controls.current ? controls.current.target : s.target).clone();
 
     /**
      * 'arc': straight over the ground with the height decoupled (climbs first, drops last) so the

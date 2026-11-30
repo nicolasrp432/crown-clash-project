@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { AdditiveBlending, Color, type Group, type Material, type Mesh, type MeshStandardMaterial, type Sprite, type SpriteMaterial } from 'three';
+import { Color, Vector3, type Material, type Mesh, type MeshStandardMaterial } from 'three';
 import { gsap } from 'gsap';
 import type { ActorSnapshot } from '../chess/actors';
 import { useGameStore, type Duel } from '../chess/store';
-import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMotion, type ActorHandle } from '../scene/sceneBus';
+import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMotion, type ActorHandle, type Vec3 } from '../scene/sceneBus';
 import { BASE_Y, buildTravel } from '../scene/motion';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
-import { createGlowTexture } from '../scene/textures';
 import { impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
+import { ARCANE_LIGHT, planFramings, planShots, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
+import { BattleFx, type BattleFxApi } from './vfx/BattleFx';
 
 /** Time a defender with a Defeat clip needs between impact and fading out (recoil → kneel → slump). */
 const DEFEAT_HOLD = 1.0;
-
-const SPARKS = 16;
 
 type MaterialState = { material: Material; transparent: boolean; opacity: number; emissive?: Color };
 
@@ -42,7 +40,6 @@ function restoreMaterials(states: MaterialState[]) {
   }
 }
 
-type Vec3 = [number, number, number];
 type Shot = { position: Vec3; target: Vec3 };
 
 /** Distance from point p to segment a→b, and where along it (0..1). */
@@ -60,28 +57,32 @@ function occludersFor(shot: Shot, exclude: ActorHandle[]): ActorHandle[] {
   return actorRegistry.all().filter(h => {
     if (exclude.includes(h)) return false;
     const { d, t } = segmentDistance([h.root.position.x, 0.55, h.root.position.z], shot.position, shot.target);
-    return t > 0.04 && t < 0.97 && d < 0.62;
+    // Includes pieces right beside the lens (t clamps to 0): a miniature against the glass hides everything.
+    return t < 0.97 && d < 0.62;
   });
 }
 
-/**
- * Low over-the-shoulder shot. Tries both sides of the attack line and keeps the one with
- * fewer pieces in the way (slight preference for the player's side of the board).
- */
-function battleShot(sx: number, sz: number, tx: number, tz: number, dirX: number, dirZ: number, exclude: ActorHandle[]): Shot {
-  const mx = (sx + tx) / 2, mz = (sz + tz) / 2;
-  const target: Vec3 = [mx + dirX * 0.1, 0.55, mz + dirZ * 0.1];
-  const candidates = [1, -1].map(sign => {
-    const sideX = -dirZ * sign, sideZ = dirX * sign;
-    const shot: Shot = { position: [mx + sideX * 3.3 - dirX * 1.3, 1.9, mz + sideZ * 3.3 - dirZ * 1.3], target };
-    const score = occludersFor(shot, exclude).length + (sideZ < -0.2 ? 0.75 : 0);
-    return { shot, score };
-  });
-  candidates.sort((a, b) => a.score - b.score);
-  return candidates[0].shot;
+/** Pieces near the line from `position` to `target`. */
+function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHandle[]): ActorHandle[] {
+  const set = new Set<ActorHandle>();
+  for (const shot of shots) for (const h of occludersFor(shot, exclude)) set.add(h);
+  return [...set];
 }
 
-function fadeActors(handles: ActorHandle[], to: number, duration: number) {
+/** Which side of the attack line to film from: fewer pieces in the way, slight preference for the player's side. */
+function pickSide(g: Omit<DuelGeometry, 'side'>, plan: CameraPlan, exclude: ActorHandle[]): 1 | -1 {
+  const score = (side: 1 | -1) => {
+    const sideZ = g.dir[0] * side;
+    return occludersOf(planFramings(plan, { ...g, side }), exclude).length + (sideZ < -0.2 ? 0.75 : 0);
+  };
+  return score(1) <= score(-1) ? 1 : -1;
+}
+
+/** Opacity of pieces standing in a cinematic shot: low enough that overlapping parts don't turn milky. */
+export const OCCLUDER_OPACITY = 0.07;
+
+/** Fades actors that stand in a shot (to < 1) or brings them back (to = 1). */
+export function fadeActors(handles: ActorHandle[], to: number, duration: number) {
   for (const h of handles) {
     const states = collectMaterials(h);
     for (const s of states) {
@@ -102,12 +103,7 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     defender: snapshot.bySquare.get(duel.capturedSquare),
   }), [duel.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const glow = useMemo(() => createGlowTexture(64), []);
-  useEffect(() => () => glow.dispose(), [glow]);
-  const fx = useRef<Group>(null);
-  const flash = useRef<Sprite>(null);
-  const sparks = useRef<(Sprite | null)[]>([]);
-  const sim = useRef({ start: -1, velocities: [] as [number, number, number][] });
+  const fx = useRef<BattleFxApi>(null);
 
   useEffect(() => {
     const store = useGameStore.getState;
@@ -127,15 +123,18 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     const historyLength = store().history.length;
     const defenderMaterials = collectMaterials(D);
 
+    const staging = STAGING[spec.id];
     const tx = D.root.position.x, tz = D.root.position.z;
     const ax = A.root.position.x, az = A.root.position.z;
     const dist = Math.hypot(tx - ax, tz - az) || 1;
     const dirX = (tx - ax) / dist, dirZ = (tz - az) / dist;
-    const sx = tx - dirX * spec.standoff, sz = tz - dirZ * spec.standoff;
+    // Where the attacker stops: the fighting distance, plus the knight's charge run-up.
+    const hold = spec.standoff + staging.runUp;
+    const sx = tx - dirX * hold, sz = tz - dirZ * hold;
 
     const tl = gsap.timeline();
     let approach: number;
-    if (dist > spec.standoff + 0.05) {
+    if (dist > hold + 0.05) {
       const travel = buildTravel(A, [sx, BASE_Y, sz], { type: duel.attacker.type, kind: 'approach', reduced });
       setTravel(attackerId, travel);
       tl.add(travel, 0);
@@ -145,20 +144,28 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
       tl.to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(dirX, dirZ)), duration: approach, ease: 'power2.out' }, 0);
     }
 
-    const shot = battleShot(sx, sz, tx, tz, dirX, dirZ, [A, D]);
-    camera.setShot({ kind: 'battle', ...shot }, Math.min(0.9, Math.max(0.55, approach + 0.2)));
-    let cameraReturned = false;
-    const occluders = occludersFor(shot, [A, D]);
-    fadeActors(occluders, 0.16, 0.35);
-    let occludersRestored = false;
-    const restoreOccluders = () => { if (!occludersRestored) { occludersRestored = true; fadeActors(occluders, 1, 0.45); } };
-
     // Blender characters drive their own bodies with clips; procedural figures use body tweens.
     const attackClips = A.anim?.has('Attack') ? A.anim : undefined;
     const defenderClips = D.anim?.has('Defeat') ? D.anim : undefined;
 
     const schedule = buildCueSchedule(spec, approach, 1, defenderClips ? DEFEAT_HOLD : 0);
     const at = Object.fromEntries(schedule.map(c => [c.cue, c.at])) as Record<(typeof schedule)[number]['cue'], number>;
+    const lungeStart = staging.lungeLead === null ? at.attack : Math.max(at.attack, at.impact - staging.lungeLead);
+
+    // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
+    const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number] };
+    const side = pickSide(geometry, staging.camera, [A, D]);
+    const shots = planShots(staging.camera, { ...geometry, side }, { approach, attack: at.attack, impact: at.impact, lungeStart });
+    let cameraReturned = false;
+    for (const { at: when, duration, shot } of shots) {
+      if (when <= 0) camera.setShot(shot, duration);
+      else tl.call(() => { if (!cameraReturned) camera.setShot(shot, duration); }, [], when);
+    }
+    const occluders = occludersOf(shots.map(s => s.shot as { position: Vec3; target: Vec3 }), [A, D]);
+    fadeActors(occluders, OCCLUDER_OPACITY, 0.35);
+    let occludersRestored = false;
+    const restoreOccluders = () => { if (!occludersRestored) { occludersRestored = true; fadeActors(occluders, 1, 0.45); } };
+
     for (const { cue, at: time } of schedule) {
       tl.call(() => {
         if (cue === 'despawn') { cameraReturned = true; camera.setShot({ kind: 'strategic' }, CAMERA_RETURN); restoreOccluders(); }
@@ -171,16 +178,22 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     tl.to(D.root.rotation, { y: nearestAngle(D.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.3, ease: 'power2.inOut' }, notice);
     if (!defenderClips) tl.to(D.body.rotation, { x: 0.12, duration: 0.25, ease: 'power2.out' }, notice + 0.1);
 
-    // Windup → attack → impact. The lunge moves the whole miniature; the swing is the clip's job.
+    // Windup → attack → impact. The lunge moves the whole miniature (the knight's whole charge);
+    // the swing is the clip's job.
     const windup = at.attack - at.windup;
     const strike = at.impact - at.attack;
-    // Clips already push the hips into the blow, so the miniature itself lunges less.
-    const lunge = attackClips ? 0.08 : 0.3;
-    tl.to(A.root.position, { x: sx + dirX * lunge, z: sz + dirZ * lunge, duration: strike, ease: 'power3.in' }, at.attack);
+    const lunge = staging.runUp + (attackClips ? staging.lunge : Math.max(staging.lunge, 0.3));
+    if (lunge > 0) {
+      tl.to(A.root.position, { x: sx + dirX * lunge, z: sz + dirZ * lunge, duration: at.impact - lungeStart, ease: staging.lungeEase }, lungeStart);
+    }
+    const attackerColor = duel.attacker.color;
+    const light = ARCANE_LIGHT[attackerColor];
+    let clipStart = at.attack;
     if (attackClips) {
       // Start Attack so its authored contact frame lands exactly on the impact cue.
       const contact = impactTime(duel.attacker.type) ?? attackClips.duration('Attack') * 0.4;
-      tl.call(() => attackClips.play('Attack', { fade: 0.1 }), [], Math.max(at.windup, at.impact - contact));
+      clipStart = Math.max(at.windup, at.impact - contact);
+      tl.call(() => attackClips.play('Attack', { fade: 0.1 }), [], clipStart);
     } else {
       tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
         .to(A.body.scale, { x: 1.05, y: 0.92, z: 1.05, duration: windup, ease: 'power2.out' }, at.windup)
@@ -188,37 +201,54 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
         .to(A.body.scale, { x: 0.97, y: 1.07, z: 0.97, duration: strike, ease: 'power2.in' }, at.attack);
     }
 
-    // Impact: flash, sparks, shake, hit-flash on the defender.
+    // Weapon trails on the blow itself (blades, the lance thrust, the golem's fists), never the windup.
+    const trailSpecs = attackClips && !reduced ? TRAILS[duel.attacker.type] ?? [] : [];
+    if (trailSpecs.length) {
+      const lead = Math.max(...trailSpecs.map(t => t.lead));
+      tl.call(() => {
+        const segments = trailSpecs.map(t => ({ bone: A.body.getObjectByName(t.bone), from: t.from, to: t.to }))
+          .filter((t): t is { bone: NonNullable<typeof t.bone>; from: number; to: number } => !!t.bone);
+        fx.current?.trail(segments, trailSpecs[0].color, trailSpecs[0].strength);
+      }, [], Math.max(clipStart, at.impact - lead));
+      tl.call(() => fx.current?.stopTrails(), [], at.impact + 0.1);
+    }
+
+    // The bishop's bolt: from the orb (or above the staff hand of a procedural figure) to the defender's chest.
+    const chest = new Vector3(tx - dirX * 0.15, 0.62, tz - dirZ * 0.15);
+    if (staging.bolt) {
+      const flight = reduced ? 0.08 : 0.2;
+      tl.call(() => {
+        const orb = A.body.getObjectByName('Orb');
+        const fallback = new Vector3();
+        const origin = () => orb ? orb.getWorldPosition(fallback) : fallback.set(A.root.position.x + dirX * 0.25, 1.0, A.root.position.z + dirZ * 0.25);
+        fx.current?.bolt(origin, chest, light, flight);
+      }, [], at.impact - flight);
+    }
+
+    // Impact: flash, burst, dust, shake, hit-flash on the defender.
     const ix = tx - dirX * 0.32, iz = tz - dirZ * 0.32;
     tl.call(() => {
-      if (fx.current) fx.current.position.set(ix, 0.68, iz);
-      if (flash.current) {
-        const m = flash.current.material as SpriteMaterial;
-        gsap.fromTo(flash.current.scale, { x: 0.2, y: 0.2 }, { x: reduced ? 0.9 : 1.7, y: reduced ? 0.9 : 1.7, duration: 0.16, ease: 'power2.out' });
-        gsap.fromTo(m, { opacity: reduced ? 0.5 : 1 }, { opacity: 0, duration: 0.32, ease: 'power2.in' });
-      }
+      const hit = new Vector3(ix, 0.68, iz);
+      const flashColor = staging.flash === 'faction' ? light : staging.flash;
+      fx.current?.flash(hit, flashColor, reduced ? 0.9 : 1.7);
       if (!reduced) {
-        sim.current.start = performance.now() / 1000;
-        sim.current.velocities = Array.from({ length: SPARKS }, () => {
-          const spread = (Math.random() - 0.5) * 2.4;
-          const speed = 1.6 + Math.random() * 2.2;
-          return [(dirX + -dirZ * spread) * speed * 0.6, 1.2 + Math.random() * 2.2, (dirZ + dirX * spread) * speed * 0.6];
-        });
+        fx.current?.burst(staging.bolt ? chest : hit, staging.burst, [dirX, dirZ], staging.burst === 'arcane' ? light : undefined);
+        if (staging.dust) fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
       }
-      camera.shake(0.45, 0.3);
-      const hit = { k: 1 };
-      gsap.to(hit, {
+      camera.shake(staging.shake[0], staging.shake[1]);
+      const flashK = { k: 1 };
+      gsap.to(flashK, {
         k: 0, duration: 0.28, ease: 'power2.out',
         onUpdate: () => defenderMaterials.forEach(s => {
           const std = s.material as MeshStandardMaterial;
-          if (std.emissive && s.emissive) std.emissive.setRGB(s.emissive.r + hit.k * 0.9, s.emissive.g + hit.k * 0.75, s.emissive.b + hit.k * 0.55);
+          if (std.emissive && s.emissive) std.emissive.setRGB(s.emissive.r + flashK.k * 0.9, s.emissive.g + flashK.k * 0.75, s.emissive.b + flashK.k * 0.55);
         }),
       });
     }, [], at.impact);
 
     // Knock-back, then Hit → Defeat clips (or a procedural topple), then fade.
     const fall = at.despawn - at.reaction;
-    tl.to(D.root.position, { x: tx + dirX * 0.3, z: tz + dirZ * 0.3, duration: 0.16, ease: 'power2.out' }, at.impact);
+    tl.to(D.root.position, { x: tx + dirX * staging.knockback, z: tz + dirZ * staging.knockback, duration: 0.16, ease: 'power2.out' }, at.impact);
     let fadeStart: number, fadeLength: number;
     if (defenderClips) {
       tl.call(() => defenderClips.play('Hit', { fade: 0.05 }), [], at.impact)
@@ -234,6 +264,8 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
       fadeLength = fall * 0.5;
     }
     const fade = { o: 1 };
+    // The fallen piece dissolves into a few motes of its own colour.
+    if (!reduced) tl.call(() => fx.current?.motes(new Vector3(D.root.position.x, 0.12, D.root.position.z), duel.defender.color === 'w' ? '#ffe2a8' : '#7fe9ef'), [], fadeStart);
     tl.call(() => defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; }), [], fadeStart)
       .to(fade, {
         o: 0, duration: fadeLength, ease: 'power1.in',
@@ -251,6 +283,7 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
 
     return () => {
       tl.kill();
+      fx.current?.stopTrails();
       const s = store();
       const committed = s.history.length === historyLength + 1 && s.history.at(-1) === duel.san;
       if (!committed) {
@@ -271,32 +304,5 @@ export function BattleDirector({ duel, snapshot }: { duel: Duel; snapshot: Actor
     };
   }, [duel.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useFrame(() => {
-    const { start, velocities } = sim.current;
-    const t = performance.now() / 1000 - start;
-    const active = start > 0 && t < 0.75;
-    sparks.current.forEach((sprite, i) => {
-      if (!sprite) return;
-      sprite.visible = active;
-      if (!active) return;
-      const v = velocities[i];
-      sprite.position.set(v[0] * t, v[1] * t - 4.9 * t * t, v[2] * t);
-      const life = 1 - t / 0.75;
-      sprite.scale.setScalar(0.09 * life + 0.02);
-      (sprite.material as SpriteMaterial).opacity = life;
-    });
-  });
-
-  return (
-    <group ref={fx}>
-      <sprite ref={flash} scale={0.01} renderOrder={10}>
-        <spriteMaterial map={glow} color="#ffd892" transparent opacity={0} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-      </sprite>
-      {Array.from({ length: SPARKS }, (_, i) => (
-        <sprite key={i} ref={el => { sparks.current[i] = el; }} visible={false} renderOrder={10}>
-          <spriteMaterial map={glow} color={i % 3 ? '#ffc56b' : '#fff2cf'} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-        </sprite>
-      ))}
-    </group>
-  );
+  return <BattleFx ref={fx} />;
 }

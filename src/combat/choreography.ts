@@ -15,7 +15,8 @@ export type ChoreographySpec = {
 export const CHOREOGRAPHIES: Readonly<Record<ChoreographyId, ChoreographySpec>> = {
   'light-melee': { id: 'light-melee', standoff: 0.8, cues: { windup: 0, attack: 0.2, impact: 0.48, reaction: 0.56, despawn: 0.9 } },
   'heavy-smash': { id: 'heavy-smash', standoff: 0.72, cues: { windup: 0, attack: 0.3, impact: 0.73, reaction: 0.85, despawn: 1.2 } },
-  'mounted-charge': { id: 'mounted-charge', standoff: 0.7, cues: { windup: 0, attack: 0.25, impact: 0.65, reaction: 0.76, despawn: 1.15 } },
+  // The mounted knight fights at lance's length: closer, the horse's head would enter the defender.
+  'mounted-charge': { id: 'mounted-charge', standoff: 1.15, cues: { windup: 0, attack: 0.25, impact: 0.65, reaction: 0.76, despawn: 1.15 } },
   arcane: { id: 'arcane', standoff: 1.3, cues: { windup: 0, attack: 0.35, impact: 0.7, reaction: 0.79, despawn: 1.2 } },
   'queen-finisher': { id: 'queen-finisher', standoff: 0.66, cues: { windup: 0, attack: 0.4, impact: 0.85, reaction: 1.03, despawn: 1.35 } },
 };
