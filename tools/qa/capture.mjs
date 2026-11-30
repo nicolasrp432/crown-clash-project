@@ -6,7 +6,7 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | all | viewer [--piece pawn|king|queen]
+ * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | all | viewer [--piece pawn|king|queen|bishop]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -181,6 +181,17 @@ const scenarios = {
     const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
     console.log('history after queen captures:', JSON.stringify(history));
     if (history.at(-1) !== 'Qxf7+' || history[3] !== 'Qxd5') throw new Error('queen captures did not commit exactly once');
+  },
+  async bishopduel() {
+    // Both bishops cast (arcane: ranged bolt from 1.3 squares): 1.e4 e5 2.Bc4 Bc5 3.Bxf7+ (Ivory bishop)
+    // Ke7 4.d3 Bxf2+ (Arcane bishop). Each capture also checks a king.
+    for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
+    await move('c4', 'f7'); await frames('bishopduel-ivory', 14, 110); await waitIdle();
+    for (const [f, t] of [['e8', 'e7'], ['d2', 'd3']]) { await move(f, t); await waitIdle(); }
+    await move('c5', 'f2'); await frames('bishopduel-arcane', 14, 110); await waitIdle(); await shot('bishopduel-after');
+    const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
+    console.log('history after bishop captures:', JSON.stringify(history));
+    if (history.at(-1) !== 'Bxf2+' || history[4] !== 'Bxf7+') throw new Error('bishop captures did not commit exactly once');
   },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }

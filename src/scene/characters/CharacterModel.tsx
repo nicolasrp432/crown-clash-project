@@ -22,6 +22,11 @@ function factionMaterial(source: Material, faction: Color): Material {
   if (source.name === 'CC_Skin') material.emissive = material.color.clone().multiplyScalar(0.16);
   // Gems catch a little light of their own so the crown reads from the strategic camera.
   if (source.name === 'CC_Gem') material.emissive = material.color.clone().multiplyScalar(0.35);
+  // The bishop's orb and runes are light sources in their own right: they glow in the faction's colour.
+  if (source.name === 'CC_Glow') {
+    material.emissive = material.color.clone();
+    material.emissiveIntensity = 1.6;
+  }
   return material;
 }
 
