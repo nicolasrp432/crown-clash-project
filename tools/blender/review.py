@@ -23,6 +23,7 @@ ARCANE = {
     'CC_Skin': ((0.80, 0.64, 0.55), 0.0, 0.58),
     'CC_Fur': ((0.70, 0.73, 0.78), 0.0, 0.9), 'CC_Hair': ((0.13, 0.14, 0.18), 0.0, 0.85),
     'CC_Gem': ((0.05, 0.45, 0.55), 0.1, 0.12), 'CC_Pearl': ((0.58, 0.66, 0.72), 0.0, 0.22),
+    'CC_Linen': ((0.012, 0.018, 0.035), 0.0, 0.85), 'CC_Glow': ((0.11, 0.77, 0.82), 0.0, 0.3),
 }
 if len(args) > 1 and args[1] == 'arcane':
     for name, (rgb, metal, rough) in ARCANE.items():
@@ -33,6 +34,8 @@ if len(args) > 1 and args[1] == 'arcane':
         bsdf.inputs['Base Color'].default_value = (*rgb, 1)
         bsdf.inputs['Metallic'].default_value = metal
         bsdf.inputs['Roughness'].default_value = rough
+        if bsdf.inputs['Emission Strength'].default_value > 0:
+            bsdf.inputs['Emission Color'].default_value = (*rgb, 1)
 
 scene = bpy.context.scene
 rig = next(o for o in scene.objects if o.type == 'ARMATURE')
