@@ -20,6 +20,8 @@ export type TravelOptions = {
   reduced: boolean;
   /** Rotation.y to end on. Omit to keep facing the travel direction (used by approach). */
   endFacing?: number;
+  /** Playback speed of the timeline that will own this travel (quick battles), for the walk clip. */
+  speed?: number;
 };
 
 type Profile = {
@@ -100,7 +102,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
     if (finalFacing !== undefined) tl.to(root.rotation, { y: nearestAngle(root.rotation.y, finalFacing), duration, ease: 'power2.inOut' }, 0);
     neutralBody(handle, tl, 0, duration);
     // Undo/reset travel silently (the rewind sound covers it); a settle or a reduced move just lands.
-    if (options.kind !== 'restore') {
+    if (options.kind !== 'restore' && dist > 0.05) {
       const name = options.type === 'r' ? 'stepHeavy' : options.kind === 'settle' || options.type === 'b' || options.type === 'q' ? 'land' : 'step';
       tl.call(once(() => audio.play(name, { at: [root.position.x, 0.3, root.position.z] })), [], duration);
     }
@@ -126,7 +128,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   } else {
     tl.to(body.rotation, { x: lean * 0.5, duration: anticipation, ease: 'power1.out' }, 0);
   }
-  if (clips) tl.call(() => clips.play('Move', { fade: 0.12, timeScale: 1.25 }), [], anticipation * 0.5);
+  if (clips) tl.call(() => clips.play('Move', { fade: 0.12, timeScale: 1.25 * (options.speed ?? 1) }), [], anticipation * 0.5);
 
   // 2. Travel. A single proxy drives position so arcs and easing stay coherent.
   const proxy = { t: 0 };

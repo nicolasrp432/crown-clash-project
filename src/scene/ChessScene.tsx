@@ -16,10 +16,12 @@ import { actorRegistry, camera as lens, type Vec3 } from './sceneBus';
 import { framingFor } from './characters/registry';
 import { QA_HOOKS } from '../debug';
 import { audio } from '../audio/engine';
+import { QUALITY, useSettings } from '../settings';
 
 const BACKGROUND = '#0b1018';
 
 function Atmosphere() {
+  const quality = QUALITY[useSettings(s => s.quality)];
   const size = useThree(s => s.size);
   const { distance } = strategicPose(size.width / Math.max(1, size.height));
   const braziers = useRef<(PointLight | null)[]>([]);
@@ -35,7 +37,7 @@ function Atmosphere() {
     <color attach="background" args={[BACKGROUND]} />
     <fog attach="fog" args={[BACKGROUND, distance + 1.5, distance + 17]} />
     {/* Reflection environment for metals, rendered once locally (no HDRI download). */}
-    <Environment resolution={128} frames={1} environmentIntensity={0.55}>
+    <Environment resolution={quality.env} frames={1} environmentIntensity={0.55}>
       <color attach="background" args={['#0d121b']} />
       <Lightformer form="rect" intensity={2.2} color="#ffd6a0" position={[-4, 5, 4]} scale={[6, 3, 1]} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={1.4} color="#5fa3b0" position={[5, 3, -5]} scale={[5, 2, 1]} target={[0, 0, 0]} />
@@ -49,8 +51,8 @@ function Atmosphere() {
       position={[-3.5, 11, 6.5]}
       intensity={2.6}
       color="#ffdcae"
-      castShadow
-      shadow-mapSize={[2048, 2048]}
+      castShadow={quality.shadows > 0}
+      shadow-mapSize={[quality.shadows || 512, quality.shadows || 512]}
       shadow-bias={-0.0004}
       shadow-normalBias={0.02}
       shadow-camera-left={-6}
@@ -152,6 +154,7 @@ function Battlefield() {
   const duel = useGameStore(s => s.duel);
   const phase = useGameStore(s => s.phase);
   const select = useGameStore(s => s.select);
+  const mode = useGameStore(s => s.mode);
 
   const game = useMemo(() => replayGame(history), [history]);
   const snapshot = useMemo(() => deriveActors(history), [history]);
@@ -203,22 +206,27 @@ function Battlefield() {
       checkSquare={checkSquare}
       onSquare={select}
       onHover={onBoardHover}
+      side={mode.kind === 'cpu' ? mode.human : 'w'}
     />
     <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} isLegalTarget={isLegalTarget} checkSquare={checkSquare} />
     <BattleFx ref={fx} />
     {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} fx={fx} />}
     <GameOverDirector snapshot={snapshot} />
-    <CameraRig locked={!!duel} selectedPoint={selectedPoint} />
+    <CameraRig locked={!!duel} selectedPoint={selectedPoint} side={mode.kind === 'cpu' ? mode.human : 'w'} />
     <AudioSpatializer />
     {QA_HOOKS && <DebugBridge />}
   </>;
 }
 
 export function ChessScene() {
+  // A quality change rebuilds the renderer (shadow maps and pixel ratio are set at creation).
+  const level = useSettings(s => s.quality);
+  const quality = QUALITY[level];
   return (
     <Canvas
-      shadows
-      dpr={[1, 1.75]}
+      key={level}
+      shadows={quality.shadows > 0}
+      dpr={quality.dpr}
       camera={{ position: [0, 12, 10], fov: CAMERA_FOV, near: 0.1, far: 90 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
     >

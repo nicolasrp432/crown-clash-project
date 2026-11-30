@@ -19,6 +19,8 @@ type BoardProps = {
   checkSquare: Square | null;
   onSquare: (square: Square) => void;
   onHover: (square: Square | null) => void;
+  /** The player's army: coordinates read upright from its end of the board. */
+  side?: 'w' | 'b';
 };
 
 /** Maps a hit point on the play surface to a square, or null outside the 8×8 field. */
@@ -34,15 +36,16 @@ const isTap = (e: ThreeEvent<MouseEvent>) => e.delta < 6;
 
 const noRaycast = () => null;
 
-function useSharedTextures() {
+function useSharedTextures(flip: boolean) {
   const textures = useMemo(() => ({ ...createBoardTextures(), glow: createGlowTexture(), ring: createRingTexture() }), []);
   // Coordinates use Cinzel; build the frame once the webfont is ready (falls back to serif).
-  const [frame, setFrame] = useState<Texture>(() => createFrameTexture(FRAME_OUTER));
+  const [frame, setFrame] = useState<Texture>(() => createFrameTexture(FRAME_OUTER, 1024, flip));
   useEffect(() => {
     let alive = true;
-    document.fonts?.load('600 32px Cinzel').then(() => { if (alive) setFrame(createFrameTexture(FRAME_OUTER)); }).catch(() => {});
+    setFrame(createFrameTexture(FRAME_OUTER, 1024, flip));
+    document.fonts?.load('600 32px Cinzel').then(() => { if (alive) setFrame(createFrameTexture(FRAME_OUTER, 1024, flip)); }).catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [flip]);
   useEffect(() => () => frame.dispose(), [frame]);
   useEffect(() => () => { textures.map.dispose(); textures.bump.dispose(); textures.glow.dispose(); textures.ring.dispose(); }, [textures]);
   return { ...textures, frame };
@@ -161,8 +164,8 @@ function CheckMarker({ square, glow }: { square: Square; glow: Texture }) {
   );
 }
 
-export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare, onHover }: BoardProps) {
-  const tex = useSharedTextures();
+export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare, onHover, side = 'w' }: BoardProps) {
+  const tex = useSharedTextures(side === 'b');
   const hover = useRef<Mesh>(null);
   const hoverSquare = useRef<Square | null>(null);
 

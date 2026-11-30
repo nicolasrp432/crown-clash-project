@@ -146,7 +146,8 @@ export function createBoardTextures(size = 1024): { map: Texture; bump: Texture 
  * Bronze-inlaid stone frame with engraved coordinates (a–h, 1–8).
  * Covers a square of `outer` world units; the play field (8 units) sits in the middle.
  */
-export function createFrameTexture(outer: number, size = 1024): Texture {
+/** The board's frame with engraved coordinates; `flip` turns each glyph to read from Black's end. */
+export function createFrameTexture(outer: number, size = 1024, flip = false): Texture {
   const [c, ctx] = canvas(size);
   const rand = mulberry32(42);
   const px = size / outer;
@@ -177,8 +178,12 @@ export function createFrameTexture(outer: number, size = 1024): Texture {
   ctx.textBaseline = 'middle';
   ctx.font = `600 ${Math.round(px * 0.26)}px Cinzel, Georgia, serif`;
   const label = (text: string, x: number, y: number) => {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(text, x + 1, y + 1.5);
-    ctx.fillStyle = '#c9a46a'; ctx.fillText(text, x, y);
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.rotate(Math.PI);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(text, 1, 1.5);
+    ctx.fillStyle = '#c9a46a'; ctx.fillText(text, 0, 0);
+    ctx.restore();
   };
   const mid = margin / 2 + px * 0.04;
   for (let i = 0; i < 8; i++) {

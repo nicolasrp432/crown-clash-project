@@ -1,0 +1,55 @@
+import { create } from 'zustand';
+
+/**
+ * Game settings (CC-020), remembered in this browser:
+ * - battles: full cinematic duels, quick ones (same staging, 1.7× faster) or none (the capture
+ *   plays out on the board without the camera taking over);
+ * - quality: render resolution and shadows.
+ */
+export type BattleMode = 'full' | 'quick' | 'off';
+export type Quality = 'high' | 'balanced' | 'low';
+export type Settings = { battles: BattleMode; quality: Quality };
+
+const KEY = 'crown-clash.settings';
+
+/** Phones and tablets start on balanced quality; desktops on high. */
+export function defaultSettings(coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): Settings {
+  return { battles: 'full', quality: coarse ? 'balanced' : 'high' };
+}
+
+export function parseSettings(raw: string | null, fallback: Settings = defaultSettings(false)): Settings {
+  try {
+    const data = raw ? JSON.parse(raw) as Partial<Settings> : {};
+    return {
+      battles: data.battles === 'quick' || data.battles === 'off' || data.battles === 'full' ? data.battles : fallback.battles,
+      quality: data.quality === 'balanced' || data.quality === 'low' || data.quality === 'high' ? data.quality : fallback.quality,
+    };
+  } catch {
+    return { ...fallback };
+  }
+}
+
+/** How fast a duel plays in each battle mode. */
+export const BATTLE_SPEED: Readonly<Record<BattleMode, number>> = { full: 1, quick: 1.7, off: 1 };
+
+/** Render settings per quality level. */
+export const QUALITY: Readonly<Record<Quality, { dpr: [number, number]; shadows: number; env: number }>> = {
+  high: { dpr: [1, 1.75], shadows: 2048, env: 128 },
+  balanced: { dpr: [1, 1.35], shadows: 1024, env: 64 },
+  low: { dpr: [1, 1], shadows: 0, env: 32 },
+};
+
+function load(): Settings {
+  try { return parseSettings(globalThis.localStorage?.getItem(KEY) ?? null, defaultSettings()); } catch { return defaultSettings(); }
+}
+
+type SettingsStore = Settings & { set: (patch: Partial<Settings>) => void };
+
+export const useSettings = create<SettingsStore>((set, get) => ({
+  ...load(),
+  set(patch) {
+    set(patch);
+    const { battles, quality } = get();
+    try { globalThis.localStorage?.setItem(KEY, JSON.stringify({ battles, quality })); } catch { /* not persisted */ }
+  },
+}));

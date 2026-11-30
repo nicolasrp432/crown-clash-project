@@ -19,15 +19,17 @@ const TARGET_BOUNDS = { xz: 4.4, yMin: 0.05, yMax: 1.2 };
 const FOCUS_DISTANCE = 1.9;
 
 /** Strategic 3/4 view that fits the whole board for the current aspect ratio. */
-export function strategicPose(aspect: number) {
+/** The whole-board view from `side`'s end of the table (Black looks from the far side). */
+export function strategicPose(aspect: number, side: 'w' | 'b' = 'w') {
   const portrait = aspect < 1;
   const elevation = portrait ? 0.98 : 0.86; // radians above the horizon
   const halfTan = Math.tan((CAMERA_FOV / 2) * (Math.PI / 180));
   const fitHeight = 5.0 / halfTan;
   const fitWidth = 5.4 / (halfTan * aspect);
   const distance = Math.max(fitHeight, fitWidth);
-  const target = new Vector3(0, 0.1, portrait ? 0.25 : 0.55);
-  const position = target.clone().add(new Vector3(0, Math.sin(elevation), Math.cos(elevation)).multiplyScalar(distance));
+  const flip = side === 'b' ? -1 : 1;
+  const target = new Vector3(0, 0.1, (portrait ? 0.25 : 0.55) * flip);
+  const position = target.clone().add(new Vector3(0, Math.sin(elevation), Math.cos(elevation) * flip).multiplyScalar(distance));
   return { position, target, distance, elevation };
 }
 
@@ -47,17 +49,19 @@ type Props = {
   locked: boolean;
   /** Framing of the selected piece, for the F key. */
   selectedPoint: () => { point: Vec3; distance: number; front: number } | null;
+  /** The player's army: the home view looks from its end of the board. */
+  side?: 'w' | 'b';
 };
 
 /**
  * The player's camera (orbit, zoom to cursor, pan over the board) plus the cinematic shots the
  * battle director asks for. After a duel the lens returns to wherever the player left it.
  */
-export function CameraRig({ locked, selectedPoint }: Props) {
+export function CameraRig({ locked, selectedPoint, side = 'w' }: Props) {
   const { camera, size, gl } = useThree() as { camera: PerspectiveCamera; size: { width: number; height: number }; gl: { domElement: HTMLElement } };
   const controls = useRef<OrbitControlsImpl>(null);
   const aspect = size.width / Math.max(1, size.height);
-  const pose = useMemo(() => strategicPose(aspect), [aspect]);
+  const pose = useMemo(() => strategicPose(aspect, side), [aspect, side]);
   const maxDistance = pose.distance * 1.3;
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
@@ -75,9 +79,17 @@ export function CameraRig({ locked, selectedPoint }: Props) {
     userMoved: false,
   });
 
-  // Re-frame on resize while the player hasn't taken the camera.
+  // Re-frame on resize while the player hasn't taken the camera. A change of side (a new game
+  // with the other army) swings the lens round to the new end of the table instead.
+  const lastSide = useRef(side);
   useEffect(() => {
     const s = state.current;
+    if (lastSide.current !== side) {
+      lastSide.current = side;
+      // After this render's effects have re-bound the camera bus to the new pose.
+      if (s.mode !== 'battle') { s.userMoved = false; setTimeout(() => cameraBus.home(), 0); }
+      return;
+    }
     if (s.mode !== 'free' || s.userMoved) return;
     camera.position.copy(pose.position);
     controls.current?.target.copy(pose.target);

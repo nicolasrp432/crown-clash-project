@@ -12,7 +12,8 @@ import { ARCANE_LIGHT, CAMERA_LIFTS, planFramings, planShots, STAGING, TRAILS, t
 import type { BattleFxApi } from './vfx/BattleFx';
 import { audio } from '../audio/engine';
 import { QA_HOOKS } from '../debug';
-import { duelSounds } from '../audio/cues';
+import { BATTLE_SPEED, useSettings } from '../settings';
+import { duelSounds, WEIGHT } from '../audio/cues';
 
 /** Time a defender with a Defeat clip needs between impact and fading out (recoil → kneel → slump). */
 const DEFEAT_HOLD = 1.0;
@@ -121,6 +122,48 @@ export function fadeActors(handles: ActorHandle[], to: number, duration: number)
   }
 }
 
+/**
+ * Battles off (CC-025): the capture plays out on the board. The attacker walks onto the square
+ * with its own gait; as it arrives the defender takes the blow and dissolves. No camera, ~1 s.
+ */
+function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: string, defenderId: string, fx: BattleFxApi | null, reduced: boolean) {
+  const store = useGameStore.getState;
+  const historyLength = store().history.length;
+  const defenderMaterials = collectMaterials(D);
+  const sound = audio.scope();
+  const tl = gsap.timeline();
+  const travel = buildTravel(A, basePosition(duel.to), { type: duel.attacker.type, kind: 'move', reduced, endFacing: facingFor(A.actor) });
+  setTravel(attackerId, travel);
+  tl.add(travel, 0);
+  const hit = Math.max(0.15, travel.duration() * 0.5);
+  const at = (): Vec3 => [D.root.position.x, 0.5, D.root.position.z];
+  tl.call(once(() => {
+    sound.play('hurt', { weight: WEIGHT[duel.defender.type], at: at() });
+    sound.play('dissolve', { color: duel.defender.color, at: at() });
+    if (!reduced) fx?.motes(new Vector3(D.root.position.x, 0.12, D.root.position.z), duel.defender.color === 'w' ? '#ffe2a8' : '#7fe9ef');
+    defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; });
+  }), [], hit);
+  const fade = { o: 1 };
+  tl.to(fade, { o: 0, duration: 0.3, ease: 'power1.in', onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }) }, hit);
+  tl.call(() => store().finishBattle(duel.id), [], Math.max(hit + 0.32, travel.duration()));
+  return () => {
+    tl.kill();
+    const s = store();
+    if (!(s.history.length === historyLength + 1 && s.history.at(-1) === duel.san)) {
+      // Undone before it landed: both back exactly where the position says.
+      sound.release(0.08);
+      restoreMaterials(defenderMaterials);
+      for (const id of [attackerId, defenderId]) {
+        const handle = actorRegistry.get(id);
+        if (!handle) continue;
+        gsap.killTweensOf([handle.root.position, handle.root.rotation, handle.body.position, handle.body.rotation, handle.body.scale]);
+        if (handle.anim) handle.anim.play(handle.anim.rest, { fade: 0.15 });
+        setTravel(id, buildTravel(handle, basePosition(handle.actor.square), { type: handle.actor.type, kind: 'restore', reduced, endFacing: facingFor(handle.actor) }));
+      }
+    }
+  };
+}
+
 export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: ActorSnapshot; fx: RefObject<BattleFxApi | null> }) {
   // Identities are captured once per duel, from the pre-capture position.
   const ids = useMemo(() => ({
@@ -142,6 +185,10 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     stopTravel(defenderId);
 
     const reduced = prefersReducedMotion();
+    const battles = useSettings.getState().battles;
+    if (battles === 'off') return captureOnBoard(duel, A, D, attackerId, defenderId, fx.current, reduced);
+    // Quick battles: the same staging, played faster (timeline, camera, clips and sound alike).
+    const speed = BATTLE_SPEED[battles];
     const spec = choreographyFor(duel.attacker.type);
     const historyLength = store().history.length;
     const defenderMaterials = collectMaterials(D);
@@ -160,7 +207,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const tl = gsap.timeline();
     let approach: number;
     if (dist > hold + 0.05) {
-      const travel = buildTravel(A, [sx, BASE_Y, sz], { type: duel.attacker.type, kind: 'approach', reduced });
+      const travel = buildTravel(A, [sx, BASE_Y, sz], { type: duel.attacker.type, kind: 'approach', reduced, speed });
       setTravel(attackerId, travel);
       tl.add(travel, 0);
       approach = travel.duration();
@@ -183,8 +230,8 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const shots = planShots(staging.camera, { ...geometry, ...framing }, { approach, attack: at.attack, impact: at.impact, lungeStart });
     let cameraReturned = false;
     for (const { at: when, duration, shot } of shots) {
-      if (when <= 0) camera.setShot(shot, duration);
-      else tl.call(() => { if (!cameraReturned) camera.setShot(shot, duration); }, [], when);
+      if (when <= 0) camera.setShot(shot, duration / speed);
+      else tl.call(() => { if (!cameraReturned) camera.setShot(shot, duration / speed); }, [], when);
     }
     const occluders = occludersOf(shots.map(s => s.shot as { position: Vec3; target: Vec3 }), [A, D]);
     if (QA_HOOKS) (window as unknown as { __ccFraming?: unknown }).__ccFraming = { plan: staging.camera, ...framing, hidden: occluders.map(h => h.actor.square), shots: shots.map(s => s.shot.kind === 'battle' ? s.shot.position.map(v => +v.toFixed(2)) : null) };
@@ -196,7 +243,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     for (const { cue, at: time } of schedule) {
       tl.call(() => {
         if (cue === 'complete') completed = true;
-        if (cue === 'despawn') { cameraReturned = true; camera.setShot({ kind: 'strategic' }, CAMERA_RETURN); restoreOccluders(); }
+        if (cue === 'despawn') { cameraReturned = true; camera.setShot({ kind: 'strategic' }, CAMERA_RETURN / speed); restoreOccluders(); }
         store().battleCue(duel.id, cue);
       }, [], time);
     }
@@ -221,7 +268,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       // Start Attack so its authored contact frame lands exactly on the impact cue.
       const contact = impactTime(duel.attacker.type) ?? attackClips.duration('Attack') * 0.4;
       clipStart = Math.max(at.windup, at.impact - contact);
-      tl.call(() => attackClips.play('Attack', { fade: 0.1 }), [], clipStart);
+      tl.call(() => attackClips.play('Attack', { fade: 0.1, timeScale: speed }), [], clipStart);
     } else {
       tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
         .to(A.body.scale, { x: 1.05, y: 0.92, z: 1.05, duration: windup, ease: 'power2.out' }, at.windup)
@@ -254,7 +301,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
         const orb = A.body.getObjectByName('Orb');
         const fallback = new Vector3();
         const origin = () => orb ? orb.getWorldPosition(fallback) : fallback.set(A.root.position.x + dirX * 0.25, 1.0, A.root.position.z + dirZ * 0.25);
-        fx.current?.bolt(origin, chest, light, flight);
+        fx.current?.bolt(origin, chest, light, flight / speed);
       }, [], at.impact - flight);
     }
 
@@ -292,9 +339,9 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       ] }, at.impact + 0.1);
     }
     if (defenderClips) {
-      tl.call(() => defenderClips.play('Hit', { fade: 0.05 }), [], at.impact)
+      tl.call(() => defenderClips.play('Hit', { fade: 0.05, timeScale: speed }), [], at.impact)
         // Skip Defeat's own recoil: Hit already sold the blow.
-        .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35 }), [], at.impact + 0.2);
+        .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35, timeScale: speed }), [], at.impact + 0.2);
       fadeLength = 0.32;
       fadeStart = at.despawn - fadeLength;
     } else {
@@ -336,7 +383,11 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       fall: defenderClips ? at.impact + 0.5 : at.reaction + fall * 0.5,
       fadeStart, despawn: at.despawn,
     });
-    for (const s of plan) tl.call(once(() => sound.play(s.name, { ...s.params, gain: s.gain, at: where[s.from]() })), [], Math.max(0, s.at));
+    for (const s of plan) {
+      const params = s.params?.duration ? { ...s.params, duration: s.params.duration / speed } : s.params;
+      tl.call(once(() => sound.play(s.name, { ...params, gain: s.gain, at: where[s.from]() })), [], Math.max(0, s.at));
+    }
+    tl.timeScale(speed);
 
     return () => {
       tl.kill();

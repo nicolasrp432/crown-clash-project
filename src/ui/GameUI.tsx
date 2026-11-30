@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { replayGame, useGameStore, type Ending, type GamePhase } from '../chess/store';
+import { LEVELS } from '../ai/search';
+import { isCpuTurn, replayGame, useGameStore, type Ending, type GameMode, type GamePhase } from '../chess/store';
 import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
+import { useSettings, type BattleMode, type Quality } from '../settings';
+import { MoveHistory } from './MoveHistory';
+import { FACTION_NAME, modeLabel, StartMenu } from './StartMenu';
+import { useUiStore } from './uiStore';
 
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const CAMERA_HINT = TOUCH
@@ -13,32 +18,60 @@ const FACTION = { w: { subject: 'el Reino de Marfil', of: 'del Reino de Marfil' 
 const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de los 50 movimientos' } as const;
 
 /** The result screen (CC-044): shown once the closing cinematic has played. */
-function EndingDialog({ ending, onNewGame, onUndo, onClose }: { ending: Ending; onNewGame: () => void; onUndo: () => void; onClose: () => void }) {
+function EndingDialog({ ending, mode, onNewGame, onUndo, onMenu, onClose }: { ending: Ending; mode: GameMode; onNewGame: () => void; onUndo: () => void; onMenu: () => void; onClose: () => void }) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   const mate = ending.kind === 'checkmate';
   const loser = mate ? (ending.winner === 'w' ? 'b' : 'w') : null;
+  const vsCpu = mode.kind === 'cpu';
+  const won = mate && vsCpu && ending.winner === mode.human;
+  const title = !mate ? DRAW_TITLE[ending.reason] : vsCpu ? (won ? '¡Victoria!' : 'La máquina gana') : `Victoria ${FACTION[ending.winner].of}`;
+  const text = !mate
+    ? `Ningún ejército puede reclamar el trono. ${ending.plies} jugadas; última: ${ending.lastMove}.`
+    : vsCpu
+      ? `${won ? `Has derrotado al ${LEVELS[mode.level].name}` : `El ${LEVELS[mode.level].name} te ha vencido`} con ${FACTION[ending.winner].subject} tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`
+      : `El rey ${FACTION[loser!].of} se rinde tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`;
   return <div className="ending-overlay" role="dialog" aria-modal="true" aria-labelledby="ending-title" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     <div className={`ending-card ${mate ? `ending-${ending.winner}` : 'ending-draw'}`}>
       <span className="eyebrow">{mate ? 'JAQUE MATE' : 'TABLAS'}</span>
-      <h2 id="ending-title">{mate ? `Victoria ${FACTION[ending.winner].of}` : DRAW_TITLE[ending.reason]}</h2>
-      <p>{mate
-        ? `El rey ${FACTION[loser!].of} se rinde tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`
-        : `Ningún ejército puede reclamar el trono. ${ending.plies} jugadas; última: ${ending.lastMove}.`}</p>
+      <h2 id="ending-title">{title}</h2>
+      <p>{text}</p>
       <div className="ending-actions">
-        <button ref={first} onClick={onNewGame}>Nueva partida</button>
+        <button ref={first} onClick={onNewGame}>{vsCpu && !won && mate ? 'Revancha' : 'Nueva partida'}</button>
         <button onClick={onUndo}>↶ Deshacer jugada</button>
         <button onClick={onClose}>Contemplar el tablero</button>
+        <button onClick={onMenu}>Menú</button>
       </div>
     </div>
   </div>;
 }
 
-const PHASE_HINT: Partial<Record<GamePhase, string>> = {
-  battling: 'La batalla está en curso. La posición se actualizará al terminar.',
-  promoting: 'Elige la pieza que reemplazará al peón.',
-  resolving: 'El vencedor ocupa la casilla.',
-};
+const PROMOTION = [['q', '♛', 'reina'], ['r', '♜', 'torre'], ['b', '♝', 'alfil'], ['n', '♞', 'caballo']] as const;
+
+/** Promotion choice: click, or Q / R / B / N on the keyboard; Escape cancels. */
+function PromotionDialog({ onChoose, onCancel }: { onChoose: (piece: 'q' | 'r' | 'b' | 'n') => void; onCancel: () => void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (k === 'escape') onCancel();
+      else if (k === 'q' || k === 'r' || k === 'b' || k === 'n') onChoose(k);
+      else if (k === 'd') onChoose('q');   // dama
+      else if (k === 't') onChoose('r');   // torre
+      else if (k === 'a') onChoose('b');   // alfil
+      else if (k === 'c') onChoose('n');   // caballo
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onChoose, onCancel]);
+  return <div className="promotion-overlay" role="dialog" aria-label="Elige la promoción del peón">
+    <p>ELIGE TU PROMOCIÓN</p>
+    <div className="promotion-choices">{PROMOTION.map(([piece, glyph, name], i) =>
+      <button key={piece} ref={i === 0 ? first : undefined} onClick={() => onChoose(piece)} aria-label={`Promocionar a ${name}`} title={`${name} (${name[0].toUpperCase()})`}>{glyph}</button>)}</div>
+    <button className="promotion-cancel" onClick={onCancel}>Cancelar (Esc)</button>
+  </div>;
+}
 
 /** Speaker icon (drawn, not an emoji: emoji differ per platform and are missing on some). */
 function SpeakerIcon({ muted }: { muted: boolean }) {
@@ -50,68 +83,116 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
   </svg>;
 }
 
-/** Sound settings (CC-080): mute and volume, remembered in this browser. M toggles mute. */
-function SoundSettings() {
-  const volume = useAudioSettings(s => s.volume);
-  const muted = useAudioSettings(s => s.muted);
-  const setVolume = useAudioSettings(s => s.setVolume);
-  const toggleMute = useAudioSettings(s => s.toggleMute);
-  return <div className="sound-settings">
-    <b>SONIDO</b>
-    <div className="sound-row">
-      <button className="sound-mute" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar el sonido' : 'Silenciar'} title="Silenciar (M)"><SpeakerIcon muted={muted} /></button>
-      <input type="range" min={0} max={100} step={1} value={Math.round((muted ? 0 : volume) * 100)} onChange={e => setVolume(Number(e.target.value) / 100)} aria-label="Volumen" />
-      <span className="sound-level">{muted ? 'Mudo' : `${Math.round(volume * 100)} %`}</span>
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return <div className="setting">
+    <span className="setting-label">{label}</span>
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map(([v, text]) => <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>)}
     </div>
   </div>;
 }
 
+const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', 'Completas'], ['quick', 'Rápidas'], ['off', 'Sin duelo']];
+const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
+
+/** Settings (CC-020): battles, quality and sound, remembered in this browser. M toggles mute. */
+function SettingsPanel() {
+  const battles = useSettings(s => s.battles);
+  const quality = useSettings(s => s.quality);
+  const setSettings = useSettings(s => s.set);
+  const volume = useAudioSettings(s => s.volume);
+  const muted = useAudioSettings(s => s.muted);
+  const setVolume = useAudioSettings(s => s.setVolume);
+  const toggleMute = useAudioSettings(s => s.toggleMute);
+  return <details className="settings">
+    <summary>AJUSTES</summary>
+    <Segmented label="Batallas" value={battles} options={BATTLES} onChange={v => setSettings({ battles: v })} />
+    <Segmented label="Calidad" value={quality} options={QUALITIES} onChange={v => setSettings({ quality: v })} />
+    <div className="setting">
+      <span className="setting-label">Sonido</span>
+      <div className="sound-row">
+        <button className="sound-mute" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar el sonido' : 'Silenciar'} title="Silenciar (M)"><SpeakerIcon muted={muted} /></button>
+        <input type="range" min={0} max={100} step={1} value={Math.round((muted ? 0 : volume) * 100)} onChange={e => setVolume(Number(e.target.value) / 100)} aria-label="Volumen" />
+        <span className="sound-level">{muted ? 'Mudo' : `${Math.round(volume * 100)} %`}</span>
+      </div>
+    </div>
+  </details>;
+}
+
+/** Level of the CPU, adjustable mid-game. */
+function LevelControl({ level }: { level: number }) {
+  const setLevel = useGameStore(s => s.setLevel);
+  return <div className="level-control" role="group" aria-label="Nivel de la máquina">
+    <button onClick={() => setLevel(level - 1)} disabled={level <= 0} aria-label="Bajar el nivel">−</button>
+    <div><strong>{LEVELS[level].name}</strong><small>{LEVELS[level].title}</small></div>
+    <button onClick={() => setLevel(level + 1)} disabled={level >= LEVELS.length - 1} aria-label="Subir el nivel">+</button>
+  </div>;
+}
+
+const PHASE_HINT: Partial<Record<GamePhase, string>> = {
+  battling: 'La batalla está en curso. La posición se actualizará al terminar.',
+  promoting: 'Elige la pieza que reemplazará al peón.',
+  resolving: 'El vencedor ocupa la casilla.',
+};
+
 export function GameUI() {
-  const history = useGameStore(s=>s.history);
-  const phase = useGameStore(s=>s.phase);
-  const duel = useGameStore(s=>s.duel);
-  const lastMove = useGameStore(s=>s.lastMove);
-  const promotion = useGameStore(s=>s.promotion);
-  const choosePromotion = useGameStore(s=>s.choosePromotion);
-  const cancelPromotion = useGameStore(s=>s.cancelPromotion);
-  const moveCount = history.length;
-  const finishBattle = useGameStore(s=>s.finishBattle);
-  const undo = useGameStore(s=>s.undo);
-  const reset = useGameStore(s=>s.reset);
-  const game = useMemo(()=>replayGame(history),[history]);
-  const ending = useGameStore(s=>s.ending);
+  const history = useGameStore(s => s.history);
+  const phase = useGameStore(s => s.phase);
+  const duel = useGameStore(s => s.duel);
+  const promotion = useGameStore(s => s.promotion);
+  const mode = useGameStore(s => s.mode);
+  const thinking = useGameStore(s => s.thinking);
+  const choosePromotion = useGameStore(s => s.choosePromotion);
+  const cancelPromotion = useGameStore(s => s.cancelPromotion);
+  const finishBattle = useGameStore(s => s.finishBattle);
+  const undo = useGameStore(s => s.undo);
+  const reset = useGameStore(s => s.reset);
+  const ending = useGameStore(s => s.ending);
+  const menu = useUiStore(s => s.menu);
+  const setMenu = useUiStore(s => s.setMenu);
+  const game = useMemo(() => replayGame(history), [history]);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
   const muted = useAudioSettings(s => s.muted);
   const toggleMute = useAudioSettings(s => s.toggleMute);
+  const cpuTurn = isCpuTurn(mode, history);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && (e.target as HTMLInputElement).type !== 'range');
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || useGameStore.getState().promotion) return;
       if (e.key === 'm' || e.key === 'M') toggleMute();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleMute]);
-  const message = game.isCheckmate() ? `Jaque mate · vence ${game.turn()==='w'?FACTION.b.subject:FACTION.w.subject}`:
-    game.isDraw() ? 'Partida terminada en tablas' : game.isCheck() ? '¡Jaque!' : 'Selecciona una pieza para mover';
+
+  const turn = game.turn();
+  const you = mode.kind === 'cpu' ? (turn === mode.human ? ' · tú' : ' · la máquina') : '';
+  const message = game.isCheckmate() ? `Jaque mate · vence ${turn === 'w' ? FACTION.b.subject : FACTION.w.subject}`
+    : game.isDraw() ? 'Partida terminada en tablas'
+      : thinking ? `${FACTION_NAME[turn]} medita su jugada…`
+        : game.isCheck() ? (cpuTurn ? '¡Jaque a la máquina!' : '¡Jaque!')
+          : cpuTurn ? 'Turno de la máquina.' : 'Selecciona una pieza para mover';
+  const undoable = history.length > 0 || !!duel || !!promotion;
 
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand-mark">♛</div>
       <div><div className="eyebrow">FANTASY CHESS · EARLY PROTOTYPE</div><h1>CROWN <span>&</span> CLASH</h1></div>
-      <div className="version">PRE-ALPHA / 0.1</div>
+      <button className="topbar-menu" onClick={() => setMenu(true)}>Menú</button>
     </header>
     <div className="game-layout">
       <div className="board-area">
-        <div className="board-header"><span>THE ROYAL BATTLEGROUND</span><span>8 × 8 · TURN-BASED</span></div>
+        <div className="board-header"><span>THE ROYAL BATTLEGROUND</span><span>{mode.kind === 'cpu' ? `VS ${LEVELS[mode.level].name.toUpperCase()}` : '8 × 8 · TURN-BASED'}</span></div>
         <ChessScene/>
         {duel && <div className="battle-badge">⚔ CINEMATIC BATTLE</div>}
-        {ending && dismissed !== ending && <EndingDialog ending={ending} onNewGame={reset} onUndo={undo} onClose={()=>setDismissed(ending)} />}
-        {promotion && <div className="promotion-overlay" role="dialog" aria-label="Elige la promoción del peón"><p>ELIGE TU PROMOCIÓN</p><div className="promotion-choices">{(['q','r','b','n'] as const).map(piece => <button key={piece} onClick={()=>choosePromotion(piece)} aria-label={`Promocionar a ${({q:'reina',r:'torre',b:'alfil',n:'caballo'})[piece]}`}>{({q:'♛',r:'♜',b:'♝',n:'♞'})[piece]}</button>)}</div><button className="promotion-cancel" onClick={cancelPromotion}>Cancelar</button></div>}
+        {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{FACTION_NAME[turn]} medita</div>}
+        {ending && dismissed !== ending && !menu && <EndingDialog ending={ending} mode={mode} onNewGame={reset} onUndo={undo} onMenu={() => setMenu(true)} onClose={() => setDismissed(ending)} />}
+        {promotion && <PromotionDialog onChoose={choosePromotion} onCancel={cancelPromotion} />}
         <div className="camera-tools" role="toolbar" aria-label="Cámara y sonido">
-          <button onClick={()=>camera.zoom(0.7)} disabled={!!duel} aria-label="Acercar la cámara" title="Acercar (+)">＋</button>
-          <button onClick={()=>camera.zoom(1.4)} disabled={!!duel} aria-label="Alejar la cámara" title="Alejar (−)">－</button>
-          <button onClick={()=>camera.home()} disabled={!!duel} aria-label="Volver a la vista del tablero" title="Vista del tablero (R)">⌂</button>
+          <button onClick={() => camera.zoom(0.7)} disabled={!!duel} aria-label="Acercar la cámara" title="Acercar (+)">＋</button>
+          <button onClick={() => camera.zoom(1.4)} disabled={!!duel} aria-label="Alejar la cámara" title="Alejar (−)">－</button>
+          <button onClick={() => camera.home()} disabled={!!duel} aria-label="Volver a la vista del tablero" title="Vista del tablero (R)">⌂</button>
           <button className="sound-toggle" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar el sonido' : 'Silenciar'} title="Sonido (M)"><SpeakerIcon muted={muted} /></button>
         </div>
         <div className="board-footer"><span>PULSA UNA PIEZA Y DESPUÉS UNA CASILLA VÁLIDA</span><span className="camera-hint">{CAMERA_HINT}</span></div>
@@ -119,22 +200,23 @@ export function GameUI() {
       <aside className="panel">
         <span className="eyebrow">WAR ROOM</span>
         <h2>El trono espera.</h2>
-        <p className="subtitle">Dos ejércitos. Un tablero. Cada captura cuenta una historia.</p>
+        <p className="subtitle">{modeLabel(mode)}</p>
+        {mode.kind === 'cpu' && <LevelControl level={mode.level} />}
         <div className="turn-status">
-          <div className={`status-dot ${game.turn()==='w'?'status-ivory':'status-arcane'}`}></div>
-          <div><small>TURNO ACTUAL</small><strong>{game.turn()==='w'?'Reino de Marfil':'Orden Arcana'}</strong></div>
+          <div className={`status-dot ${turn === 'w' ? 'status-ivory' : 'status-arcane'}${thinking ? ' status-thinking' : ''}`}></div>
+          <div><small>TURNO ACTUAL</small><strong>{FACTION_NAME[turn]}{you}</strong></div>
         </div>
-        <div className="data-row"><span>Movimientos</span><strong>{moveCount}</strong></div>
-        <div className="data-row"><span>Última jugada</span><strong>{lastMove}</strong></div>
+        <MoveHistory history={history} />
         <div className="hint" aria-live="polite">{PHASE_HINT[phase] ?? message}</div>
         <div className="button-row">
-          <button onClick={undo} disabled={!moveCount&&!duel&&!promotion}>↶ Deshacer</button>
+          <button onClick={undo} disabled={!undoable}>↶ Deshacer</button>
           <button onClick={reset}>↺ Reiniciar</button>
         </div>
-        {duel && !duel.committed && <button className="skip" onClick={()=>finishBattle(duel.id)}>Saltar animación →</button>}
-        <SoundSettings/>
-        <div className="notes"><b>CÁMARA</b><p>{TOUCH ? 'Gira con un dedo, pellizca para acercarte y arrastra con dos dedos para moverte. Doble toque sobre una pieza para verla de cerca.' : 'Arrastra para girar, rueda para acercarte al punto bajo el cursor y clic derecho para moverte. Doble clic sobre una pieza para verla de cerca. Teclado: flechas, + y −, F (pieza seleccionada), R (vista del tablero) y M (sonido).'}</p></div>
+        {duel && !duel.committed && <button className="skip" onClick={() => finishBattle(duel.id)}>Saltar animación →</button>}
+        <SettingsPanel />
+        <details className="notes"><summary>CÁMARA</summary><p>{TOUCH ? 'Gira con un dedo, pellizca para acercarte y arrastra con dos dedos para moverte. Doble toque sobre una pieza para verla de cerca.' : 'Arrastra para girar, rueda para acercarte al punto bajo el cursor y clic derecho para moverte. Doble clic sobre una pieza para verla de cerca. Teclado: flechas, + y −, F (pieza seleccionada), R (vista del tablero) y M (sonido).'}</p></details>
       </aside>
     </div>
+    {menu && <StartMenu />}
   </main>;
 }

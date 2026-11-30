@@ -6,15 +6,21 @@ import { useGameStore } from './chess/store';
 import { QA_HOOKS } from './debug';
 import { audio, installAudio, renderSfx } from './audio/engine';
 import { startAudioDirector } from './audio/director';
+import { startPersistence } from './chess/persist';
+import { startCpuController } from './ai/controller';
 import { SFX_NAMES } from './audio/sfx';
 import { useAudioSettings } from './audio/settings';
+import { useUiStore } from './ui/uiStore';
+import { useSettings } from './settings';
 
 installAudio();
 startAudioDirector();
+startPersistence();
+startCpuController();
 
 if (QA_HOOKS) {
   const w = window as unknown as { __cc?: Record<string, unknown> };
-  w.__cc = { ...w.__cc, store: useGameStore, audio: { engine: audio, render: renderSfx, names: SFX_NAMES, settings: useAudioSettings } };
+  w.__cc = { ...w.__cc, store: useGameStore, ui: useUiStore, settings: useSettings, audio: { engine: audio, render: renderSfx, names: SFX_NAMES, settings: useAudioSettings } };
 }
 
 const root = createRoot(document.getElementById('root')!);

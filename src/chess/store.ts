@@ -33,7 +33,15 @@ export type Motion = { id: number; san: string };
 export type Ending = Outcome & { plies: number; lastMove: string };
 
 /** Why the history last changed; the scene uses it to pick how actors travel. */
-export type HistoryChange = { seq: number; kind: 'init' | 'move' | 'capture' | 'undo' | 'reset' };
+export type HistoryChange = { seq: number; kind: 'init' | 'move' | 'capture' | 'undo' | 'reset' | 'load' };
+
+/** Who plays: two people at this device, or one against the CPU (level 0–4, see src/ai/search.ts). */
+export type GameMode = { kind: 'local' } | { kind: 'cpu'; human: Color; level: number };
+
+/** True when the side to move belongs to the CPU. */
+export function isCpuTurn(mode: GameMode, history: readonly string[]): boolean {
+  return mode.kind === 'cpu' && replayGame(history).turn() !== mode.human;
+}
 
 type GameStore = {
   history: string[];
@@ -45,6 +53,9 @@ type GameStore = {
   change: HistoryChange;
   lastMove: string;
   ending: Ending | null;
+  mode: GameMode;
+  /** The CPU is choosing its move. */
+  thinking: boolean;
   select: (square: Square) => void;
   choosePromotion: (piece: 'q' | 'r' | 'b' | 'n') => void;
   cancelPromotion: () => void;
@@ -56,6 +67,16 @@ type GameStore = {
   reset: () => void;
   /** Publishes the result of the current position if the game is over (idempotent). */
   announceEnding: () => void;
+  /** A fresh game in `mode`. */
+  newGame: (mode: GameMode) => void;
+  /** Continues a saved game (history already validated, see persist.ts). */
+  loadGame: (history: string[], mode: GameMode) => void;
+  setLevel: (level: number) => void;
+  setThinking: (thinking: boolean) => void;
+  /** The CPU lifts the piece it is about to move (so the player sees what is coming). */
+  cpuSelect: (square: Square) => void;
+  /** The CPU's move, through the same path as a player's (its captures are duels too). */
+  cpuPlay: (from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n') => void;
 };
 
 let transitionSequence = 0;
@@ -114,9 +135,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     change: change('init'),
     lastMove: '—',
     ending: null,
+    mode: { kind: 'local' },
+    thinking: false,
     select(square) {
-      const { history, selected, phase } = get();
+      const { history, selected, phase, mode } = get();
       if (phase !== 'idle' && phase !== 'selecting') return;
+      if (isCpuTurn(mode, history)) return; // the CPU's pieces are not the player's to move
       const game = replayGame(history);
       if (game.isGameOver()) return;
 
@@ -175,7 +199,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ history: [...history, duel.san], duel: null, phase: 'idle', change: change('capture'), lastMove: duel.san });
     },
     undo() {
-      const { duel, promotion, history } = get();
+      const { duel, promotion, history, mode } = get();
       if (promotion) { set({ promotion: null, selected: null, phase: 'idle' }); return; }
       if (duel && !duel.committed) {
         // Cancel the staged capture: nothing was committed, history is unchanged.
@@ -183,7 +207,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
       if (history.length === 0) return;
-      const next = history.slice(0, -1);
+      // Against the CPU, undo gives the turn back to the player: their move and the CPU's reply.
+      const plies = mode.kind === 'cpu' && !isCpuTurn(mode, history) ? Math.min(2, history.length) : 1;
+      if (mode.kind === 'cpu' && plies === 2 && history.length < 2) return;
+      const next = history.slice(0, -plies);
       set({
         history: next,
         duel: null,
@@ -198,8 +225,33 @@ export const useGameStore = create<GameStore>((set, get) => {
     reset() {
       set({
         history: [], selected: null, duel: null, motion: null, promotion: null,
-        phase: 'idle', change: change('reset'), lastMove: '—', ending: null,
+        phase: 'idle', change: change('reset'), lastMove: '—', ending: null, thinking: false,
       });
+    },
+    newGame(mode) {
+      set({ mode });
+      get().reset();
+    },
+    loadGame(history, mode) {
+      set({
+        history: [...history], mode, selected: null, duel: null, motion: null, promotion: null,
+        phase: 'idle', change: change('load'), lastMove: history.at(-1) ?? '—', ending: null, thinking: false,
+      });
+    },
+    setLevel(level) {
+      const { mode } = get();
+      if (mode.kind === 'cpu') set({ mode: { ...mode, level: Math.max(0, Math.min(4, Math.round(level))) } });
+    },
+    setThinking(thinking) { if (get().thinking !== thinking) set({ thinking }); },
+    cpuSelect(square) {
+      const { mode, history, phase } = get();
+      if (!isCpuTurn(mode, history) || (phase !== 'idle' && phase !== 'selecting')) return;
+      set({ selected: square, phase: 'selecting' });
+    },
+    cpuPlay(from, to, promotion) {
+      const { mode, history, phase } = get();
+      if (!isCpuTurn(mode, history) || (phase !== 'idle' && phase !== 'selecting')) return;
+      performMove(from, to, promotion ?? 'q');
     },
     announceEnding() {
       const { history, ending, duel } = get();
