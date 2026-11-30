@@ -6,12 +6,13 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Scenarios: overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
+ * Flags: --gpu (real GPU via Metal) --uncapped (no vsync) --mobile --every <ms> --frames <n>
+ * Scenarios: perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -27,9 +28,16 @@ const viewport = mobile ? { width: 390, height: 844, deviceScaleFactor: 2, mobil
 
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'cc-qa-'));
+// --gpu renders on the machine's real GPU (Metal through ANGLE) instead of SwiftShader; --uncapped
+// also lifts vsync and the frame-rate limit, to measure headroom rather than the display's cap.
+const gpu = args.includes('--gpu');
+const uncapped = args.includes('--uncapped');
 const chrome = spawn(chromePath, [
   '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-  '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+  '--no-first-run', '--no-default-browser-check', '--ignore-gpu-blocklist',
+  ...(gpu ? ['--use-angle=metal', '--enable-gpu-rasterization'] : ['--enable-unsafe-swiftshader']),
+  ...(uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
+  '--autoplay-policy=no-user-gesture-required',
   `--window-size=${viewport.width},${viewport.height}`, 'about:blank',
 ], { stdio: 'ignore' });
 
@@ -96,11 +104,16 @@ await send('Page.enable');
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', viewport);
 if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+// --cpu <n>: slow the main thread n× (a rough stand-in for a phone's CPU; the GPU is not slowed).
+const cpuRate = Number(flag('--cpu', '1'));
+if (cpuRate > 1) await send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
 const isViewer = scenario === 'viewer';
 await send('Page.navigate', { url: isViewer ? `${url}/?viewer=${flag('--piece', 'pawn')}` : url });
 const readyCheck = isViewer ? '!!(window.__cc && window.__cc.viewer && window.__cc.viewer.ready())' : '!!(window.__cc && window.__cc.squareToScreen)';
-for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); }
-await sleep(1500);
+const waitReady = async () => { for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); } await sleep(1500); };
+await waitReady();
+/** Back to the game after a scenario replaced the page (the sound sheet). */
+const reloadGame = async () => { await send('Emulation.setDeviceMetricsOverride', viewport); await send('Page.navigate', { url }); await sleep(300); await waitReady(); };
 
 const scenarios = {
   async overview() {
@@ -256,6 +269,233 @@ const scenarios = {
     if (!(wheeled.distance < focused.distance)) throw new Error('wheel did not zoom in');
     if (Math.abs(home.distance - start.distance) > 0.3) throw new Error('R did not return to the board view');
     if (selectedAfterDouble !== 'e1') throw new Error('double click toggled the selection');
+  },
+  async perf() {
+    // Frame times measured with requestAnimationFrame on the running game (use --gpu for the real GPU).
+    const renderer = await evaluate(`(() => { const gl = document.querySelector('canvas').getContext('webgl2'); const ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })()`);
+    console.log('renderer:', renderer, '· viewport', `${viewport.width}x${viewport.height}@${viewport.deviceScaleFactor}`, uncapped ? '· uncapped' : '· vsync', cpuRate > 1 ? `· CPU ${cpuRate}× slower` : '');
+    const sample = ms => evaluate(`new Promise(res => { const d = []; let last = performance.now(); const t0 = last; const f = now => { d.push(now - last); if (now - last > 34) (window.__ccHitches ??= []).push([+(last - t0).toFixed(0), +(now - last).toFixed(0)]); last = now; if (now - t0 < ${ms}) requestAnimationFrame(f); else res(d); }; requestAnimationFrame(f); })`);
+    const rows = [];
+    const measure = async (label, ms, during) => {
+      const pending = sample(ms);
+      if (during) await during();
+      const d = (await pending).slice(2).sort((a, b) => a - b);
+      const sum = d.reduce((a, b) => a + b, 0), q = p => d[Math.min(d.length - 1, Math.floor(d.length * p))];
+      const row = { label, fps: +(d.length / (sum / 1000)).toFixed(1), median: +q(0.5).toFixed(2), p95: +q(0.95).toFixed(2), p99: +q(0.99).toFixed(2), worst: +d.at(-1).toFixed(1), over33: d.filter(x => x > 33.4).length, frames: d.length };
+      const hitches = await evaluate('JSON.stringify(window.__ccHitches ?? []); '); await evaluate('window.__ccHitches = []');
+      rows.push(row); console.log('perf', JSON.stringify(row), hitches !== '[]' ? `hitches [at ms, ms]: ${hitches}` : '');
+    };
+    await sleep(1500);
+    await measure('strategic idle (32 pieces)', 5000);
+    console.log('render info:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await evaluate(`window.__cc.camera.focus([0.7, 0.6, 3.92], 1.8, Math.PI)`); await sleep(1400);
+    await measure('close-up (king, shadows in view)', 4000);
+    await evaluate(`window.__cc.camera.home()`); await sleep(1400);
+    for (const [f, t] of [['b1', 'c3'], ['d7', 'd5']]) { await move(f, t); await waitIdle(); }
+    // --profile: CPU profile of the knight duel; prints the heaviest functions inside each hitch.
+    const profiling = args.includes('--profile');
+    if (profiling) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
+    await measure('knight duel (charge, dust, trails)', 4200, () => move('c3', 'd5'));
+    if (profiling) {
+      const { profile } = await send('Profiler.stop');
+      const byId = new Map(profile.nodes.map(n => [n.id, n]));
+      const parent = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+      let t = profile.startTime; const times = profile.timeDeltas.map(d => (t += d));
+      // The longest uninterrupted busy stretch (no idle sample): the hitch's task.
+      const all = profile.samples.map((id, i) => [times[i], id]);
+      const idle = id => byId.get(id).callFrame.functionName === '(idle)';
+      let best = [0, -1], start = 0;
+      for (let i = 0; i < all.length; i++) { if (idle(all[i][1])) { start = i + 1; continue; } if (all[i][0] - all[start][0] > (all[best[1]]?.[0] ?? 0) - (all[best[0]]?.[0] ?? 0)) best = [start, i]; }
+      const window = all.slice(best[0], best[1] + 1), self = new Map(), total = new Map();
+      console.log('longest busy stretch:', ((window.at(-1)[0] - window[0][0]) / 1000).toFixed(1), 'ms');
+      for (const [, id] of window) {
+        const f = byId.get(id).callFrame; const k = `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.lineNumber}`; self.set(k, (self.get(k) ?? 0) + 1);
+        const seen = new Set(); for (let n = id; n; n = parent.get(n)) { const c = byId.get(n).callFrame; const key = `${c.functionName || '(anon)'} ${c.url.split('/').pop().split('?')[0]}:${c.lineNumber}`; if (!seen.has(key)) { seen.add(key); total.set(key, (total.get(key) ?? 0) + 1); } }
+      }
+      const top = m => [...m].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${(v * 0.2).toFixed(1)}ms ${k}`).join('\n  ');
+      console.log(`hitch: ${window.length} samples\n self:\n  ${top(self)}\n inclusive:\n  ${top(total)}`);
+    }
+    await waitIdle();
+    for (const [f, t] of [['d8', 'd5'], ['e2', 'e4']]) { await move(f, t); await waitIdle(); }
+    await measure('queen duel (orbit camera)', 4400, () => move('d5', 'e4'));
+    await waitIdle();
+    const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
+    console.log('history:', JSON.stringify(history));
+    const worst = rows.reduce((a, b) => (b.p95 > a.p95 ? b : a));
+    console.log('perf summary: min fps', Math.min(...rows.map(r => r.fps)), '· worst p95', worst.p95, 'ms in', worst.label);
+  },
+  async orb() {
+    // The fallen bishop's orb gutters and goes dark (1.e4 d5 2.Bc4 dxc4); pieces in the way of the
+    // lens are hidden during the duel and all come back after.
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['f1', 'c4']]) { await move(f, t); await waitIdle(); }
+    const before = await evaluate('window.__cc.glowAt("c4")');
+    await move('d5', 'c4');
+    const samples = [];
+    let hiddenMax = 0;
+    for (let i = 0; i < 24; i++) {
+      samples.push(await evaluate('window.__cc.glowAt("c4")'));
+      const h = await evaluate('JSON.stringify(window.__cc.hiddenActors())').then(JSON.parse);
+      hiddenMax = Math.max(hiddenMax, h.hidden.length);
+      if (i % 4 === 1) await shot(`orb-${String(i).padStart(2, '0')}`);
+      await sleep(90);
+    }
+    await waitIdle(); await sleep(700);
+    const after = await evaluate('JSON.stringify(window.__cc.hiddenActors())').then(JSON.parse);
+    console.log('orb glow: before', before, '→ during', samples.map(x => x === null ? '·' : x.toFixed(2)).join(' '));
+    console.log('pieces hidden from the lens (max):', hiddenMax, '· hidden after the duel:', JSON.stringify(after.hidden));
+    const low = Math.min(...samples.filter(x => x !== null));
+    if (!(before > 1) || !(low < 0.1)) throw new Error('the fallen bishop orb did not go dark');
+    if (after.hidden.length) throw new Error('pieces left hidden after the duel');
+  },
+  async occluders() {
+    // Captures in a crowded board: which framing the lens picks (side, lift), what it hides, and that
+    // everything comes back. Shots of the busiest moment of each duel.
+    const duels = [
+      ['queen in the ranks', [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5'], ['d8', 'd5'], ['b1', 'c3']], ['d5', 'd2']],
+      ['knight into the pawns', [['g1', 'f3'], ['e7', 'e5'], ['f3', 'e5'], ['d7', 'd6'], ['e5', 'f7']], ['e8', 'f7']],
+      ['rook up the file', [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']], ['h1', 'h6']],
+      ['bishop across the board', [['e2', 'e3'], ['b7', 'b6'], ['d1', 'f3'], ['c8', 'b7'], ['a2', 'a3']], ['b7', 'f3']],
+    ];
+    const rows = [];
+    for (const [label, setup, [f, t]] of duels) {
+      await evaluate('window.__cc.store.getState().reset()'); await sleep(500);
+      for (const [a, b] of setup) { await move(a, b); await waitIdle(8000).catch(async e => { throw new Error(`${label}: ${a}-${b} did not play (${e.message}); history ${await evaluate('JSON.stringify(window.__cc.store.getState().history)')}`); }); }
+      console.log('duel:', label, f, '→', t);
+      await move(f, t);
+      let maxHidden = 0;
+      for (let i = 0; i < 26; i++) {
+        const h = await evaluate('JSON.stringify(window.__cc.hiddenActors())').then(JSON.parse);
+        maxHidden = Math.max(maxHidden, h.hidden.length);
+        if (i === 11) { await shot(`occluders-${label.split(' ')[0]}`); console.log('  lens', (await evaluate('JSON.stringify(window.__cc.cameraInfo().position.map(v => +v.toFixed(2)))')), 'nearest', await evaluate('JSON.stringify(window.__cc.nearLens())')); }
+        await sleep(80);
+      }
+      await waitIdle(8000); await sleep(800);
+      const framing = await evaluate('JSON.stringify(window.__ccFraming)').then(JSON.parse);
+      console.log('  planned shots', JSON.stringify(framing.shots));
+      const after = await evaluate('JSON.stringify(window.__cc.hiddenActors())').then(JSON.parse);
+      rows.push({ label, plan: framing.plan, side: framing.side, lift: framing.lift, planned: framing.hidden.join(' ') || '—', maxHidden, after: after.hidden.length });
+      if (after.hidden.length) throw new Error(`${label}: ${after.hidden} left hidden`);
+    }
+    console.table(rows);
+  },
+  async sounds() {
+    // Every effect rendered offline in the browser (same recipes as live): level, length, a WAV and a
+    // spectrogram each, and a contact sheet. Faction and weight variants where the recipe has them.
+    const variants = [];
+    for (const name of JSON.parse(await evaluate('JSON.stringify(window.__cc.audio.names)'))) {
+      if (['select', 'glide', 'arcaneCharge', 'arcaneBolt', 'arcaneImpact', 'dissolve', 'triumph', 'fanfare'].includes(name)) variants.push([name, { color: 'w' }], [name, { color: 'b' }]);
+      else if (name === 'fall' || name === 'hurt') variants.push([name, { weight: 0.95 }], [name, { weight: 1.7 }]);
+      else variants.push([name, {}]);
+    }
+    const dir = join(out, 'sfx'); mkdirSync(dir, { recursive: true });
+    const rows = [], problems = [];
+    for (const [name, params] of variants) {
+      const seconds = ['toll', 'fanfare', 'draw'].includes(name) ? 6 : 3;
+      const r = JSON.parse(await evaluate(`(async () => {
+        const r = await window.__cc.audio.render(${JSON.stringify(name)}, ${JSON.stringify(params)}, ${seconds});
+        const i16 = new Int16Array(r.data.length);
+        for (let i = 0; i < r.data.length; i++) i16[i] = Math.max(-1, Math.min(1, r.data[i])) * 32767;
+        const u8 = new Uint8Array(i16.buffer); let bin = '';
+        for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+        return JSON.stringify({ peak: r.peak, rms: r.rms, audible: r.audible, end: r.end, nonFinite: r.nonFinite, b64: btoa(bin) });
+      })()`));
+      const label = name + (params.color ? `-${params.color}` : params.weight ? `-w${params.weight}` : '');
+      const pcm = Buffer.from(r.b64, 'base64'), header = Buffer.alloc(44);
+      header.write('RIFF', 0); header.writeUInt32LE(36 + pcm.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16);
+      header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22); header.writeUInt32LE(44100, 24); header.writeUInt32LE(88200, 28);
+      header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(pcm.length, 40);
+      const wav = join(dir, `${label}.wav`); writeFileSync(wav, Buffer.concat([header, pcm]));
+      spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-lavfi', `atrim=0:${Math.min(seconds, Math.max(0.4, r.audible + 0.1))},showspectrumpic=s=360x150:legend=0:scale=log:color=magma:fscale=log`, join(dir, `${label}.png`)]);
+      const row = { label, peak: +r.peak.toFixed(3), rms: +r.rms.toFixed(4), audible: +r.audible.toFixed(2), end: +r.end.toFixed(2) };
+      rows.push(row);
+      if (r.nonFinite) problems.push(`${label}: ${r.nonFinite} non-finite samples`);
+      if (r.peak < 0.02) problems.push(`${label}: nearly silent (peak ${row.peak})`);
+      if (r.peak > 1.2) problems.push(`${label}: too hot before the limiter (peak ${row.peak})`);
+      if (r.audible > seconds - 0.05) problems.push(`${label}: still sounding at the end of the render`);
+      if (r.audible > r.end + 0.02) problems.push(`${label}: rings ${row.audible}s, recipe said it ends at ${row.end}s`);
+    }
+    console.table(rows);
+    // Contact sheet: every spectrogram with its name and numbers, screenshotted in this same browser.
+    const cells = rows.map(r => `<figure><img src="data:image/png;base64,${readFileSync(join(dir, `${r.label}.png`)).toString('base64')}"><figcaption><b>${r.label}</b> peak ${r.peak} · ${r.audible}s</figcaption></figure>`).join('');
+    const html = `<!doctype html><meta charset=utf-8><style>body{margin:0;background:#0b1018;color:#e7d9c3;font:12px system-ui;padding:14px}h1{font:600 16px system-ui;margin:0 0 10px}main{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}figure{margin:0;background:#141e2c;border:1px solid #2a3547;border-radius:6px;padding:6px}img{width:100%;height:92px;display:block;object-fit:fill;image-rendering:auto}figcaption{margin-top:4px;color:#9fb0bf}b{color:#f0d9a8}</style><h1>Crown &amp; Clash · sound effects (offline render, log-frequency spectrograms)</h1><main>${cells}</main>`;
+    const { frameTree } = await send('Page.getFrameTree');
+    await send('Page.setDocumentContent', { frameId: frameTree.frame.id, html });
+    const height = await evaluate('document.documentElement.scrollHeight');
+    await send('Emulation.setDeviceMetricsOverride', { ...viewport, height });
+    await sleep(300); await shot('sfx-sheet');
+    await reloadGame();
+    if (problems.length) throw new Error('sound problems:\n  ' + problems.join('\n  '));
+  },
+  async audio() {
+    // Live game: every sound is asked for at its moment and actually played (context unlocked by the
+    // first real click). Cue times are logged by wrapping the store's battleCue.
+    await evaluate(`(() => { const cues = window.__cueLog = []; const s = window.__cc.store.getState(); const orig = s.battleCue;
+      window.__cc.store.setState({ battleCue: (id, cue) => { cues.push([cue, performance.now()]); orig(id, cue); } }); window.__cc.audio.engine.trace.length = 0; })()`);
+    const trace = async () => JSON.parse(await evaluate('JSON.stringify(window.__cc.audio.engine.trace)'));
+    const reset = () => evaluate('window.__cc.audio.engine.trace.length = 0; window.__cueLog.length = 0');
+    const problems = [];
+    // Selection and deselection.
+    await click('e2'); await sleep(150); await click('e2'); await sleep(150);
+    let t = await trace();
+    console.log('select/deselect:', t.map(x => `${x.name}${x.played ? '' : '(dropped)'}`).join(' '));
+    if (t[0]?.name !== 'select' || !t[0].played || t[1]?.name !== 'deselect') problems.push('select/deselect not heard');
+    // A pawn walks (footfalls), the knight leaps (leap + hoof).
+    await reset(); await move('e2', 'e4'); await waitIdle(); await move('g8', 'f6'); await waitIdle();
+    t = await trace();
+    console.log('moves:', t.map(x => x.name).join(' '));
+    if (t.filter(x => x.name === 'step').length < 2 || !t.some(x => x.name === 'leap') || !t.some(x => x.name === 'hoof')) problems.push('move sounds missing');
+    // Duels of three families: each sound at its cue.
+    const duel = async (from, to, label, impactSound) => {
+      await reset(); await move(from, to); await waitIdle(8000); await sleep(400);
+      const tr = await trace(), cues = JSON.parse(await evaluate('JSON.stringify(window.__cueLog)'));
+      const impact = cues.find(c => c[0] === 'impact')?.[1];
+      const hit = tr.find(x => x.name === impactSound);
+      const offset = hit && impact !== undefined ? hit.at - impact : NaN;
+      console.log(`${label}:`, tr.map(x => `${x.name}@${impact !== undefined ? Math.round(x.at - impact) : '?'}`).join(' '), `· ${impactSound} vs impact cue: ${offset.toFixed(1)} ms`);
+      if (!(Math.abs(offset) < 20)) problems.push(`${label}: ${impactSound} off the impact cue by ${offset} ms`);
+      if (tr.some(x => !x.played)) problems.push(`${label}: dropped ${tr.filter(x => !x.played).map(x => x.name)}`);
+      for (const need of ['hurt', 'fall', 'dissolve', 'triumph']) if (!tr.some(x => x.name === need)) problems.push(`${label}: no ${need}`);
+    };
+    const play = async moves => { for (const [f, t] of moves) { await move(f, t); await waitIdle(8000); } };
+    const fresh = async () => { await evaluate('window.__cc.store.getState().reset()'); await sleep(600); };
+    await fresh(); await play([['e2', 'e4'], ['d7', 'd5']]);
+    if (args.includes('--stacks')) await evaluate(`(() => { const e = window.__cc.audio.engine; const orig = e.play.bind(e); window.__stacks = []; e.play = (n, o, i) => { if (n === 'step') window.__stacks.push(new Error().stack.split('\\n').slice(2, 9).join(' | ')); return orig(n, o, i); }; })()`);
+    await duel('e4', 'd5', 'pawn (light-melee)', 'clash');
+    if (args.includes('--stacks')) console.log(await evaluate('JSON.stringify(window.__stacks, null, 1)'));
+    await duel('d8', 'd5', 'queen (finisher)', 'clash');
+    await fresh(); await play([['b1', 'c3'], ['d7', 'd5']]);
+    await duel('c3', 'd5', 'knight (mounted charge)', 'lanceHit');
+    await fresh(); await play([['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']]);
+    await duel('h1', 'h6', 'rook (heavy smash)', 'smash');
+    await fresh(); await play([['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['f8', 'c5']]);
+    await duel('c4', 'f7', 'bishop (arcane)', 'arcaneImpact');
+    t = await trace();
+    const triumph = t.findIndex(x => x.name === 'triumph'), check = t.findIndex(x => x.name === 'check');
+    console.log('after Bxf7+: check', check > triumph ? 'after the duel' : check < 0 ? 'missing' : 'too early');
+    if (!(check > triumph)) problems.push('check sting not after the duel');
+    // Checkmate: the bell as the king surrenders, the fanfare with the winner; no check sting.
+    await fresh(); await reset();
+    await play([['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4']]);
+    await reset(); await move('d8', 'h4');
+    for (let i = 0; i < 80 && !(await evaluate(`!!document.querySelector('.ending-overlay')`)); i++) await sleep(100);
+    t = await trace();
+    const toll = t.find(x => x.name === 'toll'), fanfare = t.find(x => x.name === 'fanfare');
+    console.log('mate:', t.map(x => x.name).join(' '), '· fanfare after toll:', fanfare && toll ? Math.round(fanfare.at - toll.at) : '?', 'ms');
+    if (!toll || !fanfare || t.some(x => x.name === 'check')) problems.push('mate sounds wrong');
+    await reset(); await evaluate(`[...document.querySelectorAll('.ending-actions button')].find(b => b.textContent.includes('Deshacer')).click()`); await sleep(300);
+    t = await trace();
+    if (!t.some(x => x.name === 'rewind')) problems.push('undo is silent');
+    // Mute (M key) stops everything and is remembered.
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'm', code: 'KeyM', text: 'm' });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'm', code: 'KeyM' });
+    await reset(); await click('d2'); await sleep(150); await click('d2');
+    t = await trace();
+    const stored = await evaluate(`localStorage.getItem('crown-clash.audio')`);
+    console.log('muted:', t.map(x => `${x.name}${x.played ? '' : '(muted)'}`).join(' '), '· stored', stored);
+    if (t.some(x => x.played) || !/"muted":true/.test(stored ?? '')) problems.push('mute did not silence or was not stored');
+    await evaluate(`window.__cc.audio.settings.getState().toggleMute()`);
+    console.log('context:', await evaluate('window.__cc.audio.engine.running'));
+    if (problems.length) throw new Error('audio problems:\n  ' + problems.join('\n  '));
   },
   async mate() {
     // Fool's mate: 1.f3 e5 2.g4 Qh4#. The white king surrenders on camera, the Arcane queen celebrates,
