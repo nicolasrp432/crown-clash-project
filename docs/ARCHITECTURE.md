@@ -93,6 +93,15 @@ Agente D puede editar `src/ui/*` y CSS.
 
 **No fusionar** si cambia el contrato de clips o `Duel` sin actualizar consumidores y tests. Cada agente informa cambios en `docs/STATE.md`, idealmente con ramas separadas al colaborar desde el mismo ordenador.
 
+## Modos de juego y CPU (F5–F6)
+
+- `GameMode` en el store: `local` o `cpu` (`human`, `level` de 0 a 4). `select` ignora las piezas de la CPU. `cpuSelect` y `cpuPlay` son su camino, el mismo `performMove` que usa el jugador, así que sus capturas también son duelos. Contra la CPU, deshacer devuelve dos jugadas.
+- `src/ai/board.ts`: generador de jugadas propio (0x88, make/unmake, Zobrist), validado con perft. `search.ts`: alfa-beta con profundidad iterativa, quiescencia, killers y null move; los niveles combinan profundidad, tiempo y ruido deliberado. `ChessAIEngine.ts`: la interfaz del ADR-0006 sobre un Web Worker. `controller.ts`: espera a que la posición se asiente, pide la jugada, hace una pausa natural, levanta la pieza y la juega; cualquier deshacer o partida nueva aborta la búsqueda.
+- `src/chess/persist.ts`: guarda historial y modo tras cada cambio; al cargar se conserva solo el prefijo legal.
+- `src/settings.ts`: batallas (`full`, `quick` a 1,7× u `off` en el tablero) y calidad (DPR, sombras, entorno; cambiarla reconstruye el renderer).
+- La vista estratégica y las coordenadas del marco miran desde el ejército del jugador (`side` en `CameraRig` y `Board`).
+- En línea (propuesto): un `RemoteController` gemelo del de la CPU sobre un servidor que manda. Ver `docs/ONLINE_PLAN.md`.
+
 ## Audio (F4)
 
 - `src/audio/engine.ts`: contexto creado en el primer gesto; voz → paneo → cercanía → bus → volumen → limitador, más envío a una reverberación de sala generada localmente. `scope()` agrupa los sonidos de un duelo o de la ceremonia para cortarlos si se salta o se deshace.
@@ -120,7 +129,8 @@ src/
   combat/         BattleDirector, choreography registry, cue scheduler
   scene/          Canvas, camera, board, lights, characters
   ui/             HUD, promotion modal, settings, game menu
-  ai/             ChessAIEngine + worker alfa-beta (futuro, ADR-0006)
+  ai/             tablero 0x88, búsqueda alfa-beta y niveles, Worker, controlador de la CPU (F6)
   audio/          motor WebAudio, recetas sintetizadas, plan de sonido por cue, ajustes (F4)
-  config/         perfiles de rendimiento (futuro)
+  settings.ts     ajustes: batallas y calidad (F5)
+  chess/persist   partida guardada y validada (F5)
 ```

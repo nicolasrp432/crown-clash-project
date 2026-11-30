@@ -47,17 +47,23 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
-| CC-020 | Pendiente | — | `src/ui/*` | menú (2P / vs CPU), ajustes (batallas completas, rápidas u off; sonido; calidad), historial SAN, capturadas, modal final, foco y teclado |
-| CC-021 | Pendiente | 020 | `src/chess/persist.ts` | guardar y restaurar partida y ajustes validando con chess.js |
-| CC-024 | Pendiente | — | `src/chess`, UI | tablas automáticas con mensaje específico (ADR) |
-| CC-025 | Pendiente | 020 | `src/combat` | modo de batalla rápido (timeScale) y desactivado |
+| CC-020 | Hecho | — | `src/ui/*` | menú de inicio (continuar, 2 jugadores, contra la máquina con facción y nivel, «En línea» próximamente); ajustes (batallas completas, rápidas o sin duelo; calidad; sonido); historial SAN; capturadas con ventaja de material; modal final por modo; promoción con teclado (Q/R/B/N o D/T/A/C, Esc); zonas seguras en móvil. QA `cpu` y `modes` |
+| CC-021 | Hecho | 020 | `src/chess/persist.ts`, `src/settings.ts` | partida (historial y modo) y ajustes guardados en el navegador; al cargar se conserva solo el prefijo legal; «Continuar partida» en el menú. Tests y QA `modes` (recarga y continúa) |
+| CC-024 | Hecho | — | `src/chess/outcome.ts`, UI | tablas automáticas con su motivo: ahogado, triple repetición, material insuficiente y 50 movimientos (F3) |
+| CC-025 | Hecho | 020 | `src/combat/BattleDirector.tsx` | rápidas: el mismo duelo a 1,7× (timeline, cámara, clips y sonido); sin duelo: la captura ocurre en el tablero en ~0,9 s sin mover la cámara |
 
 ## F6 — IA (ADR-0006)
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
-| CC-060 | Pendiente | — | `src/ai/ChessAIEngine.ts` | interfaz + motor propio alfa-beta en Worker; devuelve jugada legal; tests |
-| CC-061 | Pendiente | 060, 020 | `src/chess/controller.ts` | la CPU juega por el mismo controlador; sus capturas disparan duelo; 3–4 niveles |
+| CC-060 | Hecho | — | `src/ai/*` | motor propio: generador 0x88 (perft exacto en 5 posiciones de referencia), alfa-beta con profundidad iterativa, quiescencia, killers y null move; 5 niveles; Web Worker con interfaz `ChessAIEngine` |
+| CC-061 | Hecho | 060, 020 | `src/ai/controller.ts`, store | la CPU juega por el store (`cpuPlay`); levanta la pieza antes de moverla; sus capturas disparan duelo; deshacer devuelve dos jugadas; nivel ajustable en partida; cámara y coordenadas desde tu lado |
+
+## F8 — En línea (propuesta, pendiente de decisión)
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-100 | Propuesta | 061 | `docs/ONLINE_PLAN.md`, ADR-0008 | partida por enlace con apodo y después perfil con login; servidor que manda (Supabase local primero); publicar solo con autorización |
 
 ## F7 — Rendimiento y entrega
 

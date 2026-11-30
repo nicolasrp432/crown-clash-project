@@ -23,7 +23,7 @@ Todo lo que no empuje uno de esos 8 puntos queda fuera (ver final).
 - Las piezas se renderizan con `key={square}`: no tienen identidad. Al mover, React desmonta y monta otra pieza → teletransporte. **Bloquea** animaciones de movimiento, clips por personaje y duelos creíbles.
 - `BattleStage` coloca al atacante en un offset fijo (`x: -1.45`), no viene desde su casilla real; la cámara hace `lookAt` solo durante el tween.
 - No hay rig: el script del peón anima solo transformaciones del objeto raíz.
-- Sin menú, sin persistencia, sin CPU (el audio llegó en F4).
+- (Superado: el audio llegó en F4; menú, persistencia y CPU en F5 y F6.)
 
 ## Fases
 
@@ -74,7 +74,7 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 |---|---|
 | CC-080 | Bus WebAudio desbloqueado al primer gesto. SFX **sintetizados por código** (originales, sin licencias): selección, paso, swing, metal, piedra, hechizo, caída. Disparo por cue. Volumen/mute persistentes. |
 
-### F5 — Producto completo
+### F5 — Producto completo — ✅ HECHA 2026-11-30
 
 | ID | Entrega |
 |---|---|
@@ -82,11 +82,15 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 | CC-021 | Persistencia local de partida y ajustes; restaurar sin corrupción (se valida el historial con chess.js al cargar). |
 | CC-024 | Política de tablas casual: automáticas según `chess.js` con mensaje específico (ADR). Sin botón de reclamación FIDE. |
 
-### F6 — CPU
+### F6 — CPU — ✅ HECHA 2026-11-30 (5 niveles, de Escudero a Gran Maestre)
 
 | ID | Entrega |
 |---|---|
 | CC-060/061 | Interfaz `ChessAIEngine` + motor propio minimax/alfa-beta en Web Worker (ADR-0006, **sin Stockfish**), 3–4 niveles, pausa natural; sus capturas disparan duelo. |
+
+### F8 — En línea contra otra persona — 📝 PROPUESTA
+
+Partida por enlace con apodo y, después, perfil con login, con un servidor que valida las jugadas. Plan, opciones y decisiones pendientes en [ONLINE_PLAN.md](ONLINE_PLAN.md) y ADR-0008. Requiere autorización para la nube y para publicar.
 
 ### F7 — Rendimiento y entrega
 
@@ -97,4 +101,4 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 
 ## Fuera del MVP (no gastar recursos)
 
-Online, cuentas, backend, rankings, PWA, monetización, órbita libre de cámara, botón de reclamación FIDE, fallback 2D, 36 coreografías únicas por pareja, física de combate, música compuesta (opcional al final si sobra tiempo), generación de modelos en runtime.
+Rankings y emparejamiento con desconocidos (el juego en línea con amigos pasa a F8, propuesto), PWA, monetización, órbita libre de cámara, botón de reclamación FIDE, fallback 2D, 36 coreografías únicas por pareja, física de combate, música compuesta (opcional al final si sobra tiempo), generación de modelos en runtime.

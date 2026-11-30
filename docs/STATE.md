@@ -1,6 +1,6 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-30 (F4 cerrada: audio sintetizado; rendimiento medido en GPU real; luz del orbe y encuadre de duelos corregidos). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-11-30 (F5 y F6 cerradas: menú, ajustes, partida guardada, historial y CPU con 5 niveles; juego en línea propuesto en `docs/ONLINE_PLAN.md`). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
@@ -16,7 +16,10 @@ Actualizado: 2026-11-30 (F4 cerrada: audio sintetizado; rendimiento medido en GP
 | F2 Personajes | ✅ **las seis piezas hechas y verificadas**: El Recluta, El Monarca, La Soberana, El Arcanista, El Jinete y El Guardián. Pendiente de medir en GPU y móvil reales (F7) |
 | F3 Combate | ✅ escenificación y cámara por familia, VFX (rayo arcano, estelas, polvo), jaque mate con ceremonia y pantalla de resultado, y cámara libre del jugador |
 | F4 Audio | ✅ 39 efectos sintetizados por código, sincronizados con los cues, espacializados por la cámara; volumen y silencio persistentes |
-| F5–F7 | pendientes (`docs/ROADMAP.md`); de F7 ya hay medición en GPU real de escritorio (ver F4) |
+| F5 Producto | ✅ menú, ajustes (batallas, calidad, sonido), historial y capturas, partida guardada y continuar, promoción con teclado, zonas seguras |
+| F6 CPU | ✅ motor propio en Web Worker, 5 niveles ajustables en partida; juega por el mismo store y sus capturas son duelos |
+| F7 | pendiente; ya hay medición en GPU real de escritorio (ver F4) |
+| F8 En línea | 📝 propuesta en `docs/ONLINE_PLAN.md` y ADR-0008; espera decisiones y autorización |
 
 ## F2: El Recluta (hechos demostrados)
 
@@ -361,6 +364,66 @@ Poses de contacto resueltas con `pose_solve.py` (specs en `pieces/rook_poses/`):
 - `all` sin errores de consola; `mate`, `audio` y `bishopduel` también en móvil.
 - Capturas en `docs/review/f4-orb-and-framing.jpg`.
 
+## F5 y F6: producto completo y la máquina
+
+**Menú de inicio** (`src/ui/StartMenu.tsx`): se abre al cargar.
+- **Continuar partida:** solo si hay una partida guardada sin terminar.
+- **Dos jugadores:** en este dispositivo.
+- **Contra la máquina:** facción (Marfil, que empieza; Orden Arcana; o al azar) y nivel.
+- **En línea:** desactivado, con el texto «Próximamente».
+
+El botón «Menú» de la cabecera lo reabre, y Escape vuelve a la partida.
+
+**La máquina** (`src/ai/`):
+- **Motor propio** (ADR-0006, sin Stockfish): generador 0x88 con perft exacto en las cinco posiciones de referencia (inicial, kiwipete y las posiciones 3, 4 y 5); alfa-beta con profundidad iterativa, quiescencia, killers, null move y extensión de jaque; evaluación por material, tablas de posición y rey por fases.
+- **Cinco niveles:**
+
+  | Nivel | Profundidad | Tiempo | Imprecisión |
+  |---|---|---|---|
+  | Escudero | 1 | 150 ms | mucho ruido y jugadas al azar |
+  | Soldado | 2 | 300 ms | ruido alto |
+  | Caballero | 3 | 700 ms | ruido bajo |
+  | Capitán | 5 | 1,4 s | casi preciso |
+  | Gran Maestre | 8 | 2,6 s | preciso |
+
+- **Fuera del hilo principal:** piensa en un Web Worker y la escena sigue animándose. Hace una pausa natural (0,65–1,1 s) y levanta la pieza antes de moverla.
+- **Durante la partida:** el nivel se cambia desde el panel; deshacer devuelve tu jugada y la suya; jugando con negras, la cámara y las coordenadas miran desde tu lado.
+
+**Ajustes** (`src/settings.ts`, persistentes):
+- **Batallas:** completas, rápidas (el mismo duelo a 1,7×: timeline, cámara, clips y sonidos) o sin duelo (la captura ocurre en el tablero, sin mover la cámara).
+- **Calidad:** alta, media o baja (resolución, sombras y entorno).
+- **Sonido:** volumen y silencio.
+
+**Panel:** modo y nivel, turno («tú» o «la máquina»), piezas capturadas con la ventaja de material, historial numerado con la última jugada resaltada, ajustes y cámara plegables, y «la máquina medita» con puntos animados.
+
+**Partida guardada** (`src/chess/persist.ts`): historial y modo tras cada jugada; al cargar, chess.js valida el historial y se queda con el prefijo legal.
+
+**Promoción:** con el teclado (Q/R/B/N o D/T/A/C) y Esc para cancelar.
+
+**Comprobaciones ejecutadas:**
+- typecheck OK, `npm test` 89/89 (25 nuevos):
+  - perft exacto en 5 posiciones;
+  - jugada legal en todos los niveles;
+  - mate en una, captura la dama colgada y no deja la suya;
+  - promociona;
+  - respeta el tiempo;
+  - en una minipartida, Capitán vence a Escudero;
+  - reglas del store contra la CPU;
+  - partidas guardadas manipuladas o rotas;
+  - ajustes;
+  - capturas.
+- `npm run build` OK: el Worker sale como chunk propio (10 KB).
+- QA `cpu`, a través del menú:
+  - **Escudero:** responde (1.e4 h5) y se ve «medita».
+  - **Turno de la máquina:** no se pueden tocar sus piezas.
+  - **Nivel:** los botones + lo suben en mitad de la partida.
+  - **Deshacer:** devuelve dos jugadas.
+  - **Caballero:** captura la dama colgada (2…Qh4?? Nxh4) con su duelo.
+  - **Gran Maestre:** abre con blancas en ~2 s.
+- QA `modes`: exd5 dura 2,85 s con duelo completo, 1,72 s rápido y 0,89 s sin duelo (sin acercar la cámara). Tras recargar, el menú ofrece «Continuar partida» y la restaura exacta.
+- `all` sin errores; `cpu`, `modes` y `mate` también en móvil.
+- Capturas en `docs/review/f5-menu-and-cpu.jpg` y `f5-mobile.jpg`.
+
 ## No verificado
 
 - FPS en Android e iOS reales: el M5 es una GPU de escritorio y la ralentización de CPU no emula una GPU móvil.
@@ -376,6 +439,8 @@ npm install && npm run typecheck && npm test && npm run build
 npm run dev -- --port 5199 --strictPort        # juego; /?viewer=pawn, king, queen, bishop, knight o rook para el visor
 npm run qa -- all                              # en otra terminal; capturas en qa-shots/ (incluye camera y mate)
 npm run qa -- rookduel --every 40 --frames 2   # capturas densas para revisar VFX
+npm run qa -- cpu                              # contra la máquina por el menú
+npm run qa -- modes                            # batallas rápidas/sin duelo y continuar tras recargar
 npm run qa -- sounds                           # cada efecto renderizado offline: niveles, WAV y espectrogramas
 npm run qa -- audio                            # sonidos de una partida real, sincronía con los cues
 npm run build:qa && npm run preview:qa         # build de producción con ganchos de QA en :5200
@@ -385,13 +450,9 @@ npm run blender:build -- pawn king queen bishop knight rook && npm run doctor
 
 ## Próximo hito recomendado
 
-**F5: producto completo (CC-020, CC-021, CC-024).** El juego ya se ve y se oye completo; le falta envoltorio:
-- menú de inicio (2 jugadores locales; vs CPU cuando llegue F6);
-- ajustes: duración de las batallas (completas, rápidas o desactivadas), sonido (ya hecho) y calidad;
-- historial SAN y piezas capturadas;
-- partida guardada al recargar.
+**F8: en línea contra otra persona.** Plan y opciones en `docs/ONLINE_PLAN.md`. Antes de empezar necesito cuatro decisiones del usuario: servicio (Supabase recomendado), identidad (enlace y apodo primero, recomendado), alcance (amigos o también desconocidos) y dónde publicar. Las fases O1–O4 se construyen con Supabase local, sin nube; la O5 necesita autorización.
 
-Antes, conviene una escucha real del audio para ajustar la mezcla a gusto.
+En paralelo, **F7**: medir en un Android y un iPhone reales y, si hace falta, bajar la calidad por defecto o reducir el fotograma de commit de los duelos.
 
 ## Plantilla de actualización para agentes
 
