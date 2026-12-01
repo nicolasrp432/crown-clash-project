@@ -88,7 +88,9 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   const heading = dist > 0.01 ? headingTowards(dx, dz) : root.rotation.y;
   const finalFacing = options.endFacing;
 
-  const simple = options.reduced || options.kind === 'restore' || options.kind === 'settle';
+  // A settle is a short step onto the won square; after a ride-by or a blade dance that carried the
+  // attacker past it, it walks back with its own gait instead of sliding.
+  const simple = options.reduced || options.kind === 'restore' || (options.kind === 'settle' && dist < 0.6);
   if (simple) {
     const duration = options.reduced ? 0.22 : options.kind === 'settle' ? 0.3 : 0.34;
     const lift = options.reduced || options.kind === 'settle' ? 0 : 0.16;

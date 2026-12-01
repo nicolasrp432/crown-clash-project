@@ -4,7 +4,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, Quaternion, Vector3,
   type Group, type Object3D, type Sprite, type SpriteMaterial,
 } from 'three';
-import { createGlowTexture, createRingTexture } from '../../scene/textures';
+import { createCrackTexture, createGlowTexture, createRingTexture, createRuneTexture, createShaftTexture } from '../../scene/textures';
 import type { BurstKind } from '../families';
 
 /**
@@ -24,9 +24,20 @@ export type BattleFxApi = {
   stopTrails: () => void;
   /** Slow motes rising from a fading defender. */
   motes: (at: Vector3, color: string) => void;
+  /** F9 — a sustained beam from a moving origin to a moving target, flickering, for `duration` s. */
+  ray: (from: () => Vector3, to: () => Vector3, color: string, duration: number) => void;
+  /** F9 — a rune circle drawn on the stone under `at`, turning, for `duration` s. */
+  runes: (at: Vector3, color: string, duration: number) => void;
+  /** F9 — a pillar of light erupting from the stone at `at`. */
+  pillar: (at: Vector3, color: string) => void;
+  /** F9 — a glowing fissure racing over the stone from `from` to `to` in `duration` s, throwing up dust. */
+  fissure: (from: Vector3, to: Vector3, color: string, duration: number) => void;
 };
 
-const POOL = 36;
+/** The mounted FX, for scenes outside a duel (the promotion's transformation). */
+export const sceneFx: { current: BattleFxApi | null } = { current: null };
+
+const POOL = 60;
 const TRAIL_SAMPLES = 14;
 const now = () => performance.now() / 1000;
 
@@ -53,8 +64,11 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
   const glow = useMemo(() => createGlowTexture(64), []);
   const ringTex = useMemo(() => createRingTexture(256), []);
   const trails = useMemo(() => [makeTrailMesh(), makeTrailMesh()], []);
+  const runeTex = useMemo(() => createRuneTexture(512), []);
+  const crackTex = useMemo(() => createCrackTexture(512, 64), []);
+  const shaftTex = useMemo(() => createShaftTexture(64, 256), []);
   useEffect(() => () => {
-    glow.dispose(); ringTex.dispose();
+    glow.dispose(); ringTex.dispose(); runeTex.dispose(); crackTex.dispose(); shaftTex.dispose();
     trails.forEach(t => { t.geometry.dispose(); (t.material as MeshBasicMaterial).dispose(); });
   }, [glow, ringTex, trails]);
 
@@ -79,6 +93,17 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
   const bolt = useRef({ active: false, born: 0, duration: 0.2, from: () => new Vector3(), to: new Vector3(), origin: new Vector3() });
   const ring = useRef<Mesh>(null);
   const ringState = useRef({ born: -1 });
+  const rayCore = useRef<Mesh>(null);
+  const rayHalo = useRef<Mesh>(null);
+  const rayEnd = useRef<Sprite>(null);
+  const rayState = useRef({ born: -1, duration: 0, from: () => new Vector3(), to: () => new Vector3() });
+  const runeDisc = useRef<Mesh>(null);
+  const runeState = useRef({ born: -1, duration: 0 });
+  const pillarInner = useRef<Mesh>(null);
+  const pillarOuter = useRef<Mesh>(null);
+  const pillarState = useRef({ born: -1 });
+  const crack = useRef<Mesh>(null);
+  const crackState = useRef({ born: -1, duration: 0, from: new Vector3(), to: new Vector3(), lastPuff: 0, color: '#ff9a4a' });
   const trailState = useRef({ active: false, stoppedAt: -1, segments: [] as { bone: Object3D; from: number; to: number }[], samples: [[], []] as Vector3[][][], color: new Color(), strength: 0.5 });
 
   const spawn = (at: Vector3, count: number, make: (p: Particle, i: number) => void, color: string) => {
@@ -99,9 +124,11 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
     }
   };
 
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(ref, () => (sceneFx.current = {
     flash(at, color, scale) {
-      flashState.current = { born: now(), scale };
+      // A bloom right in front of a low lens would swallow the frame: shrink it when the camera is close.
+      const near = Math.min(1, Math.max(0.4, camera.position.distanceTo(at) / 3.4));
+      flashState.current = { born: now(), scale: scale * near };
       const f = flashRef.current;
       if (!f) return;
       f.position.copy(at);
@@ -157,7 +184,33 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         p.g = -0.1; p.life = 0.9 + Math.random() * 0.5; p.s0 = 0.07; p.s1 = 0.0;
       }, color);
     },
+    ray(from, to, color, duration) {
+      rayState.current = { born: now(), duration: Math.max(0.1, duration), from, to };
+      for (const m of [rayCore.current, rayHalo.current]) if (m) (m.material as MeshBasicMaterial).color.set(color);
+      if (rayEnd.current) (rayEnd.current.material as SpriteMaterial).color.set(color);
+    },
+    runes(at, color, duration) {
+      runeState.current = { born: now(), duration: Math.max(0.2, duration) };
+      const d = runeDisc.current;
+      if (!d) return;
+      d.position.set(at.x, 0.165, at.z);
+      (d.material as MeshBasicMaterial).color.set(color);
+    },
+    pillar(at, color) {
+      pillarState.current = { born: now() };
+      for (const m of [pillarInner.current, pillarOuter.current]) {
+        if (!m) continue;
+        m.position.set(at.x, 0.15, at.z);
+        (m.material as MeshBasicMaterial).color.set(color);
+      }
+    },
+    fissure(from, to, color, duration) {
+      crackState.current = { born: now(), duration: Math.max(0.1, duration), from: from.clone().setY(0.163), to: to.clone().setY(0.163), lastPuff: 0, color };
+      const c = crack.current;
+      if (c) (c.material as MeshBasicMaterial).color.set(color);
+    },
   }), [trails]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { sceneFx.current = null; }, []);
 
   const tmp = useMemo(() => ({ a: new Vector3(), b: new Vector3(), dir: new Vector3(), up: new Vector3(0, 1, 0), q: new Quaternion() }), []);
 
@@ -220,6 +273,90 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         (r.material as MeshBasicMaterial).opacity = 0.75 * (1 - k) ** 1.5;
       }
     }
+    // Sustained ray: core and halo cylinders between the two moving ends, flickering; fades out.
+    const rs = rayState.current, core = rayCore.current, halo = rayHalo.current, end = rayEnd.current;
+    if (core && halo && end) {
+      const age = rs.born > 0 ? t - rs.born : Infinity;
+      const fade = age < rs.duration ? 1 : Math.max(0, 1 - (age - rs.duration) / 0.2);
+      const on = fade > 0 && age < Infinity;
+      core.visible = halo.visible = end.visible = on;
+      if (on) {
+        const grow = Math.min(1, age / 0.08);
+        const a = tmp.a.copy(rs.from()), b = tmp.b.copy(rs.to());
+        b.lerpVectors(a, b, grow);
+        tmp.dir.copy(b).sub(a);
+        const len = Math.max(0.001, tmp.dir.length());
+        const flicker = 0.8 + 0.2 * Math.sin(t * 73) + 0.12 * Math.sin(t * 131);
+        for (const [m, w] of [[core, 1], [halo, 1]] as const) {
+          m.position.copy(a).addScaledVector(tmp.dir, 0.5);
+          m.quaternion.setFromUnitVectors(tmp.up, tmp.dir.clone().normalize());
+          m.scale.set(w * fade * flicker, len, w * fade * flicker);
+        }
+        (core.material as MeshBasicMaterial).opacity = 0.95 * fade;
+        (halo.material as MeshBasicMaterial).opacity = 0.32 * fade * flicker;
+        end.position.copy(b);
+        end.scale.setScalar((0.42 + 0.1 * Math.sin(t * 47)) * fade);
+      }
+    }
+    // Rune circle: draws itself in (scale + opacity), turns, pulses, then fades.
+    const rd = runeDisc.current, rn = runeState.current;
+    if (rd) {
+      const age = rn.born > 0 ? t - rn.born : Infinity;
+      const out = age < rn.duration ? 1 : Math.max(0, 1 - (age - rn.duration) / 0.35);
+      rd.visible = out > 0 && age < Infinity;
+      if (rd.visible) {
+        const grow = 1 - (1 - Math.min(1, age / 0.35)) ** 3;
+        rd.scale.setScalar(0.4 + 1.25 * grow);
+        rd.rotation.z = age * 0.9;
+        (rd.material as MeshBasicMaterial).opacity = (0.55 + 0.25 * Math.sin(age * 14)) * grow * out;
+      }
+    }
+    // Pillar of light: shoots up, holds, narrows and fades.
+    const pi = pillarInner.current, po = pillarOuter.current, ps = pillarState.current;
+    if (pi && po) {
+      const age = ps.born > 0 ? t - ps.born : Infinity;
+      const on = age < 0.85;
+      pi.visible = po.visible = on;
+      if (on) {
+        const rise = 1 - (1 - Math.min(1, age / 0.12)) ** 2;
+        const narrow = age < 0.3 ? 1 : Math.max(0.05, 1 - (age - 0.3) / 0.55);
+        pi.scale.set(narrow, rise, narrow);
+        po.scale.set(1.35 * narrow + 0.3 * (1 - narrow), rise * 0.92, 1.35 * narrow + 0.3 * (1 - narrow));
+        pi.rotation.y = age * 4; po.rotation.y = -age * 2.5;
+        // The cylinders are centred: keep their base on the stone as they grow.
+        pi.position.y = 0.15 + 1.6 * rise; po.position.y = 0.15 + 1.3 * rise * 0.92;
+        (pi.material as MeshBasicMaterial).opacity = 0.9 * narrow;
+        (po.material as MeshBasicMaterial).opacity = 0.4 * narrow;
+      }
+    }
+    // Fissure: the crack's front races to the target (texture revealed, not stretched), dust kicked
+    // up along the front; it glows for a moment, then cools and fades.
+    const ck = crack.current, cs = crackState.current;
+    if (ck) {
+      const age = cs.born > 0 ? t - cs.born : Infinity;
+      const k = Math.min(1, age / cs.duration);
+      const fade = age < cs.duration + 0.35 ? 1 : Math.max(0, 1 - (age - cs.duration - 0.35) / 0.5);
+      ck.visible = fade > 0 && age < Infinity;
+      if (ck.visible) {
+        tmp.dir.copy(cs.to).sub(cs.from);
+        const len = Math.max(0.001, tmp.dir.length());
+        const reveal = Math.max(0.001, k);
+        ck.position.copy(cs.from).addScaledVector(tmp.dir, reveal * 0.5);
+        ck.rotation.set(-Math.PI / 2, 0, -Math.atan2(tmp.dir.z, tmp.dir.x));
+        ck.scale.set(len * reveal, 1, 1);
+        crackTex.repeat.set(reveal, 1);
+        (ck.material as MeshBasicMaterial).opacity = fade;
+        if (k < 1 && t - cs.lastPuff > 0.055) {
+          cs.lastPuff = t;
+          const front = tmp.a.copy(cs.from).addScaledVector(tmp.dir, k);
+          spawn(front, 3, p => {
+            const a = Math.random() * Math.PI * 2, sp = 0.3 + Math.random() * 0.5;
+            p.v.set(Math.cos(a) * sp, 0.9 + Math.random() * 1.2, Math.sin(a) * sp);
+            p.g = 5; p.life = 0.5 + Math.random() * 0.25; p.s0 = 0.1; p.s1 = 0.03;
+          }, '#b89a74');
+        }
+      }
+    }
     // Weapon trails: sample the blade each frame, fade by age, collapse after stop.
     const ts = trailState.current;
     const fading = !ts.active && ts.stoppedAt > 0 && t - ts.stoppedAt < 0.2;
@@ -274,6 +411,31 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         <meshBasicMaterial map={ringTex} color="#8f7656" transparent depthWrite={false} toneMapped={false} />
       </mesh>
       {trails.map((mesh, i) => <primitive key={i} object={mesh} />)}
+      <mesh ref={rayCore} visible={false} renderOrder={11} frustumCulled={false}>
+        <cylinderGeometry args={[0.032, 0.032, 1, 10, 1, true]} />
+        <meshBasicMaterial color="#5fe3ea" transparent opacity={0.95} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <mesh ref={rayHalo} visible={false} renderOrder={10} frustumCulled={false}>
+        <cylinderGeometry args={[0.1, 0.1, 1, 12, 1, true]} />
+        <meshBasicMaterial color="#5fe3ea" transparent opacity={0.3} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <sprite ref={rayEnd} visible={false} renderOrder={11}><spriteMaterial {...additive} color="#5fe3ea" /></sprite>
+      <mesh ref={runeDisc} visible={false} rotation={[-Math.PI / 2, 0, 0]} renderOrder={8}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial map={runeTex} color="#5fe3ea" transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <mesh ref={pillarInner} visible={false} renderOrder={10} frustumCulled={false}>
+        <cylinderGeometry args={[0.3, 0.38, 3.2, 20, 1, true]} />
+        <meshBasicMaterial map={shaftTex} color="#5fe3ea" transparent depthWrite={false} blending={AdditiveBlending} side={DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh ref={pillarOuter} visible={false} renderOrder={10} frustumCulled={false}>
+        <cylinderGeometry args={[0.3, 0.5, 2.6, 20, 1, true]} />
+        <meshBasicMaterial map={shaftTex} color="#5fe3ea" transparent depthWrite={false} blending={AdditiveBlending} side={DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh ref={crack} visible={false} renderOrder={8}>
+        <planeGeometry args={[1, 0.42]} />
+        <meshBasicMaterial map={crackTex} color="#ff9a4a" transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
     </group>
   );
 });

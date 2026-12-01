@@ -26,15 +26,43 @@ export type DuelTimes = {
   /** When the defender starts dissolving. */
   fadeStart: number;
   despawn: number;
+  /** When the attacker's blow lands, if not on `impact` (the golem's quake hits the stone first). */
+  strike?: number;
+};
+
+/** What the staging variant (F9) changes in the sound plan. */
+export type DuelFlavour = {
+  spell?: 'bolt' | 'beam' | 'runes' | 'quake';
+  hop?: boolean;
+  through?: boolean;
+  spin?: boolean;
+  defeat?: 'fall' | 'launch' | 'disintegrate';
 };
 
 type Fighter = { type: PieceSymbol; color: Color };
 
 /** Every sound of one duel, sorted by time. The blow always lands exactly on `impact`. */
-export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: Fighter, t: DuelTimes): PlannedSound[] {
+export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: Fighter, t: DuelTimes, v: DuelFlavour = {}): PlannedSound[] {
   const out: PlannedSound[] = [];
   const add = (at: number, name: SfxName, from: SoundSource, params?: SfxParams, gain?: number) => out.push({ at, name, from, ...(params ? { params } : {}), ...(gain ? { gain } : {}) });
-  switch (family) {
+  if (v.spell === 'beam') {
+    // The orb gathers, then a held hum for as long as the beam lifts its victim.
+    add(t.attack, 'arcaneCharge', 'attacker', { color: attacker.color, duration: Math.max(0.12, t.boltLaunch - t.attack) });
+    add(t.boltLaunch, 'arcaneBolt', 'attacker', { color: attacker.color, duration: Math.max(0.2, t.impact - t.boltLaunch) });
+    add(t.impact, 'arcaneImpact', 'impact', { color: attacker.color });
+  } else if (v.spell === 'runes') {
+    // The circle draws itself (a long charge), then the pillar's blast.
+    add(t.attack, 'arcaneCharge', 'defender', { color: attacker.color, duration: Math.max(0.2, t.impact - t.attack) });
+    add(t.impact, 'arcaneImpact', 'impact', { color: attacker.color }, 1.2);
+    add(t.impact + 0.02, 'smash', 'impact', undefined, 0.35);
+  } else if (v.spell === 'quake') {
+    // Fists on the stone, the fissure's rumble, the ground erupting under the defender.
+    const strike = t.strike ?? t.impact;
+    add(t.windup, 'golemWindup', 'attacker', { duration: Math.max(0.2, strike - t.windup) });
+    add(strike, 'smash', 'attacker');
+    add(strike + 0.04, 'gallop', 'impact', { duration: Math.max(0.1, t.impact - strike) }, 0.7);
+    add(t.impact, 'smash', 'impact', undefined, 0.8);
+  } else switch (family) {
     case 'light-melee':
       add(t.impact - 0.16, 'swing', 'attacker');
       add(t.impact, 'clash', 'impact');
@@ -61,9 +89,14 @@ export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: 
       add(t.impact, 'arcaneImpact', 'impact', { color: attacker.color });
       break;
   }
+  // A leap takes off and lands on the blow; a blade dance whirls; a ride-by gallops on through.
+  if (v.hop) { add(t.lungeStart, 'leap', 'attacker'); add(t.impact + 0.02, 'land', 'attacker'); }
+  if (v.spin) add(t.lungeStart + 0.05, 'dash', 'attacker');
+  if (v.through) add(t.impact + 0.05, 'gallop', 'attacker', { duration: 0.4 }, 0.8);
   const weight = WEIGHT[defender.type];
   add(t.impact, 'hurt', 'defender', { weight }, family === 'arcane' ? 0.6 : 1);
-  add(t.fall, 'fall', 'defender', { weight });
+  // Thrown or unmade pieces vanish before they touch the stone: no thud.
+  if (!v.defeat || v.defeat === 'fall') add(t.fall, 'fall', 'defender', { weight });
   add(t.fadeStart, 'dissolve', 'defender', { color: defender.color });
   add(t.despawn + 0.05, 'triumph', 'attacker', { color: attacker.color });
   return out.sort((a, b) => a.at - b.at);

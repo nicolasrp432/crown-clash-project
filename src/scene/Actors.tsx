@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { AdditiveBlending, Color, type Group, type Mesh, type MeshStandardMaterial, type Sprite, type SpriteMaterial, type Texture } from 'three';
 import { gsap } from 'gsap';
@@ -15,6 +15,10 @@ import { actorRegistry, camera, prefersReducedMotion, type ActorHandle } from '.
 import { BASE_Y, buildAppear, buildTravel, type TravelKind } from './motion';
 import { createGlowTexture } from './textures';
 import { audio } from '../audio/engine';
+import { sceneFx } from '../combat/vfx/BattleFx';
+import { ARCANE_LIGHT } from '../combat/families';
+import { useSettings } from '../settings';
+import { Vector3 } from 'three';
 
 let sharedGlow: Texture | null = null;
 const glowTexture = () => (sharedGlow ??= createGlowTexture(64));
@@ -92,11 +96,25 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   const animator = useRef<CharacterAnimator | null>(null);
   const inCheckRef = useRef(inCheck);
   inCheckRef.current = inCheck;
+  /**
+   * The figure on show. A promoted pawn keeps walking as a pawn and becomes its new piece only when
+   * it reaches the last rank (F9), in a pillar of light; every other type change shows at once.
+   */
+  const [shownType, setShownType] = useState(actor.type);
+  const actorRef = useRef(actor);
+  actorRef.current = actor;
+  const promotionPending = useRef(false);
+  /** The next model to mount celebrates (the promoted piece's first gesture). */
+  const celebrate = useRef(false);
   const onAnimator = (a: CharacterAnimator | null) => {
     animator.current = a;
     if (handleRef.current) handleRef.current.anim = a ?? undefined;
     a?.setRest(inCheckRef.current ? 'Check' : 'Idle', 0);
+    if (a && celebrate.current) { celebrate.current = false; a.play('Victory', { fade: 0.1 }); }
   };
+  useEffect(() => {
+    if (actor.type !== shownType && !promotionPending.current) setShownType(actor.type);
+  }, [actor.type]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Registration + initial placement (no animation on first load).
   useLayoutEffect(() => {
@@ -113,6 +131,10 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
         const tl = buildAppear(handle, prefersReducedMotion());
         travels.set(actor.id, tl);
       }
+    } else if (!travels.has(actor.id) && b.scale.x < 0.999) {
+      // A re-mount (React StrictMode in development) stopped the appear half-way: finish it.
+      const tl = gsap.timeline().to(b.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(2)' });
+      travels.set(actor.id, tl);
     }
     return () => { actorRegistry.unregister(actor.id, r); };
   }, [actor.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,10 +151,44 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     stopTravel(actor.id);
     // Stop anything else (e.g. a duel timeline) still writing to this actor.
     gsap.killTweensOf([handle.root.position, handle.root.rotation, handle.body.position, handle.body.rotation, handle.body.scale]);
+    const reduced = prefersReducedMotion();
+    const ply = context.current.lastPly;
+    const forward = context.current.change.kind === 'move' || context.current.change.kind === 'capture';
+    const promoting = forward && !!ply?.promotion && ply.moverId === actor.id;
+    promotionPending.current = promoting;
+    // Walk with the figure on show (a promoting pawn is still a pawn until it arrives).
     const tl = buildTravel(handle, basePosition(actor.square), {
-      type: actor.type, kind, reduced: prefersReducedMotion(), endFacing: facingFor(actor),
+      type: promoting ? 'p' : actor.type, kind, reduced, endFacing: facingFor(actor),
     });
     if (delay) tl.delay(delay);
+    const battles = useSettings.getState().battles;
+    if (promoting) {
+      // Promotion (F9): on the last rank a pillar of the army's light, and the new piece steps out of it.
+      const b = body.current!;
+      tl.call(() => {
+        promotionPending.current = false;
+        const [x, , z] = basePosition(actorRef.current.square);
+        const light = ARCANE_LIGHT[actor.color];
+        if (!reduced) {
+          sceneFx.current?.pillar(new Vector3(x, 0, z), light);
+          sceneFx.current?.flash(new Vector3(x, 0.7, z), light, 1.6);
+          sceneFx.current?.motes(new Vector3(x, 0.2, z), light);
+          gsap.fromTo(b.scale, { x: 0.55, y: 0.55, z: 0.55 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2.4)' });
+        }
+        audio.play('arcaneImpact', { color: actor.color, at: [x, 0.6, z] });
+        audio.play('triumph', { color: actor.color, at: [x, 0.6, z] });
+        celebrate.current = battles !== 'off' && !reduced;
+        setShownType(actorRef.current.type);
+      }, [], tl.duration());
+      tl.to({}, { duration: reduced ? 0.2 : 0.8 });
+    } else if ((kind === 'move' || kind === 'castle-rook') && ply?.rook && !reduced && battles !== 'off') {
+      // Castling (F9): the king and his golem each salute as they reach their new squares.
+      tl.call(() => {
+        handle.anim?.play('Victory', { fade: 0.15 });
+        if (kind === 'move') audio.play('triumph', { color: actor.color, at: [handle.root.position.x, 0.6, handle.root.position.z] });
+      }, [], tl.duration());
+      tl.to({}, { duration: battles === 'full' ? 1.0 : 0.5 });
+    }
     travels.set(actor.id, tl);
     tl.eventCallback('onComplete', () => { if (travels.get(actor.id) === tl) travels.delete(actor.id); });
   }, [actor.square]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,9 +253,9 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     camera.focus([r.position.x, y, r.position.z], distance, r.rotation.y + Math.PI);
   };
 
-  const asset = characterAsset(actor.type);
+  const asset = characterAsset(shownType);
   const haloHeight = asset ? asset.manifest.height * asset.scale + 0.28 : 1.62;
-  const figure = <PieceFigure type={actor.type} color={actor.color} />;
+  const figure = <PieceFigure type={shownType} color={actor.color} />;
 
   return (
     <group
@@ -214,7 +270,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
           {asset ? (
             <CharacterErrorBoundary fallback={figure}>
               <Suspense fallback={figure}>
-                <CharacterModel key={`${actor.type}-${actor.color}`} asset={asset} color={actor.color} onAnimator={onAnimator} />
+                <CharacterModel key={`${shownType}-${actor.color}`} asset={asset} color={actor.color} onAnimator={onAnimator} />
               </Suspense>
             </CharacterErrorBoundary>
           ) : figure}

@@ -231,3 +231,109 @@ export function createRingTexture(size = 256): Texture {
   tex.wrapS = tex.wrapT = RepeatWrapping;
   return tex;
 }
+
+/**
+ * The bishop's rune circle (F9): two rings, a band of angular original glyphs between them and an
+ * inscribed six-pointed figure. White on transparent; tinted per faction by the material.
+ */
+export function createRuneTexture(size = 512): Texture {
+  const [c, ctx] = canvas(size);
+  const m = size / 2;
+  ctx.translate(m, m);
+  ctx.strokeStyle = 'rgba(255,255,255,1)';
+  ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(255,255,255,0.9)';
+  ctx.shadowBlur = size * 0.012;
+  const ring = (r: number, w: number) => { ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); };
+  ring(m * 0.94, size * 0.012);
+  ring(m * 0.8, size * 0.008);
+  ring(m * 0.36, size * 0.008);
+  // Glyph band: each glyph is 2–3 strokes on a small grid, chosen by a fixed sequence.
+  const glyphs = 24;
+  let seed = 7;
+  const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  ctx.lineWidth = size * 0.007;
+  for (let i = 0; i < glyphs; i++) {
+    ctx.save();
+    ctx.rotate((i / glyphs) * Math.PI * 2);
+    ctx.translate(0, -m * 0.87);
+    const g = size * 0.022;
+    ctx.beginPath();
+    const strokes = 2 + Math.floor(next() * 2);
+    for (let s = 0; s < strokes; s++) {
+      const x0 = (Math.floor(next() * 3) - 1) * g, y0 = (Math.floor(next() * 3) - 1) * g;
+      const x1 = (Math.floor(next() * 3) - 1) * g, y1 = (Math.floor(next() * 3) - 1) * g;
+      ctx.moveTo(x0, y0); ctx.lineTo(x1 === x0 && y1 === y0 ? -x1 : x1, y1);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Two interlaced triangles reaching the inner band.
+  ctx.lineWidth = size * 0.009;
+  for (const offset of [0, Math.PI / 3]) {
+    ctx.beginPath();
+    for (let k = 0; k <= 3; k++) {
+      const a = offset + (k / 3) * Math.PI * 2 - Math.PI / 2;
+      const x = Math.cos(a) * m * 0.79, y = Math.sin(a) * m * 0.79;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.minFilter = LinearFilter;
+  return tex;
+}
+
+/**
+ * A ground fissure along +X (the golem's quake): a jagged dark crack with a hot core, fading at
+ * both ends. Drawn on a long strip; `u` runs along the crack so it can be revealed with an offset.
+ */
+export function createCrackTexture(width = 512, height = 64): Texture {
+  const c = document.createElement('canvas');
+  c.width = width; c.height = height;
+  const ctx = c.getContext('2d')!;
+  let seed = 11;
+  const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const points: [number, number][] = [];
+  for (let x = 0; x <= width; x += width / 28) points.push([x, height / 2 + (next() - 0.5) * height * 0.45]);
+  const path = (w: number, style: string, blur: number) => {
+    ctx.strokeStyle = style; ctx.lineWidth = w; ctx.shadowColor = style; ctx.shadowBlur = blur;
+    ctx.lineJoin = 'miter'; ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+    // Short branches.
+    for (let i = 3; i < points.length - 2; i += 4) {
+      const [x, y] = points[i];
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + width * 0.03, y + (next() > 0.5 ? 1 : -1) * height * 0.32); ctx.stroke();
+    }
+  };
+  path(height * 0.2, 'rgba(255,255,255,0.55)', height * 0.25);
+  path(height * 0.07, 'rgba(255,255,255,1)', height * 0.08);
+  // Fade both ends.
+  ctx.globalCompositeOperation = 'destination-in';
+  const g = ctx.createLinearGradient(0, 0, width, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.06, 'rgba(0,0,0,1)'); g.addColorStop(0.94, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.minFilter = LinearFilter;
+  return tex;
+}
+
+/** A vertical light shaft: bright at the base, gone at the top, soft at both sides (pillar of light). */
+export function createShaftTexture(width = 64, height = 256): Texture {
+  const c = document.createElement('canvas');
+  c.width = width; c.height = height;
+  const ctx = c.getContext('2d')!;
+  const v = ctx.createLinearGradient(0, height, 0, 0);
+  v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(0.35, 'rgba(255,255,255,0.55)'); v.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, width, height);
+  ctx.globalCompositeOperation = 'destination-in';
+  const h = ctx.createLinearGradient(0, 0, width, 0);
+  h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.5, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = h; ctx.fillRect(0, 0, width, height);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}

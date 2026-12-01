@@ -10,6 +10,8 @@ import { CAMERA_FOV } from '../scene/CameraRig';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
+import { capturesIn, pickVariant, slowMotionFor, variantById, VARIANTS } from './variants';
+import { useUiStore } from '../ui/uiStore';
 import { ARCANE_LIGHT, CAMERA_LIFTS, planFramings, planShots, reachFor, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
 import type { BattleFxApi } from './vfx/BattleFx';
 import { audio } from '../audio/engine';
@@ -108,7 +110,7 @@ function occludersFor(shot: Shot, exclude: ActorHandle[], aspect: number): Actor
 }
 
 /** Pieces near the line from `position` to `target`. */
-function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHandle[], aspect: number): ActorHandle[] {
+export function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHandle[], aspect: number): ActorHandle[] {
   const set = new Set<ActorHandle>();
   for (const shot of shots) for (const h of occludersFor(shot, exclude, aspect)) set.add(h);
   return [...set];
@@ -193,6 +195,9 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
   };
 }
 
+/** Seconds the quake's fissure takes to race from the golem's fists to the defender. */
+const FISSURE_TIME = 0.42;
+
 export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: ActorSnapshot; fx: RefObject<BattleFxApi | null> }) {
   const size = useThree(s => s.size);
   const aspect = size.width / Math.max(1, size.height);
@@ -221,28 +226,56 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     if (battles === 'off') return captureOnBoard(duel, A, D, attackerId, defenderId, fx.current, reduced);
     // Quick battles: the same staging, played faster (timeline, camera, clips and sound alike).
     const speed = BATTLE_SPEED[battles];
-    const spec = choreographyFor(duel.attacker.type);
     const historyLength = store().history.length;
+
+    // F9: which of the family's stagings this capture gets (deterministic per game, never twice running).
+    const history = store().history;
+    const family = choreographyFor(duel.attacker.type);
+    // QA can force a variant of the right family (window.__ccForceVariant = 'beam').
+    const forced = QA_HOOKS ? (window as unknown as { __ccForceVariant?: string }).__ccForceVariant : undefined;
+    const variant = forced && VARIANTS.some(v => v.id === forced && v.family === family.id) ? variantById(forced) : pickVariant({
+      ply: history.length, san: duel.san, from: duel.from, to: duel.to,
+      attacker: duel.attacker.type, enPassant: duel.capturedSquare !== duel.to,
+    }, capturesIn(history));
+    useUiStore.getState().setDuelTitle(variant.name);
+    const charge = variant.charge ?? 0;
+    const spec = {
+      ...family,
+      standoff: variant.standoff ?? family.standoff,
+      cues: { ...family.cues, impact: family.cues.impact + charge, reaction: family.cues.reaction + charge, despawn: family.cues.despawn + charge },
+    };
+    const base = STAGING[family.id];
+    const staging = { ...base, camera: variant.camera ?? base.camera, runUp: variant.runUp ?? base.runUp };
+    const spell = variant.spell ?? (base.bolt ? 'bolt' : undefined);
+    const defeat = variant.defeat;
+    if (QA_HOOKS) (window as unknown as { __ccVariant?: unknown }).__ccVariant = { id: variant.id, spell, defeat, family: family.id };
+
     const defenderMaterials = collectMaterials(D);
     const attackerGlow = glowMaterials(collectMaterials(A));
     const defenderGlow = glowMaterials(defenderMaterials);
 
-    const staging = STAGING[spec.id];
     const tx = D.root.position.x, tz = D.root.position.z;
     const ax = A.root.position.x, az = A.root.position.z;
-    const dist = Math.hypot(tx - ax, tz - az) || 1;
-    const dirX = (tx - ax) / dist, dirZ = (tz - az) / dist;
-    // Where the attacker stops: the fighting distance, plus the knight's charge run-up.
-    const hold = spec.standoff + staging.runUp;
+    // En passant: the pawn slips onto the square behind its victim and strikes from there.
+    const [qx, , qz] = basePosition(duel.to);
+    const fromX = variant.ambush ? qx : ax, fromZ = variant.ambush ? qz : az;
+    const dist = Math.hypot(tx - fromX, tz - fromZ) || 1;
+    const dirX = (tx - fromX) / dist, dirZ = (tz - fromZ) / dist;
+    // Where the attacker stops: the fighting distance, plus the knight's charge run-up. A ranged
+    // attacker already closer than its range just turns where it stands.
+    const hold = variant.ambush ? spec.standoff : Math.min(spec.standoff + staging.runUp, Math.hypot(tx - ax, tz - az));
     const sx = tx - dirX * hold, sz = tz - dirZ * hold;
 
     const tl = gsap.timeline();
     let approach: number;
-    if (dist > hold + 0.05) {
+    if (Math.hypot(sx - ax, sz - az) > 0.05) {
       const travel = buildTravel(A, [sx, BASE_Y, sz], { type: duel.attacker.type, kind: 'approach', reduced, speed });
       setTravel(attackerId, travel);
       tl.add(travel, 0);
       approach = travel.duration();
+      // The ambusher ends its slip facing the victim's back.
+      if (variant.ambush) tl.to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(dirX, dirZ)), duration: 0.16, ease: 'power2.out' }, approach);
+      if (variant.ambush) approach += 0.16;
     } else {
       approach = 0.18;
       tl.to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(dirX, dirZ)), duration: approach, ease: 'power2.out' }, 0);
@@ -252,14 +285,24 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const attackClips = A.anim?.has('Attack') ? A.anim : undefined;
     const defenderClips = D.anim?.has('Defeat') ? D.anim : undefined;
 
-    const schedule = buildCueSchedule(spec, approach, 1, defenderClips ? DEFEAT_HOLD : 0);
+    const afterImpact = defeat === 'launch' ? 0.8 : defeat === 'disintegrate' ? 0.78 : defenderClips ? DEFEAT_HOLD : 0;
+    const schedule = buildCueSchedule(spec, approach, 1, afterImpact);
     const at = Object.fromEntries(schedule.map(c => [c.cue, c.at])) as Record<(typeof schedule)[number]['cue'], number>;
-    const lungeStart = staging.lungeLead === null ? at.attack : Math.max(at.attack, at.impact - staging.lungeLead);
+    // The moment the attacker's blow lands: on the defender, or on the stone for the quake.
+    const strikeAt = spell === 'quake' ? at.impact - FISSURE_TIME : at.impact;
+    const lungeStart = staging.lungeLead === null ? at.attack : Math.max(at.attack, strikeAt - staging.lungeLead);
 
     // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
     const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number], reach };
     const framing = pickFraming(geometry, staging.camera, [A, D], aspect);
     const shots = planShots(staging.camera, { ...geometry, ...framing }, { approach, attack: at.attack, impact: at.impact, lungeStart });
+    if (variant.through) {
+      // The attacker carries on past the defender: the lens swings to follow it to where it pulls up.
+      const ex = tx + dirX * variant.through, ez = tz + dirZ * variant.through;
+      const nx = -dirZ * framing.side, nz = dirX * framing.side;
+      const mx = (tx + ex) / 2, mz = (tz + ez) / 2, d = 3.1 * reach;
+      shots.push({ at: at.impact + 0.02, duration: 0.6, shot: { kind: 'battle', position: [mx + nx * d - dirX * 0.6, 1.35 + framing.lift, mz + nz * d - dirZ * 0.6], target: [mx + dirX * 0.2, 0.55, mz + dirZ * 0.2] } });
+    }
     let cameraReturned = false;
     for (const { at: when, duration, shot } of shots) {
       if (when <= 0) camera.setShot(shot, duration / speed);
@@ -267,7 +310,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     }
     const occluders = occludersOf(shots.map(s => s.shot as { position: Vec3; target: Vec3 }), [A, D], aspect);
     if (QA_HOOKS) (window as unknown as { __ccFraming?: unknown }).__ccFraming = { plan: staging.camera, ...framing, hidden: occluders.map(h => h.actor.square), shots: shots.map(s => s.shot.kind === 'battle' ? s.shot.position.map(v => +v.toFixed(2)) : null) };
-    fadeActors(occluders, OCCLUDER_OPACITY, 0.35);
+    fadeActors(occluders, OCCLUDER_OPACITY, 0.2);
     let occludersRestored = false;
     const restoreOccluders = () => { if (!occludersRestored) { occludersRestored = true; fadeActors(occluders, 1, 0.45); } };
 
@@ -280,26 +323,47 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       }, [], time);
     }
 
-    // Defender notices and braces.
+    // Defender notices and braces — unless struck from behind, when it only spins round as it is hit.
     const notice = Math.max(0, approach - 0.35);
-    tl.to(D.root.rotation, { y: nearestAngle(D.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.3, ease: 'power2.inOut' }, notice);
-    if (!defenderClips) tl.to(D.body.rotation, { x: 0.12, duration: 0.25, ease: 'power2.out' }, notice + 0.1);
+    if (variant.ambush) {
+      tl.to(D.root.rotation, { y: nearestAngle(D.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.22, ease: 'power3.out' }, at.impact);
+    } else {
+      tl.to(D.root.rotation, { y: nearestAngle(D.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.3, ease: 'power2.inOut' }, notice);
+      if (!defenderClips) tl.to(D.body.rotation, { x: 0.12, duration: 0.25, ease: 'power2.out' }, notice + 0.1);
+    }
 
-    // Windup → attack → impact. The lunge moves the whole miniature (the knight's whole charge);
-    // the swing is the clip's job.
+    // Windup → attack → impact. The lunge moves the whole miniature (the knight's whole charge, the
+    // leap onto the victim); the swing is the clip's job.
     const windup = at.attack - at.windup;
-    const strike = at.impact - at.attack;
-    const lunge = staging.runUp + (attackClips ? staging.lunge : Math.max(staging.lunge, 0.3));
+    const strike = strikeAt - at.attack;
+    let lunge = staging.runUp + (attackClips ? staging.lunge : Math.max(staging.lunge, 0.3));
+    if (variant.hop) lunge = Math.max(lunge, hold - 0.72);
+    if (spell && spell !== 'bolt') lunge = attackClips ? Math.min(lunge, 0.05) : lunge;
+    const lungeTime = Math.max(0.12, strikeAt - lungeStart);
     if (lunge > 0) {
-      tl.to(A.root.position, { x: sx + dirX * lunge, z: sz + dirZ * lunge, duration: at.impact - lungeStart, ease: staging.lungeEase }, lungeStart);
+      tl.to(A.root.position, { x: sx + dirX * lunge, z: sz + dirZ * lunge, duration: lungeTime, ease: variant.hop ? 'power1.inOut' : staging.lungeEase }, lungeStart);
+    }
+    if (variant.hop) {
+      // A leap: up and over, landing on the blow.
+      tl.to(A.root.position, { y: BASE_Y + variant.hop, duration: lungeTime * 0.5, ease: 'power2.out' }, lungeStart)
+        .to(A.root.position, { y: BASE_Y, duration: lungeTime * 0.5, ease: 'power2.in' }, lungeStart + lungeTime * 0.5);
+    }
+    if (variant.spin) {
+      // The queen's blade dance: whole turns about herself as she closes in, ending on her heading.
+      tl.to(A.root.rotation, { y: `+=${Math.PI * 2 * variant.spin}`, duration: lungeTime, ease: 'power1.inOut' }, lungeStart);
+    }
+    if (variant.through) {
+      // Rides (or dances) on through the defender's square, then wheels round to face the fallen.
+      tl.to(A.root.position, { x: tx + dirX * variant.through, z: tz + dirZ * variant.through, duration: 0.42, ease: 'power2.out' }, at.impact)
+        .to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.4, ease: 'power2.inOut' }, at.impact + 0.45);
     }
     const attackerColor = duel.attacker.color;
     const light = ARCANE_LIGHT[attackerColor];
     let clipStart = at.attack;
     if (attackClips) {
-      // Start Attack so its authored contact frame lands exactly on the impact cue.
+      // Start Attack so its authored contact frame lands exactly on the blow.
       const contact = impactTime(duel.attacker.type) ?? attackClips.duration('Attack') * 0.4;
-      clipStart = Math.max(at.windup, at.impact - contact);
+      clipStart = Math.max(at.windup, strikeAt - contact);
       tl.call(() => attackClips.play('Attack', { fade: 0.1, timeScale: speed }), [], clipStart);
     } else {
       tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
@@ -312,42 +376,72 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const trailSpecs = attackClips && !reduced ? TRAILS[duel.attacker.type] ?? [] : [];
     if (trailSpecs.length) {
       const lead = Math.max(...trailSpecs.map(t => t.lead));
+      // The blade dance trails through the whole whirl.
+      const from = variant.spin ? lungeStart : Math.max(clipStart, strikeAt - lead);
       tl.call(() => {
         const segments = trailSpecs.map(t => ({ bone: A.body.getObjectByName(t.bone), from: t.from, to: t.to }))
           .filter((t): t is { bone: NonNullable<typeof t.bone>; from: number; to: number } => !!t.bone);
         fx.current?.trail(segments, trailSpecs[0].color, trailSpecs[0].strength);
-      }, [], Math.max(clipStart, at.impact - lead));
-      tl.call(() => fx.current?.stopTrails(), [], at.impact + 0.1);
+      }, [], from);
+      tl.call(() => fx.current?.stopTrails(), [], strikeAt + 0.1);
     }
 
-    // The bishop's bolt: from the orb (or above the staff hand of a procedural figure) to the defender's chest.
-    const chest = new Vector3(tx - dirX * 0.15, 0.62, tz - dirZ * 0.15);
-    if (staging.bolt) {
-      const flight = reduced ? 0.08 : 0.2;
-      // The orb gathers light while the staff levels, flares as the bolt leaves, then settles.
-      for (const { material, base } of attackerGlow) {
-        tl.to(material, { emissiveIntensity: base * 2.8, duration: Math.max(0.1, at.impact - flight - at.attack), ease: 'power2.in' }, at.attack)
-          .to(material, { emissiveIntensity: base, duration: 0.45, ease: 'power2.out' }, at.impact - flight + 0.04);
+    // Spells. Where the defender's chest is right now (it may be lifted or thrown).
+    const chestNow = (out = new Vector3()) => out.set(D.root.position.x - dirX * 0.15, D.root.position.y + 0.62 - BASE_Y, D.root.position.z - dirZ * 0.15);
+    const chest = chestNow();
+    const orbOrigin = () => {
+      const orb = A.body.getObjectByName('Orb');
+      const fallback = new Vector3();
+      return () => orb ? orb.getWorldPosition(fallback) : fallback.set(A.root.position.x + dirX * 0.25, 1.0, A.root.position.z + dirZ * 0.25);
+    };
+    const chargeOrb = (until: number) => {
+      // The orb gathers light while the staff levels, flares as the spell leaves, then settles.
+      for (const { material, base: b } of attackerGlow) {
+        tl.to(material, { emissiveIntensity: b * 2.8, duration: Math.max(0.1, until - at.attack), ease: 'power2.in' }, at.attack)
+          .to(material, { emissiveIntensity: b, duration: 0.45, ease: 'power2.out' }, until + 0.04);
       }
+    };
+    const boltFlight = reduced ? 0.08 : 0.2;
+    const beamStart = at.attack + 0.1;
+    if (spell === 'bolt') {
+      chargeOrb(at.impact - boltFlight);
+      tl.call(() => fx.current?.bolt(orbOrigin(), chest, light, boltFlight / speed), [], at.impact - boltFlight);
+    } else if (spell === 'beam') {
+      // A held beam from the orb lifts the victim off its base; the blow unmakes it in the air.
+      chargeOrb(at.impact);
+      tl.call(() => { const target = new Vector3(); fx.current?.ray(orbOrigin(), () => chestNow(target), light, (at.impact - beamStart + 0.12) / speed); }, [], beamStart);
+      tl.to(D.root.position, { y: BASE_Y + 0.3, duration: at.impact - beamStart, ease: 'sine.inOut' }, beamStart);
+      if (defenderClips) tl.call(() => defenderClips.play('Hit', { fade: 0.08, timeScale: speed * 0.6 }), [], beamStart + 0.05);
+    } else if (spell === 'runes') {
+      // A rune circle drawn under the victim, then a pillar of light from it.
+      chargeOrb(at.impact - 0.05);
+      tl.call(() => fx.current?.runes(new Vector3(tx, 0, tz), light, (at.impact - at.attack + 0.25) / speed), [], at.attack);
+      tl.call(() => fx.current?.pillar(new Vector3(tx, 0, tz), light), [], at.impact);
+    } else if (spell === 'quake') {
+      // The fists hit the stone; a fissure races to the defender and throws it up.
       tl.call(() => {
-        const orb = A.body.getObjectByName('Orb');
-        const fallback = new Vector3();
-        const origin = () => orb ? orb.getWorldPosition(fallback) : fallback.set(A.root.position.x + dirX * 0.25, 1.0, A.root.position.z + dirZ * 0.25);
-        fx.current?.bolt(origin, chest, light, flight / speed);
-      }, [], at.impact - flight);
+        const fists = new Vector3(A.root.position.x + dirX * 0.45, 0, A.root.position.z + dirZ * 0.45);
+        fx.current?.dust(fists);
+        if (!reduced) fx.current?.burst(new Vector3(fists.x, 0.2, fists.z), 'dust', [dirX, dirZ]);
+        fx.current?.fissure(fists, new Vector3(tx, 0, tz), '#ff9a4a', FISSURE_TIME / speed);
+        camera.shake(0.5, 0.35);
+      }, [], strikeAt);
     }
 
     // Impact: flash, burst, dust, shake, hit-flash on the defender.
     const ix = tx - dirX * 0.32, iz = tz - dirZ * 0.32;
+    const ranged = !!spell;
     tl.call(() => {
-      const hit = new Vector3(ix, 0.68, iz);
-      const flashColor = staging.flash === 'faction' ? light : staging.flash;
-      fx.current?.flash(hit, flashColor, reduced ? 0.9 : 1.7);
+      const hit = ranged ? chestNow() : new Vector3(ix, 0.68, iz);
+      const flashColor = staging.flash === 'faction' || spell === 'runes' || spell === 'beam' ? light : staging.flash;
+      fx.current?.flash(hit, flashColor, reduced ? 0.9 : spell === 'runes' ? 2.2 : 1.7);
       if (!reduced) {
-        fx.current?.burst(staging.bolt ? chest : hit, staging.burst, [dirX, dirZ], staging.burst === 'arcane' ? light : undefined);
-        if (staging.dust) fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
+        const kind = spell === 'quake' ? 'dust' : spell ? 'arcane' : staging.burst;
+        fx.current?.burst(hit, kind, [dirX, dirZ], kind === 'arcane' ? light : undefined);
+        if (staging.dust || variant.hop || spell === 'quake') fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
       }
       camera.shake(staging.shake[0], staging.shake[1]);
+      if (defeat === 'disintegrate') return;   // the unmaking has its own glow
       const flashK = { k: 1 };
       gsap.to(flashK, {
         k: 0, duration: 0.28, ease: 'power2.out',
@@ -358,34 +452,71 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       });
     }, [], at.impact);
 
-    // Knock-back, then Hit → Defeat clips (or a procedural topple), then fade.
-    const fall = at.despawn - at.reaction;
-    tl.to(D.root.position, { x: tx + dirX * staging.knockback, z: tz + dirZ * staging.knockback, duration: 0.16, ease: 'power2.out' }, at.impact);
-    let fadeStart: number, fadeLength: number;
     // A fallen bishop's orb gutters and goes dark as he slumps, before his motes rise.
-    for (const { material, base } of defenderGlow) {
+    for (const { material, base: b } of defenderGlow) {
       tl.to(material, { keyframes: [
-        { emissiveIntensity: base * 0.35, duration: 0.06 }, { emissiveIntensity: base * 1.1, duration: 0.05 },
-        { emissiveIntensity: base * 0.2, duration: 0.08 }, { emissiveIntensity: base * 0.6, duration: 0.04 },
+        { emissiveIntensity: b * 0.35, duration: 0.06 }, { emissiveIntensity: b * 1.1, duration: 0.05 },
+        { emissiveIntensity: b * 0.2, duration: 0.08 }, { emissiveIntensity: b * 0.6, duration: 0.04 },
         { emissiveIntensity: 0.02, duration: 0.3, ease: 'power2.in' },
       ] }, at.impact + 0.1);
     }
-    if (defenderClips) {
-      tl.call(() => defenderClips.play('Hit', { fade: 0.05, timeScale: speed }), [], at.impact)
-        // Skip Defeat's own recoil: Hit already sold the blow.
-        .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35, timeScale: speed }), [], at.impact + 0.2);
-      fadeLength = 0.32;
-      fadeStart = at.despawn - fadeLength;
+
+    // The defender leaves: falls (knock-back, Hit → Defeat or a topple), is thrown, or is unmade.
+    const fall = at.despawn - at.reaction;
+    let fadeStart: number, fadeLength: number, landing: number;
+    const moteColor = defeat === 'disintegrate' ? light : duel.defender.color === 'w' ? '#ffe2a8' : '#7fe9ef';
+    if (defeat === 'launch') {
+      // Thrown back and up, tumbling, gone before it comes down.
+      const flight = 0.78;
+      const throwX = tx + dirX * 1.5, throwZ = tz + dirZ * 1.5;
+      if (defenderClips) tl.call(() => defenderClips.play('Hit', { fade: 0.04, timeScale: speed }), [], at.impact);
+      tl.to(D.root.position, { x: throwX, z: throwZ, duration: flight, ease: 'power1.out' }, at.impact)
+        .to(D.root.position, { y: BASE_Y + 0.95, duration: flight * 0.45, ease: 'power2.out' }, at.impact)
+        .to(D.root.position, { y: BASE_Y + 0.35, duration: flight * 0.55, ease: 'power2.in' }, at.impact + flight * 0.45)
+        .to(D.body.rotation, { x: 1.9, z: 0.5 * (dirX >= 0 ? 1 : -1), duration: flight, ease: 'power1.out' }, at.impact);
+      fadeStart = at.impact + 0.36;
+      fadeLength = 0.4;
+      landing = at.impact + flight;
+    } else if (defeat === 'disintegrate') {
+      // Lifted off its base, it burns with the attacker's light and comes apart into motes.
+      if (defenderClips && spell !== 'beam') tl.call(() => defenderClips.play('Hit', { fade: 0.05, timeScale: speed * 0.7 }), [], at.impact);
+      tl.to(D.root.position, { y: `+=${spell === 'beam' ? 0.18 : 0.38}`, duration: 0.7, ease: 'power1.out' }, at.impact);
+      tl.to(D.body.scale, { x: 0.55, y: 1.12, z: 0.55, duration: 0.7, ease: 'power2.in' }, at.impact + 0.05);
+      const burn = { k: 0 };
+      const glowColor = new Color(light);
+      tl.to(burn, {
+        k: 1, duration: 0.45, ease: 'power2.in',
+        onUpdate: () => defenderMaterials.forEach(s => {
+          const std = s.material as MeshStandardMaterial;
+          if (std.emissive && s.emissive) std.emissive.copy(s.emissive).lerp(glowColor, burn.k).multiplyScalar(1 + burn.k * 0.6);
+        }),
+      }, at.impact);
+      if (!reduced) for (const dt of [0.12, 0.3, 0.48]) tl.call(() => fx.current?.motes(new Vector3(D.root.position.x, D.root.position.y - BASE_Y + 0.15, D.root.position.z), moteColor), [], at.impact + dt);
+      fadeStart = at.impact + 0.3;
+      fadeLength = 0.42;
+      landing = at.impact + 0.6;
     } else {
-      tl.to(D.body.rotation, { x: 0.55, duration: 0.14, ease: 'power2.out' }, at.impact)
-        .to(D.body.rotation, { x: 1.5, duration: fall * 0.6, ease: 'bounce.out' }, at.reaction)
-        .to(D.body.scale, { x: 0.9, y: 0.9, z: 0.9, duration: fall, ease: 'power1.in' }, at.reaction);
-      fadeStart = at.reaction + fall * 0.45;
-      fadeLength = fall * 0.5;
+      tl.to(D.root.position, { x: tx + dirX * staging.knockback, z: tz + dirZ * staging.knockback, duration: 0.16, ease: 'power2.out' }, at.impact);
+      if (defenderClips) {
+        tl.call(() => defenderClips.play('Hit', { fade: 0.05, timeScale: speed }), [], at.impact)
+          // Skip Defeat's own recoil: Hit already sold the blow.
+          .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35, timeScale: speed }), [], at.impact + 0.2);
+        fadeLength = 0.32;
+        fadeStart = at.despawn - fadeLength;
+        // A clip defender's knees hit the stone ~0.3 s into Defeat (started at impact + 0.2).
+        landing = at.impact + 0.5;
+      } else {
+        tl.to(D.body.rotation, { x: 0.55, duration: 0.14, ease: 'power2.out' }, at.impact)
+          .to(D.body.rotation, { x: 1.5, duration: fall * 0.6, ease: 'bounce.out' }, at.reaction)
+          .to(D.body.scale, { x: 0.9, y: 0.9, z: 0.9, duration: fall, ease: 'power1.in' }, at.reaction);
+        fadeStart = at.reaction + fall * 0.45;
+        fadeLength = fall * 0.5;
+        landing = at.reaction + fall * 0.5;
+      }
     }
     const fade = { o: 1 };
-    // The fallen piece dissolves into a few motes of its own colour.
-    if (!reduced) tl.call(() => fx.current?.motes(new Vector3(D.root.position.x, 0.12, D.root.position.z), duel.defender.color === 'w' ? '#ffe2a8' : '#7fe9ef'), [], fadeStart);
+    // The fallen piece dissolves into a few motes of its own colour (the unmade one, of the spell's).
+    if (!reduced && defeat !== 'disintegrate') tl.call(() => fx.current?.motes(new Vector3(D.root.position.x, D.root.position.y - BASE_Y + 0.12, D.root.position.z), moteColor), [], fadeStart);
     tl.call(() => defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; }), [], fadeStart)
       .to(fade, {
         o: 0, duration: fadeLength, ease: 'power1.in',
@@ -408,26 +539,47 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       defender: (): Vec3 => [D.root.position.x, 0.5, D.root.position.z],
       impact: (): Vec3 => [ix, 0.6, iz],
     };
-    const plan = duelSounds(spec.id, duel.attacker, duel.defender, {
+    const plan = duelSounds(family.id, duel.attacker, duel.defender, {
       windup: at.windup, attack: at.attack, impact: at.impact, lungeStart,
-      boltLaunch: at.impact - (reduced ? 0.08 : 0.2),
-      // A clip defender's knees hit the stone ~0.3 s into Defeat (started at impact + 0.2).
-      fall: defenderClips ? at.impact + 0.5 : at.reaction + fall * 0.5,
+      boltLaunch: spell === 'beam' ? beamStart : at.impact - (reduced ? 0.08 : 0.2),
+      fall: landing,
       fadeStart, despawn: at.despawn,
-    });
+      strike: strikeAt,
+    }, { spell, hop: !!variant.hop, through: !!variant.through, spin: !!variant.spin, defeat });
     for (const s of plan) {
       const params = s.params?.duration ? { ...s.params, duration: s.params.duration / speed } : s.params;
       tl.call(once(() => sound.play(s.name, { ...params, gain: s.gain, at: where[s.from]() })), [], Math.max(0, s.at));
     }
     tl.timeScale(speed);
 
+    // A capture that checks (or mates) slows to a crawl around the blow: timeline and clips alike.
+    const slow = reduced ? 1 : slowMotionFor(duel.san);
+    let slowmo: gsap.core.Tween | null = null;
+    const setTime = (k: number) => {
+      tl.timeScale(speed * k);
+      for (const h of [A, D]) if (h.anim) h.anim.mixer.timeScale = k;
+    };
+    if (slow < 1) {
+      tl.call(() => {
+        const k = { v: 1 };
+        slowmo = gsap.to(k, { keyframes: [
+          { v: slow, duration: 0.1, ease: 'power2.out' },
+          { v: slow, duration: 0.5 },
+          { v: 1, duration: 0.35, ease: 'power2.in' },
+        ], onUpdate: () => setTime(k.v) });
+      }, [], Math.max(0, at.impact - 0.14));
+    }
+
     return () => {
       tl.kill();
+      slowmo?.kill();
+      for (const h of [A, D]) if (h.anim) h.anim.mixer.timeScale = 1;
+      useUiStore.getState().setDuelTitle(null);
       // Skipped or cancelled: cut what is still ringing (a natural end has nothing left to cut).
       if (!completed) sound.release(0.08);
       fx.current?.stopTrails();
       // The attacking bishop's orb always settles back to its own glow.
-      for (const { material, base } of attackerGlow) gsap.to(material, { emissiveIntensity: base, duration: 0.2, overwrite: true });
+      for (const { material, base: b } of attackerGlow) gsap.to(material, { emissiveIntensity: b, duration: 0.2, overwrite: true });
       const s = store();
       const committed = s.history.length === historyLength + 1 && s.history.at(-1) === duel.san;
       if (!committed) {

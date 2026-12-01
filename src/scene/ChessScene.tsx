@@ -9,9 +9,11 @@ import { replayGame, useGameStore } from '../chess/store';
 import { BattleDirector } from '../combat/BattleDirector';
 import { BattleFx, type BattleFxApi } from '../combat/vfx/BattleFx';
 import { GameOverDirector } from '../combat/GameOverDirector';
+import { CastleDirector } from '../combat/CastleDirector';
 import { ActorLayer } from './Actors';
 import { Board, SURFACE_Y, type LegalTarget } from './Board';
 import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
+import { BASE_Y } from './motion';
 import { actorRegistry, camera as lens, type Vec3 } from './sceneBus';
 import { framingFor } from './characters/registry';
 import { QA_HOOKS } from '../debug';
@@ -138,6 +140,22 @@ function DebugBridge() {
       const all = actorRegistry.all();
       return { hidden: all.filter(h => !h.root.visible).map(h => h.actor.square), total: all.length };
     },
+    /** Actors not standing exactly on their square, upright and opaque (after a duel or an undo). */
+    misplaced() {
+      return actorRegistry.all().map(h => {
+        const [x, , z] = squareToWorld(h.actor.square);
+        const why: string[] = [];
+        if (Math.hypot(h.root.position.x - x, h.root.position.z - z) > 0.03) why.push('off-square');
+        if (Math.abs(h.root.position.y - BASE_Y) > 0.02) why.push('height');
+        if (Math.abs(h.body.rotation.x) + Math.abs(h.body.rotation.z) > 0.02) why.push('tilted');
+        if (Math.abs(h.body.scale.x - 1) > 0.02 || Math.abs(h.body.scale.y - 1) > 0.02) why.push('scaled');
+        if (!h.root.visible) why.push('hidden');
+        let faded = false;
+        h.body.traverse(o => { const m = (o as { material?: { opacity: number } }).material; if (m && !Array.isArray(m) && m.opacity < 0.99) faded = true; });
+        if (faded) why.push('faded');
+        return { square: h.actor.square, type: h.actor.type, why, at: [h.root.position.x, h.root.position.y, h.root.position.z].map(v => +v.toFixed(2)) };
+      }).filter(r => r.why.length);
+    },
     squareToScreen(square: Square, y = SURFACE_Y) {
       const [x, , z] = squareToWorld(square);
       const v = new Vector3(x, y, z).project(camera);
@@ -212,6 +230,7 @@ function Battlefield() {
     <BattleFx ref={fx} />
     {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} fx={fx} />}
     <GameOverDirector snapshot={snapshot} />
+    <CastleDirector snapshot={snapshot} />
     <CameraRig locked={!!duel} selectedPoint={selectedPoint} side={mode.kind === 'cpu' ? mode.human : 'w'} />
     <AudioSpatializer />
     {QA_HOOKS && <DebugBridge />}

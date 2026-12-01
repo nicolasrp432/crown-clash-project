@@ -165,6 +165,7 @@ export function GameUI() {
   const ending = useGameStore(s => s.ending);
   const menu = useUiStore(s => s.menu);
   const setMenu = useUiStore(s => s.setMenu);
+  const duelTitle = useUiStore(s => s.duelTitle);
   const game = useMemo(() => replayGame(history), [history]);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
   /** Phone layout: the panel is a bottom sheet over the board, closed by default. */
@@ -210,7 +211,7 @@ export function GameUI() {
         <ChessScene/>
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
-        {duel && <div className="battle-badge">⚔ CINEMATIC BATTLE</div>}
+        {duel && <div className="battle-badge">⚔ {duelTitle ?? 'Duelo'}</div>}
         {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{FACTION_NAME[turn]} medita</div>}
         {ending && dismissed !== ending && !menu && <EndingDialog ending={ending} mode={mode} onNewGame={reset} onUndo={undo} onMenu={() => setMenu(true)} onClose={() => setDismissed(ending)} />}
         {promotion && <PromotionDialog onChoose={choosePromotion} onCancel={cancelPromotion} />}
