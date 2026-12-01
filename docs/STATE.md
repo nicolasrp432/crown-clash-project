@@ -21,6 +21,9 @@ Actualizado: 2026-12-01 (móvil rehecho en F7; F9 duelos vivos: 12 variantes de 
 | F7 Móvil y rendimiento | 🟡 móvil rehecho y verificado en emulación (CC-071); falta medir en Android e iOS reales |
 | F9 Duelos vivos | ✅ 15 variantes (4 con clips nuevos de Blender) y escenas de al paso, enroque y promoción |
 | F10 Pantallas de producción | ✅ carga, español, ajustes nuevos, rendirse y tablas, confirmaciones, ayuda y créditos, instalable |
+| F11 Perfiles | ✅ perfiles locales con `/login` y `/logout`; ajustes, partida y récord por perfil |
+| F12 Piezas clásicas | ✅ juego Staunton sin personajes ni duelos, sin descargar modelos |
+| F13 Escenarios | ✅ sistema de escenarios y la Estación orbital |
 | F8 En línea | 📝 propuesta en `docs/ONLINE_PLAN.md` y ADR-0008; espera decisiones y autorización |
 
 ## F2: El Recluta (hechos demostrados)
@@ -505,3 +508,11 @@ Próxima acción:
 - **Revisión visual:** visor del juego de frente y de perfil (`viewer --side`, nuevo) y duelos completos. Hoja: `docs/review/f9-new-clips.jpg`.
 - **Variantes:** «Embestida» (solo peón), «Tajo real» (solo rey) y «Roca» (gólem). «Círculo rúnico» usa ahora `Cast`. La variante se elige por tipo de pieza y no se repite seguida para la misma pieza.
 - **Verificado:** `variants --undo` (15 variantes, 45 deshacer a mitad de duelo), `kingduel`, `rookduel`, `bishopduel`, `castle`, `promotion`; 96 tests; build.
+
+## F11–F13: perfiles, piezas clásicas y escenarios (2026-12-02)
+
+- **Perfiles (QA `profiles`, escritorio y móvil, 14 comprobaciones):** crear desde `/login`; los ajustes y la partida de cada perfil son suyos; la victoria contra el Soldado se cuenta; `/logout` limpia el tablero y devuelve los ajustes del invitado; abrir `/logout` o `/` directamente funciona (servidor de Vite; en producción depende de `vercel.json`). 5 tests nuevos (con un `localStorage` en memoria).
+- **Piezas clásicas (QA `classic`):** deshacer a mitad de captura deja ambas piezas en su casilla; tras la captura nada queda fuera de sitio; el rey mateado queda tumbado y se levanta al deshacer; **0 GLB descargados** al arrancar en modo clásico y sin pantalla de carga.
+- **Escenarios (QA `scenes`, escritorio y móvil):** duelos con personajes en la estación sin piezas fuera de sitio; deshacer a mitad del teletransporte; llamadas de dibujo 314 en el Reino y 331 en la estación (SwiftShader, vista general).
+- **Regresiones:** `variants` (15) y `variants --undo`, `screens`, `phone --mobile`, `mate`, `cpu`, `castle`, `promotion`; 104 tests; build.
+- **No verificado:** las rutas `/login` y `/logout` en el despliegue real (dependen de que el hosting sea Vercel o acepte `vercel.json`); escucha real de los sonidos nuevos (`place`, `topple`, `dock`, `derez`); FPS de la estación en móviles reales.

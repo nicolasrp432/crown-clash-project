@@ -131,6 +131,34 @@ Objetivo: que dos capturas seguidas no se vean iguales y que las jugadas especia
 | CC-124 | «Cómo se juega» (reglas y controles) y créditos. |
 | CC-125 | Instalable en el móvil (manifiesto e iconos) para jugar a pantalla completa. |
 
+### F11 — Perfiles en el dispositivo — ✅ HECHA 2026-12-02
+
+| ID | Entrega |
+|---|---|
+| CC-130 | Varios jugadores en el mismo navegador: nombre, emblema y color; cada perfil con sus ajustes, su partida guardada y su historial contra cada nivel. El invitado conserva los datos de antes. |
+| CC-131 | `/login` (elegir, crear o editar un perfil, o jugar como invitado) y `/logout` (cierra la sesión y vuelve a `/login`). Reescrituras en `vercel.json`. |
+
+Sin contraseña y sin servidor: no es una cuenta. Las cuentas entre dispositivos son F8 y necesitan autorización para la nube.
+
+### F12 — Piezas clásicas — ✅ HECHA 2026-12-02
+
+| ID | Entrega |
+|---|---|
+| CC-140 | Ajustes › Piezas: «Personajes» o «Clásicas». Juego Staunton torneado (perfiles de torno, caballo recortado de una silueta), sin personajes ni duelos y sin descargar ningún modelo. |
+| CC-141 | Movimiento «a mano»: se levanta, se desliza y se apoya con un golpe de madera; el caballo salta. La captura derriba la pieza en el tablero; en el mate, el rey se tumba. |
+
+### F13 — Escenarios — ✅ HECHA 2026-12-02 (primer escenario nuevo)
+
+| ID | Entrega |
+|---|---|
+| CC-150 | Sistema de escenarios (`src/scene/themes.ts`): luz, tablero, marco, colores de las marcas, acabado y sonidos de las piezas clásicas, y decorado. Ajustes › Escenario. |
+| CC-151 | **Estación orbital:** cubierta de acero con juntas de luz, estrellas, un gigante gaseoso, anillos holográficos y una rejilla bajo la plataforma. Una onda de luz recorre la cubierta tras cada jugada; las piezas clásicas se acoplan con un chasquido magnético y las capturadas se teletransportan en una columna de luz. |
+
+**Siguiente, si se quiere (propuesta):**
+- **Ejército de ciencia ficción** (Blender por script, sin IA de pago): seis robots o mechas con los mismos clips que los personajes actuales (Idle, Move, Attack, Hit, Defeat, Victory), para que los duelos en la estación tengan sus propios protagonistas y armas (láser, escudos de energía). Es el trabajo más caro: unas dos sesiones por pieza, como en F2.
+- **Más escenarios** con el mismo sistema: cada uno es una entrada en `themes.ts` más su decorado (por ejemplo, un bosque encantado o una fragua volcánica).
+- **Duelos según el escenario:** que los VFX de los duelos (destello, chispas, rayo) tomen los colores del escenario.
+
 ## Fuera del MVP (no gastar recursos)
 
 Rankings y emparejamiento con desconocidos (el juego en línea con amigos pasa a F8, propuesto), modo sin conexión (service worker), monetización, órbita libre de cámara, botón de reclamación FIDE, fallback 2D, 36 coreografías únicas por pareja (F9 da variedad por familia y por contexto, no por pareja), física de combate, música compuesta (opcional al final si sobra tiempo), generación de modelos en runtime.

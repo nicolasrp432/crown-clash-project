@@ -88,6 +88,28 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 | CC-124 | Hecho | — | `src/ui/MenuPages.tsx` | «Cómo se juega» (piezas, especiales, controles) y créditos con licencias y privacidad |
 | CC-125 | Hecho | — | `public/manifest.webmanifest`, `public/icons/` | instalable en el móvil a pantalla completa; iconos dibujados por script. Sin modo sin conexión (fuera del alcance) |
 
+## F11 — Perfiles
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-130 | Hecho | 021 | `src/profiles.ts`, `settings.ts`, `chess/persist.ts`, store (`gameId`) | perfiles locales (máx. 8) con ajustes, partida y récord por nivel; el invitado usa las claves de siempre; el resultado se cuenta una vez por partida; borrar un perfil borra todo lo suyo |
+| CC-131 | Hecho | 130 | `src/ui/router.ts`, `ProfileScreen.tsx`, `StartMenu.tsx`, `vercel.json` | `/login` y `/logout` con la API de historial; al abrir el juego con perfiles y sin sesión pregunta quién juega |
+
+## F12 — Piezas clásicas
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-140 | Hecho | 020 | `src/scene/ClassicPiece.tsx`, `Actors.tsx`, `settings.ts`, `LoadingScreen.tsx` | juego Staunton sin personajes; sin duelos (`battleModeOf`); sin descargas de GLB |
+| CC-141 | Hecho | 140 | `motion.ts` (`classicTravel`, `topple`), `BattleDirector.tsx`, `GameOverDirector.tsx`, `sfx.ts` | levantar, deslizar y apoyar; captura derribada; rey tumbado en el mate; deshacer a mitad lo deja todo en su sitio |
+
+## F13 — Escenarios
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-150 | Hecho | — | `src/scene/themes.ts`, `useTheme.ts`, `Board.tsx`, `ChessScene.tsx` | el escenario decide luz, tablero, marco, marcas, piezas clásicas y sonidos; Reino idéntico a antes |
+| CC-151 | Hecho | 150 | `Decor.tsx`, `textures.ts` | Estación orbital: cubierta, estrellas, planeta, anillos, rejilla, onda de luz, acoplar y teletransportar; +17 llamadas de dibujo |
+| CC-152 | Propuesta | 151 | `tools/blender/pieces/` | ejército de ciencia ficción con los clips del contrato |
+
 ## F7 — Rendimiento y entrega
 
 | ID | Estado | Depende | Archivos | Aceptación |
