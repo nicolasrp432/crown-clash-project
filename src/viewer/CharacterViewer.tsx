@@ -6,7 +6,7 @@ import { CharacterModel } from '../scene/characters/CharacterModel';
 import type { CharacterAnimator, ClipName } from '../scene/characters/CharacterAnimator';
 import { CHARACTER_ASSETS } from '../scene/characters/registry';
 
-const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Hit', 'Defeat', 'Victory', 'Check'];
+const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Hit', 'Defeat', 'Victory', 'Check', 'Bash', 'Cleave', 'Throw', 'Cast'];
 
 /**
  * Dev-only animation viewer: `/?viewer=pawn`, `/?viewer=king`. Both factions side by side, every clip on demand,
@@ -17,6 +17,8 @@ export function CharacterViewer({ type }: { type: PieceSymbol }) {
   const animators = useRef<(CharacterAnimator | null)[]>([null, null]);
   const [clip, setClip] = useState<ClipName>('Idle');
   const [ready, setReady] = useState(0);
+  /** Extra yaw for profile views in QA (0 = both face the camera). */
+  const [turn, setTurn] = useState(0);
 
   useEffect(() => {
     const w = window as unknown as { __cc?: Record<string, unknown> };
@@ -27,6 +29,7 @@ export function CharacterViewer({ type }: { type: PieceSymbol }) {
         clips: () => animators.current[0] ? CLIPS.filter(c => animators.current[0]!.has(c)) : [],
         manifest: () => asset?.manifest.clips ?? {},
         pose: (name: ClipName, t: number) => animators.current.every(a => a?.pose(name, t)),
+        turn: (rad: number) => setTurn(rad),
         play: (name: ClipName) => { animators.current.forEach(a => { a?.resume(); a?.play(name); }); setClip(name); },
       },
     };
@@ -65,7 +68,7 @@ export function CharacterViewer({ type }: { type: PieceSymbol }) {
         </Environment>
         <Suspense fallback={null}>
           {(['w', 'b'] as const).map((color, i) => (
-            <group key={color} position={[i === 0 ? -0.45 : 0.45, 0, 0]} rotation={[0, Math.PI, 0]}>
+            <group key={color} position={[i === 0 ? -0.45 : 0.45, 0, 0]} rotation={[0, Math.PI + turn, 0]}>
               <CharacterModel asset={asset} color={color} onAnimator={a => { animators.current[i] = a; setReady(animators.current.filter(Boolean).length); }} />
             </group>
           ))}

@@ -32,6 +32,13 @@ export type BattleFxApi = {
   pillar: (at: Vector3, color: string) => void;
   /** F9 — a glowing fissure racing over the stone from `from` to `to` in `duration` s, throwing up dust. */
   fissure: (from: Vector3, to: Vector3, color: string, duration: number) => void;
+  /**
+   * CC-116 — a boulder held at `hold()` (the golem's fist) for `holdFor` s, then thrown on an arc to
+   * `to` in `flight` s, where it bursts into stone dust.
+   */
+  boulder: (hold: () => Vector3, holdFor: number, to: Vector3, flight: number) => void;
+  /** Drops a held or flying boulder (a skipped or cancelled duel). */
+  stopBoulder: () => void;
 };
 
 /** The mounted FX, for scenes outside a duel (the promotion's transformation). */
@@ -104,6 +111,8 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
   const pillarState = useRef({ born: -1 });
   const crack = useRef<Mesh>(null);
   const crackState = useRef({ born: -1, duration: 0, from: new Vector3(), to: new Vector3(), lastPuff: 0, color: '#ff9a4a' });
+  const rock = useRef<Mesh>(null);
+  const rockState = useRef({ born: -1, holdFor: 0, flight: 0.4, hold: () => new Vector3(), from: new Vector3(), to: new Vector3(), landed: true });
   const trailState = useRef({ active: false, stoppedAt: -1, segments: [] as { bone: Object3D; from: number; to: number }[], samples: [[], []] as Vector3[][][], color: new Color(), strength: 0.5 });
 
   const spawn = (at: Vector3, count: number, make: (p: Particle, i: number) => void, color: string) => {
@@ -204,6 +213,10 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         (m.material as MeshBasicMaterial).color.set(color);
       }
     },
+    boulder(hold, holdFor, to, flight) {
+      rockState.current = { born: now(), holdFor: Math.max(0, holdFor), flight: Math.max(0.1, flight), hold, from: new Vector3(), to: to.clone(), landed: false };
+    },
+    stopBoulder() { rockState.current.landed = true; if (rock.current) rock.current.visible = false; },
     fissure(from, to, color, duration) {
       crackState.current = { born: now(), duration: Math.max(0.1, duration), from: from.clone().setY(0.163), to: to.clone().setY(0.163), lastPuff: 0, color };
       const c = crack.current;
@@ -357,6 +370,32 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         }
       }
     }
+    // Boulder: rides the fist, then flies on an arc and bursts where it lands.
+    const rk = rock.current, rks = rockState.current;
+    if (rk) {
+      const age = rks.born > 0 ? t - rks.born : -1;
+      rk.visible = !rks.landed && age >= 0;
+      if (rk.visible) {
+        if (age < rks.holdFor) {
+          rk.position.copy(rks.hold());
+          rks.from.copy(rk.position);
+        } else {
+          const k = Math.min(1, (age - rks.holdFor) / rks.flight);
+          rk.position.lerpVectors(rks.from, rks.to, k);
+          rk.position.y += Math.sin(Math.PI * k) * (0.5 + 0.25 * rks.from.distanceTo(rks.to));
+          rk.rotation.x += 0.25; rk.rotation.z += 0.17;
+          if (k >= 1) {
+            rks.landed = true;
+            rk.visible = false;
+            spawn(rks.to, 14, p => {
+              const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.3;
+              p.v.set(Math.cos(a) * sp, 0.8 + Math.random() * 1.6, Math.sin(a) * sp);
+              p.g = 5.5; p.life = 0.6 + Math.random() * 0.3; p.s0 = 0.1; p.s1 = 0.03;
+            }, '#a08868');
+          }
+        }
+      }
+    }
     // Weapon trails: sample the blade each frame, fade by age, collapse after stop.
     const ts = trailState.current;
     const fading = !ts.active && ts.stoppedAt > 0 && t - ts.stoppedAt < 0.2;
@@ -431,6 +470,10 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
       <mesh ref={pillarOuter} visible={false} renderOrder={10} frustumCulled={false}>
         <cylinderGeometry args={[0.3, 0.5, 2.6, 20, 1, true]} />
         <meshBasicMaterial map={shaftTex} color="#5fe3ea" transparent depthWrite={false} blending={AdditiveBlending} side={DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh ref={rock} visible={false} castShadow>
+        <dodecahedronGeometry args={[0.15, 0]} />
+        <meshStandardMaterial color="#8a7c68" roughness={0.95} flatShading />
       </mesh>
       <mesh ref={crack} visible={false} renderOrder={8}>
         <planeGeometry args={[1, 0.42]} />

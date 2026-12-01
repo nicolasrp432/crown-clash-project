@@ -32,7 +32,7 @@ export type DuelTimes = {
 
 /** What the staging variant (F9) changes in the sound plan. */
 export type DuelFlavour = {
-  spell?: 'bolt' | 'beam' | 'runes' | 'quake';
+  spell?: 'bolt' | 'beam' | 'runes' | 'quake' | 'boulder';
   hop?: boolean;
   through?: boolean;
   spin?: boolean;
@@ -55,6 +55,12 @@ export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: 
     add(t.attack, 'arcaneCharge', 'defender', { color: attacker.color, duration: Math.max(0.2, t.impact - t.attack) });
     add(t.impact, 'arcaneImpact', 'impact', { color: attacker.color }, 1.2);
     add(t.impact + 0.02, 'smash', 'impact', undefined, 0.35);
+  } else if (v.spell === 'boulder') {
+    // The rock torn from the ground, the heave, the throw's whoosh, and the crash on the defender.
+    const release = t.strike ?? t.impact;
+    add(t.windup, 'golemWindup', 'attacker', { duration: Math.max(0.2, release - t.windup) });
+    add(release - 0.05, 'swing', 'attacker', undefined, 1.2);
+    add(t.impact, 'smash', 'impact');
   } else if (v.spell === 'quake') {
     // Fists on the stone, the fissure's rumble, the ground erupting under the defender.
     const strike = t.strike ?? t.impact;

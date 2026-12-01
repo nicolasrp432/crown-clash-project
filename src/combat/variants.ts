@@ -7,7 +7,7 @@ import type { CameraPlan } from './families';
  * character clips — another camera plan, another path, another spell, another way to fall — so two
  * captures in a row rarely look the same. Pure data plus a deterministic picker (testable, no three).
  */
-export type Spell = 'bolt' | 'beam' | 'runes' | 'quake';
+export type Spell = 'bolt' | 'beam' | 'runes' | 'quake' | 'boulder';
 
 /** How the defender leaves the board. */
 export type DefeatStyle =
@@ -42,21 +42,28 @@ export type DuelVariant = {
   ambush?: boolean;
   /** Only picked in this context (never at random). */
   context?: 'en-passant';
+  /** Its own attack clip (CC-116) instead of `Attack`; falls back to `Attack` if the model lacks it. */
+  clip?: 'Bash' | 'Cleave' | 'Throw' | 'Cast';
+  /** Only these pieces of the family stage it (the shield bash needs a shield). */
+  pieces?: readonly PieceSymbol[];
 };
 
 export const VARIANTS: readonly DuelVariant[] = [
   { id: 'strike', family: 'light-melee', name: 'Estocada', defeat: 'fall' },
   { id: 'leap', family: 'light-melee', name: 'Salto', standoff: 1.3, hop: 0.42, charge: 0.12, camera: 'low', defeat: 'launch' },
+  { id: 'shield-bash', family: 'light-melee', name: 'Embestida', clip: 'Bash', pieces: ['p'], camera: 'low', defeat: 'launch' },
+  { id: 'royal-cleave', family: 'light-melee', name: 'Tajo real', clip: 'Cleave', pieces: ['k'], charge: 0.15, camera: 'low', defeat: 'fall' },
   { id: 'ambush', family: 'light-melee', name: 'Al paso', camera: 'low', ambush: true, defeat: 'fall', context: 'en-passant' },
 
   { id: 'bolt', family: 'arcane', name: 'Rayo arcano', spell: 'bolt', defeat: 'fall' },
   { id: 'beam', family: 'arcane', name: 'Haz de levitación', spell: 'beam', charge: 0.45, defeat: 'disintegrate' },
-  { id: 'runes', family: 'arcane', name: 'Círculo rúnico', spell: 'runes', charge: 0.4, standoff: 1.7, camera: 'wide', defeat: 'disintegrate' },
+  { id: 'runes', family: 'arcane', name: 'Círculo rúnico', spell: 'runes', clip: 'Cast', charge: 0.4, standoff: 1.7, camera: 'wide', defeat: 'disintegrate' },
 
   { id: 'charge', family: 'mounted-charge', name: 'Carga', defeat: 'fall' },
   { id: 'ride-by', family: 'mounted-charge', name: 'Pasada', runUp: 0.95, through: 1.2, defeat: 'launch' },
 
   { id: 'hammer', family: 'heavy-smash', name: 'Martillazo', defeat: 'fall' },
+  { id: 'boulder', family: 'heavy-smash', name: 'Roca', spell: 'boulder', clip: 'Throw', standoff: 2.4, camera: 'wide', charge: 0.6, defeat: 'launch' },
   { id: 'quake', family: 'heavy-smash', name: 'Terremoto', spell: 'quake', standoff: 2.2, camera: 'wide', charge: 0.3, defeat: 'launch' },
 
   { id: 'combo', family: 'queen-finisher', name: 'Combinación', defeat: 'fall' },
@@ -69,9 +76,9 @@ export function variantById(id: string): DuelVariant {
   return v;
 }
 
-/** The variants a family picks from at random (context-only ones excluded). */
-export function variantsOf(family: ChoreographyId): DuelVariant[] {
-  return VARIANTS.filter(v => v.family === family && !v.context);
+/** The variants a piece picks from at random (context-only ones excluded). */
+export function variantsOf(family: ChoreographyId, piece?: PieceSymbol): DuelVariant[] {
+  return VARIANTS.filter(v => v.family === family && !v.context && (!piece || !v.pieces || v.pieces.includes(piece)));
 }
 
 /** FNV-1a: a small stable hash, so the same capture always gets the same variant. */
@@ -94,7 +101,7 @@ export type CaptureFacts = {
 
 /** The variant a capture would get by its seed alone. */
 function seeded(c: CaptureFacts): DuelVariant {
-  const list = variantsOf(choreographyFor(c.attacker).id);
+  const list = variantsOf(choreographyFor(c.attacker).id, c.attacker);
   return list[hash(`${c.ply}:${c.from}${c.to}:${c.san}`) % list.length];
 }
 
@@ -106,9 +113,10 @@ export function pickVariant(capture: CaptureFacts, earlier: readonly CaptureFact
   if (capture.enPassant && capture.attacker === 'p') return variantById('ambush');
   const family = choreographyFor(capture.attacker).id;
   const pick = seeded(capture);
-  const previous = [...earlier].reverse().find(c => c.ply < capture.ply && !c.enPassant && choreographyFor(c.attacker).id === family);
+  // Never the same staging twice running for the same kind of piece.
+  const previous = [...earlier].reverse().find(c => c.ply < capture.ply && !c.enPassant && c.attacker === capture.attacker);
   if (!previous || pickVariant(previous, earlier).id !== pick.id) return pick;
-  const list = variantsOf(family);
+  const list = variantsOf(family, capture.attacker);
   return list[(list.indexOf(pick) + 1) % list.length];
 }
 

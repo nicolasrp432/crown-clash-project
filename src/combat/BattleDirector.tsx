@@ -8,7 +8,7 @@ import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMoti
 import { BASE_Y, buildTravel, once } from '../scene/motion';
 import { CAMERA_FOV } from '../scene/CameraRig';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
-import { impactTime } from '../scene/characters/registry';
+import { clipMarker, impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
 import { capturesIn, pickVariant, slowMotionFor, variantById, VARIANTS } from './variants';
 import { useUiStore } from '../ui/uiStore';
@@ -199,6 +199,8 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
 
 /** Seconds the quake's fissure takes to race from the golem's fists to the defender. */
 const FISSURE_TIME = 0.42;
+/** Seconds the golem's boulder flies. */
+const BOULDER_FLIGHT = 0.42;
 
 export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: ActorSnapshot; fx: RefObject<BattleFxApi | null> }) {
   const size = useThree(s => s.size);
@@ -290,8 +292,11 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const afterImpact = defeat === 'launch' ? 0.8 : defeat === 'disintegrate' ? 0.78 : defenderClips ? DEFEAT_HOLD : 0;
     const schedule = buildCueSchedule(spec, approach, 1, afterImpact);
     const at = Object.fromEntries(schedule.map(c => [c.cue, c.at])) as Record<(typeof schedule)[number]['cue'], number>;
-    // The moment the attacker's blow lands: on the defender, or on the stone for the quake.
-    const strikeAt = spell === 'quake' ? at.impact - FISSURE_TIME : at.impact;
+    // The moment the attacker's blow lands: on the defender, on the stone for the quake, or the
+    // boulder leaving the golem's fist.
+    const strikeAt = spell === 'quake' ? at.impact - FISSURE_TIME : spell === 'boulder' ? at.impact - BOULDER_FLIGHT : at.impact;
+    // The variant's own attack clip (shield bash, cleave, throw, cast) if this model has it.
+    const clipName = variant.clip && A.anim?.has(variant.clip) ? variant.clip : 'Attack';
     const lungeStart = staging.lungeLead === null ? at.attack : Math.max(at.attack, strikeAt - staging.lungeLead);
 
     // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
@@ -363,10 +368,11 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const light = ARCANE_LIGHT[attackerColor];
     let clipStart = at.attack;
     if (attackClips) {
-      // Start Attack so its authored contact frame lands exactly on the blow.
-      const contact = impactTime(duel.attacker.type) ?? attackClips.duration('Attack') * 0.4;
+      // Start the clip so its authored contact (or release) frame lands exactly on the blow.
+      const contact = (clipName === 'Attack' ? impactTime(duel.attacker.type) : clipMarker(duel.attacker.type, clipName, spell === 'boulder' ? 'release' : 'impact'))
+        ?? attackClips.duration(clipName) * 0.4;
       clipStart = Math.max(at.windup, strikeAt - contact);
-      tl.call(() => attackClips.play('Attack', { fade: 0.1, timeScale: speed }), [], clipStart);
+      tl.call(() => attackClips.play(clipName, { fade: 0.1, timeScale: speed }), [], clipStart);
     } else {
       tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
         .to(A.body.scale, { x: 1.05, y: 0.92, z: 1.05, duration: windup, ease: 'power2.out' }, at.windup)
@@ -375,7 +381,9 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     }
 
     // Weapon trails on the blow itself (blades, the lance thrust, the golem's fists), never the windup.
-    const trailSpecs = attackClips && !reduced ? TRAILS[duel.attacker.type] ?? [] : [];
+    // (Not for the shield bash, the throw or the cast: no blade sweeps there.)
+    const bladeless = clipName === 'Bash' || clipName === 'Throw' || clipName === 'Cast';
+    const trailSpecs = attackClips && !reduced && !bladeless ? TRAILS[duel.attacker.type] ?? [] : [];
     if (trailSpecs.length) {
       const lead = Math.max(...trailSpecs.map(t => t.lead));
       // The blade dance trails through the whole whirl.
@@ -419,6 +427,16 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       chargeOrb(at.impact - 0.05);
       tl.call(() => fx.current?.runes(new Vector3(tx, 0, tz), light, (at.impact - at.attack + 0.25) / speed), [], at.attack);
       tl.call(() => fx.current?.pillar(new Vector3(tx, 0, tz), light), [], at.impact);
+    } else if (spell === 'boulder') {
+      // A boulder torn from the ground rides the golem's fist from the grab, then flies at the defender.
+      const grab = attackClips && clipName === 'Throw' ? clipStart + (clipMarker(duel.attacker.type, 'Throw', 'grab') ?? 0.3) : strikeAt - 0.5;
+      tl.call(() => {
+        const fist = A.body.getObjectByName('Hand_R');
+        const p = new Vector3();
+        const hold = () => fist ? fist.getWorldPosition(p) : p.set(A.root.position.x + dirX * 0.3, 1.1, A.root.position.z + dirZ * 0.3);
+        if (!reduced) fx.current?.burst(new Vector3(A.root.position.x + dirX * 0.4, 0.2, A.root.position.z + dirZ * 0.4), 'dust', [dirX, dirZ]);
+        fx.current?.boulder(hold, (strikeAt - grab) / speed, chestNow(), BOULDER_FLIGHT / speed);
+      }, [], grab);
     } else if (spell === 'quake') {
       // The fists hit the stone; a fissure races to the defender and throws it up.
       tl.call(() => {
@@ -435,15 +453,15 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const ranged = !!spell;
     tl.call(() => {
       const hit = ranged ? chestNow() : new Vector3(ix, 0.68, iz);
-      const flashColor = staging.flash === 'faction' || spell === 'runes' || spell === 'beam' ? light : staging.flash;
+      const flashColor = spell === 'boulder' ? '#ffc98a' : staging.flash === 'faction' || spell === 'runes' || spell === 'beam' ? light : staging.flash;
       fx.current?.flash(hit, flashColor, reduced ? 0.9 : spell === 'runes' ? 2.2 : 1.7);
       if (!reduced) {
-        const kind = spell === 'quake' ? 'dust' : spell ? 'arcane' : staging.burst;
+        const kind = spell === 'quake' || spell === 'boulder' ? 'dust' : spell ? 'arcane' : staging.burst;
         fx.current?.burst(hit, kind, [dirX, dirZ], kind === 'arcane' ? light : undefined);
-        if (staging.dust || variant.hop || spell === 'quake') fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
+        if (staging.dust || variant.hop || spell === 'quake' || spell === 'boulder') fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
       }
       camera.shake(staging.shake[0], staging.shake[1]);
-      buzz(spell === 'quake' || family.id === 'heavy-smash' ? 'heavy' : 'impact');
+      buzz(family.id === 'heavy-smash' ? 'heavy' : 'impact');
       if (defeat === 'disintegrate') return;   // the unmaking has its own glow
       const flashK = { k: 1 };
       gsap.to(flashK, {
@@ -581,6 +599,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       // Skipped or cancelled: cut what is still ringing (a natural end has nothing left to cut).
       if (!completed) sound.release(0.08);
       fx.current?.stopTrails();
+      fx.current?.stopBoulder();
       // The attacking bishop's orb always settles back to its own glow.
       for (const { material, base: b } of attackerGlow) gsap.to(material, { emissiveIntensity: b, duration: 0.2, overwrite: true });
       const s = store();
