@@ -164,15 +164,19 @@ const scenarios = {
     const missing = Object.keys(manifest).filter(c => !available.includes(c));
     if (missing.length) throw new Error(`clips in the manifest but not in the browser: ${missing}`);
     const round3 = x => Math.round(x * 1000) / 1000;
-    const poses = Object.fromEntries(Object.entries(manifest).map(([clip, { duration, impactTime }]) => [clip,
-      clip === 'Attack' && impactTime !== undefined ? [round3(impactTime * 0.5), impactTime, round3(impactTime + (duration - impactTime) * 0.35)]
+    const poses = Object.fromEntries(Object.entries(manifest).map(([clip, { duration, impactTime, grabTime, releaseTime }]) => [clip,
+      releaseTime !== undefined ? [round3(grabTime ?? releaseTime * 0.4), round3(releaseTime - 0.2), releaseTime]
+      : impactTime !== undefined ? [round3(impactTime * 0.5), impactTime, round3(impactTime + (duration - impactTime) * 0.35)]
         : clip === 'Defeat' ? [round3(duration * 0.35), round3(duration * 0.7), duration]
           : [round3(duration * 0.3), round3(duration * 0.65)]]));
-    for (const [clip, times] of Object.entries(poses)) for (const t of times) {
+    const onlyClips = flag('--clip', null)?.split(',');
+    // --side: profile view (the miniatures turn a quarter, facing screen right), to judge reach and blade angles.
+    if (args.includes('--side')) { await evaluate('window.__cc.viewer.turn(-Math.PI / 2)'); await sleep(300); }
+    for (const [clip, times] of Object.entries(poses)) for (const t of onlyClips && !onlyClips.includes(clip) ? [] : times) {
       const ok = await evaluate(`window.__cc.viewer.pose(${JSON.stringify(clip)}, ${t})`);
       if (!ok) throw new Error(`clip ${clip} could not be posed in the browser`);
       await sleep(250);
-      await shot(`viewer-${clip.toLowerCase()}-${String(Math.round(t * 1000)).padStart(4, '0')}`);
+      await shot(`viewer-${clip.toLowerCase()}${args.includes('--side') ? '-side' : ''}-${String(Math.round(t * 1000)).padStart(4, '0')}`);
     }
   },
   async check() {
@@ -630,6 +634,8 @@ const scenarios = {
       ['strike', [['e2', 'e4'], ['d7', 'd5']], ['e4', 'd5']],
       ['leap', [['e2', 'e4'], ['d7', 'd5']], ['e4', 'd5']],
       ['ambush', [['e2', 'e4'], ['a7', 'a6'], ['e4', 'e5'], ['d7', 'd5']], ['e5', 'd6']],
+      ['shield-bash', [['e2', 'e4'], ['d7', 'd5']], ['e4', 'd5']],
+      ['royal-cleave', [['e2', 'e4'], ['d7', 'd5'], ['e1', 'e2'], ['d5', 'e4'], ['e2', 'e3'], ['a7', 'a6']], ['e3', 'e4']],
       ['bolt', [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['a7', 'a6']], ['c4', 'f7']],
       ['beam', [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['a7', 'a6']], ['c4', 'f7']],
       ['runes', [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['a7', 'a6']], ['c4', 'f7']],
@@ -637,6 +643,7 @@ const scenarios = {
       ['ride-by', [['b1', 'c3'], ['d7', 'd5']], ['c3', 'd5']],
       ['hammer', [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']], ['h1', 'h6']],
       ['quake', [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']], ['h1', 'h6']],
+      ['boulder', [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']], ['h1', 'h6']],
       ['combo', [['e2', 'e4'], ['d7', 'd5'], ['d1', 'f3'], ['a7', 'a6']], ['f3', 'f7']],
       ['blade-dance', [['e2', 'e4'], ['d7', 'd5'], ['d1', 'f3'], ['a7', 'a6']], ['f3', 'f7']],
     ].filter(([id]) => !only || only.split(',').includes(id));

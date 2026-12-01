@@ -100,7 +100,7 @@ Partida por enlace con apodo y, después, perfil con login, con un servidor que 
 | CC-070 | Perfiles Low/Balanced/High, DPR adaptativo, sombras según perfil, code-split del bundle (hoy 1,2 MB), medición real en escritorio, Android y iOS. |
 | CC-090 | Build reproducible y despliegue **privado** solo con autorización explícita. |
 
-### F9 — Duelos vivos: variedad de animaciones (plan 2026-12-01)
+### F9 — Duelos vivos: variedad de animaciones — ✅ HECHA 2026-12-01
 
 Objetivo: que dos capturas seguidas no se vean iguales y que las jugadas especiales tengan su propia escena. Tres capas, de más barata a más cara:
 

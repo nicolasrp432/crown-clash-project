@@ -91,11 +91,15 @@ Nombres estables; el runtime cambia la paleta de facción por nombre (`FACTION_P
 | `Defeat` | no | 1,33 s | 2,00 s | 1,83 s | 1,83 s | 1,83 s | 1,83 s | **mantiene la pose final**. Peón: cae de rodillas y suelta la espada. Rey: **rendición** (se arrodilla, deja caer la espada, se quita la corona y la ofrece). Reina: cae de rodilla, la espada cae a la piedra, se inclina y la corona se le ladea. Alfil: falla la levitación y cae sobre la peana, se apoya en el báculo, este se le escapa y cae al tablero, y el orbe salta y rueda. Caballo: se le doblan las manos y se tumba; el jinete se derrumba sobre el cuello y la lanza cae. Gólem: de rodilla, se vuelca sobre los puños y se le caen las torrecillas |
 | `Victory` | no | 1,17 s | 1,33 s | 1,50 s | 1,50 s | 1,50 s | 1,50 s | espada al cielo; la reina saluda con la hoja vertical ante el rostro y hace un floreo; el alfil sube más alto con el báculo en alto y el orbe da una vuelta sobre la media luna; el caballo hace una levade batiendo el aire con las manos y lanza en alto; el gólem se golpea el pecho y ruge con los puños en alto. Vuelve al reposo |
 | `Check` | sí | — | 1,50 s | — | — | — | — | solo el rey: alarma en bucle, espada en alto, mano en la corona y mirada a ambos lados |
+| `Bash` | no | 1,00 s | — | — | — | — | — | F9, variante «Embestida»: se encoge tras el escudo y lo estrella contra el rival. **`impactTime`** |
+| `Cleave` | no | — | 1,25 s | — | — | — | — | F9, variante «Tajo real»: espada a dos manos sobre la cabeza y golpe vertical. **`impactTime`** |
+| `Throw` | no | — | — | — | — | — | 1,42 s | F9, variante «Roca»: arranca una roca del suelo y la lanza. **`grabTime`** y **`releaseTime`** (la roca la pone el runtime) |
+| `Cast` | no | — | — | — | 1,25 s | — | — | F9, variante «Círculo rúnico»: báculo en alto y golpe de la contera contra el suelo. **`impactTime`** |
 
 - **Nunca hay root motion.** `Root` no se anima; el desplazamiento entre casillas pertenece a R3F. La cadera puede moverse *in place*.
 - Cada clip anima todos los huesos en cada clave (pose de reposo si no se especifica), así los fundidos no arrastran pistas de otro clip.
 - `Attack_A` se acepta como alias transitorio de `Attack` en el runtime (`CharacterAnimator`).
-- Opcionales: `Check` (rey); futuros `Promote` y `Block`. El validador rechaza cualquier otro nombre.
+- Opcionales: `Check` (rey); los ataques de variante de F9 (`Bash`, `Cleave`, `Throw`, `Cast`), que solo usa la variante que los nombra; futuros `Promote` y `Block`. El validador rechaza cualquier otro nombre.
 - **Reposo:** `CharacterAnimator.rest` es `Idle`, o `Check` mientras ese rey está en jaque (`setRest`). Los clips de una pasada, los viajes y los duelos cancelados vuelven al reposo; el cambio espera a que termine un viaje o un duelo en curso.
 
 ## Autoría de clips: holgura, piernas y contactos

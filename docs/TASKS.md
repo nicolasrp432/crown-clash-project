@@ -71,11 +71,11 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 |---|---|---|---|---|
 | CC-110 | Hecho | 041 | `src/combat/variants.ts` | selector determinista, sin repetición, reglas de contexto; tests |
 | CC-111 | Hecho | 110 | `BattleDirector.tsx`, `vfx/BattleFx.tsx` | alfil: rayo, haz de levitación, círculo rúnico con pilar |
-| CC-112 | Hecho | 110 | idem | gólem: martillazo y terremoto. **Falta:** carga con el hombro (necesita clip) |
+| CC-112 | Hecho | 110 | idem | gólem: martillazo, terremoto y roca (CC-116) |
 | CC-113 | Hecho | 110 | idem | caballo: pasada; reina: danza de acero; peón y rey: salto |
 | CC-114 | Hecho | 110 | idem | derrotas: caer, despedido, desintegrado |
 | CC-115 | Hecho | 110 | `CastleDirector.tsx`, `Actors.tsx` | al paso (emboscada), enroque, promoción, cámara lenta en capturas con jaque |
-| CC-116 | Pendiente | 110 | `tools/blender/pieces/*_anim.py` | clips nuevos: embestida con escudo, encabritado, lanzamiento de torreta, segunda derrota |
+| CC-116 | Hecho | 110 | `tools/blender/pieces/*_anim.py`, `BattleDirector.tsx`, `vfx/BattleFx.tsx` | clips nuevos: `Bash` (peón, «Embestida»), `Cleave` (rey, «Tajo real»), `Throw` (gólem, «Roca»: la roca la pone el runtime en la mano y vuela al rival), `Cast` (alfil, ahora en «Círculo rúnico»). Descartados: encabritado (el ataque del caballo ya se encabrita) y una segunda derrota (cubierta por «despedido» y «desintegrado») |
 
 ## F10 — Pantallas de producción
 

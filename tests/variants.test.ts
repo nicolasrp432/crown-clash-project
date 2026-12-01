@@ -8,6 +8,10 @@ const cap = (ply: number, attacker: CaptureFacts['attacker'], from = 'e4', to = 
 describe('duel variants (CC-110)', () => {
   it('every family has at least two random variants and ids are unique', () => {
     for (const family of Object.keys(CHOREOGRAPHIES)) expect(variantsOf(family as never).length).toBeGreaterThanOrEqual(2);
+    for (const piece of ['p', 'n', 'b', 'r', 'q', 'k'] as const) expect(variantsOf(CHOREOGRAPHIES[({ p: 'light-melee', k: 'light-melee', n: 'mounted-charge', b: 'arcane', r: 'heavy-smash', q: 'queen-finisher' } as const)[piece]].id, piece).length).toBeGreaterThanOrEqual(2);
+    // The shield bash is the pawn's, the cleave the king's.
+    expect(variantsOf('light-melee', 'k').map(v => v.id)).not.toContain('shield-bash');
+    expect(variantsOf('light-melee', 'p').map(v => v.id)).not.toContain('royal-cleave');
     expect(new Set(VARIANTS.map(v => v.id)).size).toBe(VARIANTS.length);
   });
 
@@ -17,7 +21,7 @@ describe('duel variants (CC-110)', () => {
     expect(pickVariant(c, earlier).id).toBe(pickVariant(c, earlier).id);
   });
 
-  it('never repeats the previous variant of the same family', () => {
+  it('never repeats the previous variant of the same piece type', () => {
     const captures: CaptureFacts[] = [];
     const squares = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     for (let ply = 0; ply < 60; ply++) captures.push(cap(ply, (['p', 'b', 'n', 'r', 'q', 'k'] as const)[ply % 6], `${squares[ply % 8]}2`, `${squares[(ply * 3) % 8]}${(ply % 6) + 2}`));
@@ -25,12 +29,16 @@ describe('duel variants (CC-110)', () => {
     const seen = new Map<string, Set<string>>();
     captures.forEach((c, i) => {
       const v = pickVariant(c, captures.slice(0, i));
-      expect(lastOf.get(v.family)).not.toBe(v.id);
-      lastOf.set(v.family, v.id);
-      seen.set(v.family, (seen.get(v.family) ?? new Set()).add(v.id));
+      expect(lastOf.get(c.attacker)).not.toBe(v.id);
+      expect(!v.pieces || v.pieces.includes(c.attacker)).toBe(true);
+      lastOf.set(c.attacker, v.id);
+      seen.set(c.attacker, (seen.get(c.attacker) ?? new Set()).add(v.id));
     });
-    // Over a long game every random variant of every family shows up.
-    for (const [family, ids] of seen) expect(ids.size).toBe(variantsOf(family as never).length);
+    // Over a long game every random variant of every piece shows up.
+    for (const [piece, ids] of seen) {
+      const family = VARIANTS.find(v => ids.has(v.id))!.family;
+      expect(ids.size).toBe(variantsOf(family, piece as never).length);
+    }
   });
 
   it('en passant is always the ambush', () => {

@@ -19,7 +19,7 @@ Actualizado: 2026-12-01 (móvil rehecho en F7; F9 duelos vivos: 12 variantes de 
 | F5 Producto | ✅ menú, ajustes (batallas, calidad, sonido), historial y capturas, partida guardada y continuar, promoción con teclado, zonas seguras |
 | F6 CPU | ✅ motor propio en Web Worker, 5 niveles ajustables en partida; juega por el mismo store y sus capturas son duelos |
 | F7 Móvil y rendimiento | 🟡 móvil rehecho y verificado en emulación (CC-071); falta medir en Android e iOS reales |
-| F9 Duelos vivos | 🟡 variantes de escenificación y escenas especiales hechas y verificadas (CC-110 a CC-115); faltan clips nuevos de Blender (CC-116) |
+| F9 Duelos vivos | ✅ 15 variantes (4 con clips nuevos de Blender) y escenas de al paso, enroque y promoción |
 | F10 Pantallas de producción | ✅ carga, español, ajustes nuevos, rendirse y tablas, confirmaciones, ayuda y créditos, instalable |
 | F8 En línea | 📝 propuesta en `docs/ONLINE_PLAN.md` y ADR-0008; espera decisiones y autorización |
 
@@ -493,3 +493,15 @@ Próxima acción:
   - **Ajustes y menú:** sin marcas de destino con «Jugadas posibles» desactivado; marco sin coordenadas; con «Girar el tablero» la vista pasa al lado negro tras la jugada blanca; «Cómo se juega» y créditos; la pantalla de carga desaparece cuando cargan los modelos.
 - **Regresiones:** `cpu`, `modes`, `mate` y `phone` pasan; 96 tests; build.
 - **No verificado:** vibración e instalación en un móvil real; el aviso sin WebGL solo se ha comprobado por código.
+
+## F9: clips nuevos (CC-116, 2026-12-01)
+
+- **Cuatro clips escritos por script** (sin IA de pago) y reexportados con `npm run blender:build`; la comprobación de holgura del pipeline detectó una espinilla del gólem dentro de la peana y se corrigió.
+  - `Bash` (peón): 1,00 s, impacto a 0,42 s.
+  - `Cleave` (rey): 1,25 s, impacto a 0,54 s.
+  - `Cast` (alfil): 1,25 s, impacto a 0,63 s.
+  - `Throw` (gólem): 1,42 s, agarre a 0,33 s y lanzamiento a 0,79 s.
+- **Validación:** `assets:validate` OK en los 4 GLB.
+- **Revisión visual:** visor del juego de frente y de perfil (`viewer --side`, nuevo) y duelos completos. Hoja: `docs/review/f9-new-clips.jpg`.
+- **Variantes:** «Embestida» (solo peón), «Tajo real» (solo rey) y «Roca» (gólem). «Círculo rúnico» usa ahora `Cast`. La variante se elige por tipo de pieza y no se repite seguida para la misma pieza.
+- **Verificado:** `variants --undo` (15 variantes, 45 deshacer a mitad de duelo), `kingduel`, `rookduel`, `bishopduel`, `castle`, `promotion`; 96 tests; build.
