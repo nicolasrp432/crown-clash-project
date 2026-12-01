@@ -31,6 +31,8 @@ export function HowToPlay() {
       <li><strong>Cámara:</strong> {TOUCH ? 'gira con un dedo, pellizca para acercarte y arrastra con dos dedos; doble toque sobre una pieza para verla de cerca.' : 'arrastra para girar, rueda para acercarte, clic derecho para desplazarte; doble clic sobre una pieza para verla de cerca.'} El botón ⌂ vuelve a la vista del tablero.</li>
       {!TOUCH && <li><strong>Teclado:</strong> flechas, + y − para la cámara, F para centrar la pieza elegida, R para la vista del tablero, M para el sonido; en la promoción, D, T, A o C.</li>}
       <li><strong>Duelos:</strong> puedes saltarlos, hacerlos más rápidos o desactivarlos en Ajustes.</li>
+      <li><strong>Escenario y piezas:</strong> en Ajustes eliges dónde se juega (el Reino o la Estación orbital) y si prefieres piezas clásicas, sin personajes ni animaciones.</li>
+      <li><strong>Perfiles:</strong> desde el menú, «Cambiar» o «Entrar»; cada perfil guarda su partida, sus ajustes y su historial.</li>
     </ul>
   </div>;
 }

@@ -676,6 +676,35 @@ const scenarios = {
     await evaluate('window.__ccForceVariant = undefined');
     console.table(rows);
   },
+  async scenes() {
+    // F13: the orbital station, with the characters and with classic pieces; the capture teleports
+    // the piece away; draw calls against the stone hall; everything back on its square after undo.
+    const check = (ok, what) => { if (!ok) throw new Error(what); console.log('ok ·', what); };
+    const misplaced = async () => JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    const info = async () => JSON.parse(await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await sleep(600);
+    const hall = await info();
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'orbital' })`); await sleep(1500);
+    const station = await info();
+    console.log('draw calls / triangles · hall', hall.calls, hall.triangles, '· station', station.calls, station.triangles);
+    await shot('scenes-orbital-heroes');
+    await click('e2'); await sleep(450); await shot('scenes-orbital-select');
+    await click('e4'); await frames('scenes-orbital-pulse', 5, 110); await waitIdle();
+    await move('d7', 'd5'); await waitIdle();
+    await move('e4', 'd5'); await sleep(1900); await shot('scenes-orbital-duel'); await waitIdle(12000); await sleep(500);
+    check(!(await misplaced()).length, 'a duel on the station leaves everyone on their squares');
+    // Classic pieces on the deck.
+    await evaluate(`(() => { window.__cc.settings.getState().set({ pieces: 'classic' }); window.__cc.store.getState().newGame({ kind: 'local' }); })()`); await sleep(1500);
+    await shot('scenes-orbital-classic');
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5']]) { await move(f, t); await waitIdle(); }
+    await move('e4', 'd5'); await sleep(250); await evaluate('window.__cc.store.getState().undo()'); await sleep(900);
+    check(!(await misplaced()).length && await evaluate('window.__cc.hasPiece("d5")'), 'undo mid-teleport restores the piece');
+    await move('e4', 'd5'); await frames('scenes-orbital-derez', 8, 70); await waitIdle(); await sleep(400);
+    check(!(await misplaced()).length, 'after the teleport every piece stands on its square');
+    await evaluate(`window.__cc.camera.focus([0, 0.5, 2.5], 3.2, Math.PI)`); await sleep(1400); await shot('scenes-orbital-classic-close');
+    await evaluate('window.__cc.camera.home()');
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', pieces: 'heroes' })`); await sleep(800);
+  },
   async classic() {
     // F12: classic pieces. Close-ups of the set, a move, a capture knocked over (and undone half-way),
     // the king tipped over at mate, and no character model downloaded when the game starts classic.

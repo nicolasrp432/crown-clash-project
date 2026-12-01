@@ -13,3 +13,20 @@ describe('classic pieces (F12)', () => {
     expect(battleModeOf({ pieces: 'heroes', battles: 'quick' })).toBe('quick');
   });
 });
+
+describe('scenes (F13)', () => {
+  it('start in the stone hall, remember the station, and ignore unknown scenes', async () => {
+    const { SCENES, SCENE_IDS } = await import('../src/scene/themes');
+    expect(defaultSettings(false).scene).toBe('reino');
+    expect(parseSettings(JSON.stringify({ scene: 'orbital' })).scene).toBe('orbital');
+    expect(parseSettings(JSON.stringify({ scene: 'luna' })).scene).toBe('reino');
+    for (const id of SCENE_IDS) {
+      const s = SCENES[id];
+      expect(s.id).toBe(id);
+      // Every scene dresses both armies of the classic set and names its sounds.
+      expect(s.classic.w.body.color).toMatch(/^#/);
+      expect(s.classic.b.accent.color).toMatch(/^#/);
+      expect(['place', 'dock']).toContain(s.sounds.place);
+    }
+  });
+});

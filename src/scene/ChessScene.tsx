@@ -19,40 +19,43 @@ import { framingFor } from './characters/registry';
 import { QA_HOOKS } from '../debug';
 import { audio } from '../audio/engine';
 import { QUALITY, useSettings } from '../settings';
+import { useTheme } from './useTheme';
+import { Decor } from './Decor';
 
-const BACKGROUND = '#0b1018';
-
+/** Light, sky and scenery of the chosen scene (F13, themes.ts). */
 function Atmosphere() {
   const quality = QUALITY[useSettings(s => s.quality)];
+  const theme = useTheme();
   const size = useThree(s => s.size);
   const { distance } = strategicPose(size.width / Math.max(1, size.height));
-  const braziers = useRef<(PointLight | null)[]>([]);
+  const accents = useRef<(PointLight | null)[]>([]);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    braziers.current.forEach((light, i) => {
+    theme.accents.forEach((a, i) => {
+      const light = accents.current[i];
       if (!light) return;
-      const flicker = Math.sin(t * 7.3 + i * 2) * 0.5 + Math.sin(t * 13.1 + i) * 0.3 + Math.sin(t * 23.7 + i * 5) * 0.2;
-      light.intensity = 9 + flicker * 2.2;
+      // Braziers flicker like fire; the station's beacons breathe slowly.
+      const wave = a.kind === 'fire'
+        ? Math.sin(t * 7.3 + i * 2) * 0.5 + Math.sin(t * 13.1 + i) * 0.3 + Math.sin(t * 23.7 + i * 5) * 0.2
+        : Math.sin(t * 1.3 + i * Math.PI) * 0.9;
+      light.intensity = a.base + wave * 2.2;
     });
   });
   return <>
-    <color attach="background" args={[BACKGROUND]} />
-    <fog attach="fog" args={[BACKGROUND, distance + 1.5, distance + 17]} />
-    {/* Reflection environment for metals, rendered once locally (no HDRI download). */}
-    <Environment resolution={quality.env} frames={1} environmentIntensity={0.55}>
-      <color attach="background" args={['#0d121b']} />
-      <Lightformer form="rect" intensity={2.2} color="#ffd6a0" position={[-4, 5, 4]} scale={[6, 3, 1]} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={1.4} color="#5fa3b0" position={[5, 3, -5]} scale={[5, 2, 1]} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={1.1} color="#c8d4e6" position={[0, 7, 1]} scale={[10, 6, 1]} target={[0, 0, 0]} />
-      <Lightformer form="ring" intensity={1.2} color="#ff9a4a" position={[0, 6, 0]} scale={4} target={[0, 0, 0]} />
+    <color attach="background" args={[theme.background]} />
+    <fog attach="fog" args={[theme.background, distance + 1.5, distance + 17]} />
+    {/* Reflection environment for metals, rendered once locally (no HDRI download). Re-rendered per scene. */}
+    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={0.55}>
+      <color attach="background" args={[theme.background]} />
+      {theme.formers.map((f, i) => <Lightformer key={i} form={f.form} intensity={f.intensity} color={f.color} position={f.position} scale={f.scale} target={[0, 0, 0]} />)}
     </Environment>
-    <hemisphereLight args={['#c9c2b0', '#1a2233', 0.55]} />
-    <ambientLight intensity={0.18} color="#8fa3bd" />
-    {/* Warm key light, the only shadow caster. */}
+    <hemisphereLight args={theme.hemisphere} />
+    <ambientLight intensity={theme.ambient[1]} color={theme.ambient[0]} />
+    {/* Key light, the only shadow caster. */}
     <directionalLight
-      position={[-3.5, 11, 6.5]}
-      intensity={2.6}
-      color="#ffdcae"
+      position={theme.key.position}
+      intensity={theme.key.intensity}
+      color={theme.key.color}
       castShadow={quality.shadows > 0}
       shadow-mapSize={[quality.shadows || 512, quality.shadows || 512]}
       shadow-bias={-0.0004}
@@ -64,11 +67,10 @@ function Atmosphere() {
       shadow-camera-near={2}
       shadow-camera-far={24}
     />
-    {/* Arcane rim from behind the black army. */}
-    <directionalLight position={[4, 5, -9]} intensity={1.1} color="#5fa3b0" />
-    {/* Off-screen braziers. */}
-    <pointLight ref={el => { braziers.current[0] = el; }} position={[-6.2, 2.4, 2.5]} color="#ff9a4a" distance={13} decay={1.6} />
-    <pointLight ref={el => { braziers.current[1] = el; }} position={[6.2, 2.4, -2.5]} color="#ff9a4a" distance={13} decay={1.6} />
+    {/* Rim from behind the black army. */}
+    <directionalLight position={theme.rim.position} intensity={theme.rim.intensity} color={theme.rim.color} />
+    {theme.accents.map((a, i) => <pointLight key={`${theme.id}-${i}`} ref={el => { accents.current[i] = el; }} position={a.position} color={a.color} distance={13} decay={1.6} />)}
+    <Decor scene={theme.id} low={quality.shadows === 0} />
   </>;
 }
 

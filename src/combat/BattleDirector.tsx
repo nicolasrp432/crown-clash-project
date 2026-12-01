@@ -5,7 +5,8 @@ import { gsap } from 'gsap';
 import type { ActorSnapshot } from '../chess/actors';
 import { useGameStore, type Duel } from '../chess/store';
 import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMotion, type ActorHandle, type Vec3 } from '../scene/sceneBus';
-import { BASE_Y, buildTravel, once, topple } from '../scene/motion';
+import { BASE_Y, buildTravel, derez, once, topple } from '../scene/motion';
+import { currentTheme } from '../scene/useTheme';
 import { CAMERA_FOV } from '../scene/CameraRig';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { clipMarker, impactTime } from '../scene/characters/registry';
@@ -170,17 +171,29 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
   const at = (): Vec3 => [D.root.position.x, 0.5, D.root.position.z];
   if (isClassic() && !reduced) {
     // Classic pieces (F12): the attacker slides in and knocks the piece over; it rolls away and fades.
-    const hit = travel.duration() * 0.7;
+    // On the orbital deck (F13) it is teleported away in a column of light instead.
+    const theme = currentTheme();
+    const derezzed = theme.classicCapture === 'derez';
+    const hit = derezzed ? Math.max(0.12, travel.duration() * 0.45) : travel.duration() * 0.7;
     const dx = D.root.position.x - A.root.position.x, dz = D.root.position.z - A.root.position.z;
     tl.call(once(() => {
-      sound.play('topple', { at: at() });
+      sound.play(theme.sounds.taken, { at: at() });
       buzz('impact');
       defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; });
+      if (derezzed) {
+        const spot = new Vector3(D.root.position.x, 0, D.root.position.z);
+        const light = theme.classic[duel.defender.color].accent.emissive ?? '#3fe0ff';
+        fx?.pillar(spot, light);
+        fx?.motes(spot.clone().setY(0.3), light);
+      }
     }), [], hit);
-    tl.add(topple(D, dx, dz), hit);
-    const fade = { o: 1 };
-    tl.to(fade, { o: 0, duration: 0.35, ease: 'power1.in', onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }) }, hit + 0.42);
-    tl.call(() => store().finishBattle(duel.id), [], Math.max(hit + 0.8, travel.duration() + 0.1));
+    if (derezzed) tl.add(derez(D, defenderMaterials), hit + 0.05);
+    else {
+      tl.add(topple(D, dx, dz), hit);
+      const fade = { o: 1 };
+      tl.to(fade, { o: 0, duration: 0.35, ease: 'power1.in', onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }) }, hit + 0.42);
+    }
+    tl.call(() => store().finishBattle(duel.id), [], Math.max(hit + (derezzed ? 0.65 : 0.8), travel.duration() + 0.1));
     return cleanup;
   }
   const hit = Math.max(0.15, travel.duration() * 0.5);

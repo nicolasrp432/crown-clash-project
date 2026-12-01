@@ -19,6 +19,7 @@ import { audio } from '../audio/engine';
 import { sceneFx } from '../combat/vfx/BattleFx';
 import { ARCANE_LIGHT } from '../combat/families';
 import { currentBattles, isClassic, useSettings } from '../settings';
+import { currentTheme } from './useTheme';
 import { Vector3 } from 'three';
 
 let sharedGlow: Texture | null = null;
@@ -176,16 +177,18 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
       tl.call(() => {
         promotionPending.current = false;
         const [x, , z] = basePosition(actorRef.current.square);
-        const light = ARCANE_LIGHT[actor.color];
-        // Classic pieces (F12) are simply swapped, with a little pop; characters get the pillar of light.
-        const plain = isClassic();
+        const theme = currentTheme();
+        const light = isClassic() ? theme.classic[actor.color].accent.emissive ?? ARCANE_LIGHT[actor.color] : ARCANE_LIGHT[actor.color];
+        // Classic wooden pieces (F12) are simply swapped, with a little pop; characters, and the
+        // station's pieces (F13), get the pillar of light.
+        const plain = isClassic() && theme.classicCapture !== 'derez';
         if (!reduced && !plain) {
           sceneFx.current?.pillar(new Vector3(x, 0, z), light);
           sceneFx.current?.flash(new Vector3(x, 0.7, z), light, 1.6);
           sceneFx.current?.motes(new Vector3(x, 0.2, z), light);
         }
         if (!reduced) gsap.fromTo(b.scale, { x: 0.55, y: 0.55, z: 0.55 }, { x: 1, y: 1, z: 1, duration: plain ? 0.3 : 0.5, ease: 'back.out(2.4)' });
-        if (plain) audio.play('place', { at: [x, 0.3, z] });
+        if (isClassic()) audio.play(theme.sounds.place, { at: [x, 0.3, z] });
         else {
           audio.play('arcaneImpact', { color: actor.color, at: [x, 0.6, z] });
           audio.play('triumph', { color: actor.color, at: [x, 0.6, z] });

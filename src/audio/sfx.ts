@@ -157,6 +157,21 @@ export const SFX = {
     return noise(v, t + 0.05, { filter: 'bandpass', freq: 700, q: 1.2, gain: 0.05, attack: 0.04, decay: 0.28, flutter: 21 });
   } },
 
+  /** A piece docking on the orbital deck (F13): a magnetic clunk and a short rising blip. */
+  dock: { wet: 0.1, play(v, t) {
+    const j = jitter(v, 0.05);
+    tone(v, t, { freq: [[0, 90 * j], [0.06, 60]], gain: 0.24, decay: 0.07 });
+    noise(v, t, { filter: 'bandpass', freq: 2400 * j, q: 4, gain: 0.08, decay: 0.012 });
+    return tone(v, t + 0.03, { freq: [[0, 1320 * j], [0.07, 1980 * j]], gain: 0.045, attack: 0.005, decay: 0.07 });
+  } },
+  /** A piece teleported off the deck (F13): a falling digital sweep that breaks into static. */
+  derez: { wet: 0.3, play(v, t) {
+    tone(v, t, { freq: [[0, 1700], [0.4, 140]], gain: 0.09, decay: 0.42 });
+    tone(v, t + 0.01, { freq: [[0, 2550], [0.4, 210]], gain: 0.035, decay: 0.4 });
+    noise(v, t + 0.12, { filter: 'bandpass', freq: [[0, 5200], [0.35, 1800]], q: 1.5, gain: 0.09, attack: 0.02, decay: 0.34, flutter: 46 });
+    return glass(v, t + 0.38, { freq: note(19), gain: 0.03, decay: 0.3, attack: 0.004 });
+  } },
+
   // —— Combat ——————————————————————————————————————————————————————
   /** A sword swing. */
   swing: { wet: 0.1, play(v, t) { return swish(v, t, 1); } },

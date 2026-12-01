@@ -5,6 +5,7 @@ import { audio } from '../audio/engine';
 import { travelSounds } from '../audio/cues';
 import { camera, headingTowards, nearestAngle, type ActorHandle } from './sceneBus';
 import { isClassic } from '../settings';
+import { currentTheme } from './useTheme';
 
 /** Height of the playable surface; actors stand on it. */
 export const BASE_Y = 0.06;
@@ -103,7 +104,7 @@ function classicTravel(handle: ActorHandle, to: [number, number, number], option
   if (options.endFacing !== undefined) tl.to(root.rotation, { y: nearestAngle(root.rotation.y, options.endFacing), duration, ease: 'power2.inOut' }, 0);
   neutralBody(handle, tl, 0, Math.min(0.2, duration));
   if (dist > 0.05) {
-    tl.call(once(() => audio.play('place', { at: [root.position.x, 0.2, root.position.z] })), [], duration)
+    tl.call(once(() => audio.play(currentTheme().sounds.place, { at: [root.position.x, 0.2, root.position.z] })), [], duration)
       .to(body.scale, { y: 0.975, duration: 0.05, ease: 'power2.out' }, duration)
       .to(body.scale, { y: 1, duration: 0.12, ease: 'power2.out' }, duration + 0.05);
   }
@@ -239,6 +240,29 @@ export function topple(handle: ActorHandle, dx: number, dz: number, { angle = 1.
   });
   // A small rock back as it lands.
   tl.to(proxy, { t: 0.93, duration: 0.09, ease: 'power1.out' }).to(proxy, { t: 1, duration: 0.12, ease: 'power1.in' });
+  return tl;
+}
+
+/**
+ * Teleports a classic piece off the orbital deck (F13): it flickers, is drawn up into a thin column of
+ * light and is gone. Drives the body's scale and the given materials' opacity.
+ */
+export function derez(handle: ActorHandle, materials: { material: { opacity: number }; opacity: number }[], duration = 0.55): gsap.core.Timeline {
+  const { body } = handle;
+  const proxy = { t: 0 };
+  const tl = gsap.timeline();
+  tl.to(proxy, {
+    t: 1, duration, ease: 'power2.in',
+    onUpdate: () => {
+      const t = proxy.t;
+      // Scanline flicker that gets worse as it goes.
+      const flicker = Math.sin(t * 90) > 0.2 - t ? 1 : 0.35;
+      const o = (1 - t) * flicker;
+      materials.forEach(s => { s.material.opacity = s.opacity * o; });
+      body.scale.set(1 - 0.75 * t, 1 + 0.9 * t * t, 1 - 0.75 * t);
+      body.position.y = 0.25 * t * t;
+    },
+  });
   return tl;
 }
 

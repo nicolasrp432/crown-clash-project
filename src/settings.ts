@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { onProfileSwitch, scopedKey, useProfiles } from './profiles';
+import { SCENE_IDS, type SceneId } from './scene/themes';
 
 /**
  * Game settings (CC-020, CC-122), remembered in this browser:
@@ -10,20 +11,21 @@ import { onProfileSwitch, scopedKey, useProfiles } from './profiles';
  * - coordinates: files and ranks engraved on the frame;
  * - rotate: in a two-player game the view turns to whoever is to move;
  * - haptics: a short vibration on blows and checks (phones that support it);
- * - pieces: the animated characters, or classic turned pieces with no characters and no duels (F12).
+ * - pieces: the animated characters, or classic turned pieces with no characters and no duels (F12);
+ * - scene: where the game is played (F13, src/scene/themes.ts).
  * Each profile keeps its own settings (F11); the guest keeps the original key.
  */
 export type BattleMode = 'full' | 'quick' | 'off';
 export type Quality = 'high' | 'balanced' | 'low';
 export type PieceStyle = 'heroes' | 'classic';
-export type Settings = { battles: BattleMode; quality: Quality; hints: boolean; coordinates: boolean; rotate: boolean; haptics: boolean; pieces: PieceStyle };
-const KEYS = ['battles', 'quality', 'hints', 'coordinates', 'rotate', 'haptics', 'pieces'] as const;
+export type Settings = { battles: BattleMode; quality: Quality; hints: boolean; coordinates: boolean; rotate: boolean; haptics: boolean; pieces: PieceStyle; scene: SceneId };
+const KEYS = ['battles', 'quality', 'hints', 'coordinates', 'rotate', 'haptics', 'pieces', 'scene'] as const;
 
 const KEY = 'crown-clash.settings';
 
 /** Phones and tablets start on balanced quality; desktops on high. */
 export function defaultSettings(coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): Settings {
-  return { battles: 'full', quality: coarse ? 'balanced' : 'high', hints: true, coordinates: true, rotate: false, haptics: true, pieces: 'heroes' };
+  return { battles: 'full', quality: coarse ? 'balanced' : 'high', hints: true, coordinates: true, rotate: false, haptics: true, pieces: 'heroes', scene: 'reino' };
 }
 
 export function parseSettings(raw: string | null, fallback: Settings = defaultSettings(false)): Settings {
@@ -35,6 +37,7 @@ export function parseSettings(raw: string | null, fallback: Settings = defaultSe
       quality: data.quality === 'balanced' || data.quality === 'low' || data.quality === 'high' ? data.quality : fallback.quality,
       hints: flag('hints'), coordinates: flag('coordinates'), rotate: flag('rotate'), haptics: flag('haptics'),
       pieces: data.pieces === 'classic' || data.pieces === 'heroes' ? data.pieces : fallback.pieces,
+      scene: SCENE_IDS.includes(data.scene as SceneId) ? data.scene as SceneId : fallback.scene,
     };
   } catch {
     return { ...fallback };

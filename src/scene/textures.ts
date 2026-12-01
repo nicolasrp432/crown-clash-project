@@ -337,3 +337,170 @@ export function createShaftTexture(width = 64, height = 256): Texture {
   tex.colorSpace = SRGBColorSpace;
   return tex;
 }
+
+// —— F13: the orbital station ————————————————————————————————————————————————
+
+const texture = (c: HTMLCanvasElement, color = true) => {
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = color ? SRGBColorSpace : NoColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+};
+
+/**
+ * The orbital board (F13): steel-blue and gunmetal deck plates, each with a bevel, corner bolts and
+ * (on the dark plates) a faint hex weave; the emissive map carries the light seams between plates and
+ * small crosses where they meet.
+ */
+export function createOrbitalBoardTextures(size = 1024): { map: Texture; emissive: Texture } {
+  const [c, ctx] = canvas(size);
+  const [e, ectx] = canvas(size);
+  const rand = mulberry32(2077);
+  const cell = size / 8;
+  ectx.fillStyle = '#000';
+  ectx.fillRect(0, 0, size, size);
+  for (let row = 0; row < 8; row++) {
+    for (let file = 0; file < 8; file++) {
+      const light = (file + (8 - row)) % 2 === 0;
+      const x = file * cell, y = row * cell;
+      const g = ctx.createLinearGradient(x, y, x + cell, y + cell);
+      if (light) { g.addColorStop(0, '#a3b1c4'); g.addColorStop(1, '#8796ab'); }
+      else { g.addColorStop(0, '#1c2536'); g.addColorStop(1, '#131a28'); }
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, cell, cell);
+      // Brushed grain.
+      for (let i = 0; i < 70; i++) {
+        ctx.fillStyle = `rgba(${light ? '255,255,255' : '160,190,230'},${rand() * (light ? 0.05 : 0.035)})`;
+        ctx.fillRect(x + rand() * cell, y + rand() * cell, 6 + rand() * 30, 1);
+      }
+      if (!light) {
+        // Hex weave.
+        ctx.strokeStyle = 'rgba(120,170,230,0.07)';
+        ctx.lineWidth = 1;
+        const r = cell / 10;
+        for (let hy = 0; hy < 7; hy++) for (let hx = 0; hx < 7; hx++) {
+          const cx = x + r + hx * r * 1.75 + (hy % 2) * r * 0.87, cy = y + r + hy * r * 1.5;
+          if (cx > x + cell - r * 0.6 || cy > y + cell - r * 0.6) continue;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * Math.PI) / 3; ctx[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8); }
+          ctx.closePath(); ctx.stroke();
+        }
+      }
+      // Bevel: light top-left, shadow bottom-right.
+      const b = cell * 0.06;
+      ctx.fillStyle = light ? 'rgba(255,255,255,0.22)' : 'rgba(150,190,255,0.08)';
+      ctx.fillRect(x + 2, y + 2, cell - 4, b * 0.35); ctx.fillRect(x + 2, y + 2, b * 0.35, cell - 4);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x + 2, y + cell - 2 - b * 0.35, cell - 4, b * 0.35); ctx.fillRect(x + cell - 2 - b * 0.35, y + 2, b * 0.35, cell - 4);
+      // Bolts.
+      for (const [bx, by] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
+        ctx.fillStyle = light ? 'rgba(40,50,66,0.55)' : 'rgba(170,200,240,0.18)';
+        ctx.beginPath(); ctx.arc(x + bx * cell, y + by * cell, cell * 0.018, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  // Seams: dark grooves on the colour map, light on the emissive one.
+  for (let i = 0; i <= 8; i++) {
+    const p = i * cell;
+    ctx.fillStyle = '#0a0e16';
+    ctx.fillRect(p - 2, 0, 4, size); ctx.fillRect(0, p - 2, size, 4);
+    const edge = i === 0 || i === 8;
+    ectx.fillStyle = edge ? 'rgba(90,240,255,0.95)' : 'rgba(60,200,255,0.42)';
+    const w = edge ? 5 : 2;
+    ectx.fillRect(p - w / 2, 0, w, size); ectx.fillRect(0, p - w / 2, size, w);
+  }
+  ectx.fillStyle = 'rgba(160,250,255,1)';
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+    const s = cell * 0.07;
+    ectx.fillRect(i * cell - s, j * cell - 1.5, s * 2, 3);
+    ectx.fillRect(i * cell - 1.5, j * cell - s, 3, s * 2);
+  }
+  return { map: texture(c), emissive: texture(e) };
+}
+
+/** The orbital frame (F13): dark alloy, a cyan inner seam, a magenta outer trim and lit coordinates. */
+export function createOrbitalFrameTexture(outer: number, size = 1024, flip = false, labels = true): { map: Texture; emissive: Texture } {
+  const [c, ctx] = canvas(size);
+  const [e, ectx] = canvas(size);
+  const rand = mulberry32(7);
+  const px = size / outer;
+  const inner = 8 * px;
+  const margin = (size - inner) / 2;
+  ctx.fillStyle = '#161c28';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = `rgba(170,200,240,${rand() * 0.04})`;
+    ctx.fillRect(rand() * size, rand() * size, 10 + rand() * 50, 1);
+  }
+  ectx.fillStyle = '#000';
+  ectx.fillRect(0, 0, size, size);
+  const line = (g: CanvasRenderingContext2D, inset: number, width: number, color: string) => {
+    g.strokeStyle = color; g.lineWidth = width;
+    g.strokeRect(margin - inset, margin - inset, inner + inset * 2, inner + inset * 2);
+  };
+  line(ctx, px * 0.07, px * 0.03, '#2b5f73');
+  line(ectx, px * 0.07, px * 0.03, '#45e3ff');
+  line(ctx, margin - px * 0.1, px * 0.02, '#6a2f55');
+  line(ectx, margin - px * 0.1, px * 0.02, '#ff4fa8');
+  // Corner brackets.
+  ectx.strokeStyle = '#8ff5ff'; ectx.lineWidth = px * 0.025;
+  for (const [cx, cy, sx, sy] of [[margin, margin, 1, 1], [size - margin, margin, -1, 1], [margin, size - margin, 1, -1], [size - margin, size - margin, -1, -1]]) {
+    const o = px * 0.18, l = px * 0.35;
+    ectx.beginPath(); ectx.moveTo(cx - sx * o, cy - sy * o + sy * l); ectx.lineTo(cx - sx * o, cy - sy * o); ectx.lineTo(cx - sx * o + sx * l, cy - sy * o); ectx.stroke();
+  }
+  const draw = (g: CanvasRenderingContext2D, color: string) => {
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `600 ${Math.round(px * 0.22)}px "DM Sans", system-ui, sans-serif`;
+    const label = (text: string, x: number, y: number) => { g.save(); g.translate(x, y); if (flip) g.rotate(Math.PI); g.fillStyle = color; g.fillText(text, 0, 0); g.restore(); };
+    const mid = margin / 2 + px * 0.04;
+    for (let i = 0; i < 8 && labels; i++) {
+      const center = margin + (i + 0.5) * px;
+      label('abcdefgh'[i].toUpperCase(), center, size - mid);
+      label('abcdefgh'[i].toUpperCase(), center, mid);
+      label(String(8 - i), mid, center);
+      label(String(8 - i), size - mid, center);
+    }
+  };
+  draw(ctx, '#5fb9cc');
+  draw(ectx, '#7ff2ff');
+  return { map: texture(c), emissive: texture(e) };
+}
+
+/** A tile of the endless deck grid under the station (F13), repeated over the floor. */
+export function createGridTexture(size = 256): Texture {
+  const [c, ctx] = canvas(size);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillRect(0, 0, size, 2); ctx.fillRect(0, 0, 2, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fillRect(0, size / 2, size, 1); ctx.fillRect(size / 2, 0, 1, size);
+  const tex = texture(c);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  return tex;
+}
+
+/** A gas giant's banded face (F13), seen far off beyond the station. */
+export function createPlanetTexture(width = 512, height = 256): Texture {
+  const c = document.createElement('canvas');
+  c.width = width; c.height = height;
+  const ctx = c.getContext('2d')!;
+  const rand = mulberry32(31);
+  const bands = ['#2a1b4a', '#3d2a6b', '#5a3f8f', '#7a5fb0', '#4a3478', '#2f6f9a', '#5fa9c9', '#3a2a66', '#24184a'];
+  for (let y = 0; y < height; y++) {
+    const t = y / height;
+    const i = Math.min(bands.length - 1, Math.floor((t + Math.sin(t * 23) * 0.02) * bands.length));
+    ctx.fillStyle = bands[i];
+    ctx.fillRect(0, y, width, 1);
+  }
+  for (let i = 0; i < 260; i++) {
+    ctx.fillStyle = `rgba(${rand() > 0.5 ? '200,220,255' : '20,10,40'},${rand() * 0.12})`;
+    ctx.fillRect(rand() * width, rand() * height, 30 + rand() * 160, 1 + rand() * 3);
+  }
+  // The great storm.
+  const g = ctx.createRadialGradient(width * 0.62, height * 0.6, 2, width * 0.62, height * 0.6, 26);
+  g.addColorStop(0, 'rgba(255,170,210,0.7)'); g.addColorStop(1, 'rgba(255,120,180,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(width * 0.62 - 40, height * 0.6 - 20, 80, 40);
+  return texture(c);
+}

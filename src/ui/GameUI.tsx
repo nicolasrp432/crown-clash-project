@@ -6,6 +6,8 @@ import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
 import { battleModeOf, useSettings, type BattleMode, type PieceStyle, type Quality } from '../settings';
+import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
+import { useTheme } from '../scene/useTheme';
 import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
 import { FACTION_NAME, modeLabel, StartMenu } from './StartMenu';
 import { useUiStore } from './uiStore';
@@ -119,6 +121,7 @@ function Segmented<T extends string>({ label, value, options, onChange, disabled
 }
 
 const PIECE_STYLES: readonly (readonly [PieceStyle, string])[] = [['heroes', 'Personajes'], ['classic', 'Clásicas']];
+const SCENE_OPTIONS: readonly (readonly [SceneId, string])[] = SCENE_IDS.map(id => [id, SCENES[id].name] as const);
 
 const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', 'Completas'], ['quick', 'Rápidas'], ['off', 'Sin duelo']];
 const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
@@ -142,6 +145,7 @@ function SettingsPanel() {
   const rotate = useSettings(s => s.rotate);
   const haptics = useSettings(s => s.haptics);
   const pieces = useSettings(s => s.pieces);
+  const scene = useSettings(s => s.scene);
   const setSettings = useSettings(s => s.set);
   // The figures cannot change while a duel is using them.
   const dueling = useGameStore(s => !!s.duel);
@@ -151,6 +155,7 @@ function SettingsPanel() {
   const toggleMute = useAudioSettings(s => s.toggleMute);
   return <details className="settings">
     <summary>AJUSTES</summary>
+    <Segmented label="Escenario" value={scene} options={SCENE_OPTIONS} onChange={v => setSettings({ scene: v })} hint={SCENES[scene].tagline} />
     <Segmented label="Piezas" value={pieces} options={PIECE_STYLES} onChange={v => setSettings({ pieces: v })} disabled={dueling}
       hint={pieces === 'classic' ? 'Piezas de madera sin animaciones: las capturas se resuelven en el tablero' : undefined} />
     <Segmented label="Batallas" value={pieces === 'classic' ? 'off' : battles} options={BATTLES} onChange={v => setSettings({ battles: v })} disabled={pieces === 'classic'} />
@@ -225,6 +230,7 @@ export function GameUI() {
   const menu = useUiStore(s => s.menu);
   const setMenu = useUiStore(s => s.setMenu);
   const duelTitle = useUiStore(s => s.duelTitle);
+  const theme = useTheme();
   // A capture played on the board (battles off, classic pieces) is not a duel: no badge, no cinema layout.
   const staged = useSettings(battleModeOf) !== 'off';
   const game = useMemo(() => replayGame(history), [history]);
@@ -288,7 +294,7 @@ export function GameUI() {
     </header>
     <div className="game-layout">
       <div className={`board-area${duel && staged ? ' dueling' : ''}`}>
-        <div className="board-header"><span>EL CAMPO DE BATALLA REAL</span><span>{mode.kind === 'cpu' ? `CONTRA EL ${LEVELS[mode.level].name.toUpperCase()}` : 'DOS JUGADORES · POR TURNOS'}</span></div>
+        <div className="board-header"><span>{theme.boardTitle}</span><span>{mode.kind === 'cpu' ? `CONTRA EL ${LEVELS[mode.level].name.toUpperCase()}` : 'DOS JUGADORES · POR TURNOS'}</span></div>
         {webgl ? <SceneBoundary><ChessScene /></SceneBoundary> : <NoWebGL />}
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}

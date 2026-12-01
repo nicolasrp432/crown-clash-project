@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import type { Color, PieceSymbol } from 'chess.js';
+import type { ClassicFinish, ClassicPalette } from './themes';
+import { useTheme } from './useTheme';
 import { BoxGeometry, BufferGeometry, ExtrudeGeometry, LatheGeometry, MeshPhysicalMaterial, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 
 /**
@@ -156,23 +158,15 @@ const partsOf = (type: PieceSymbol) => {
   return parts;
 };
 
-/** The look of a classic set: lacquered wood, ceramic and metal, or whatever a scene asks for. */
-export type ClassicFinish = { color: string; roughness: number; metalness: number; clearcoat: number; emissive?: string; emissiveIntensity?: number };
-export type ClassicPalette = Record<Color, { body: ClassicFinish; accent: ClassicFinish }>;
-
-/** Boxwood and ebony, with a gold band for Ivory and a teal one for the Arcane order. */
-export const WOOD_PALETTE: ClassicPalette = {
-  w: { body: { color: '#eadcc0', roughness: 0.36, metalness: 0, clearcoat: 0.55 }, accent: { color: '#c99a4f', roughness: 0.3, metalness: 0.85, clearcoat: 0 } },
-  b: { body: { color: '#2a2f39', roughness: 0.3, metalness: 0.05, clearcoat: 0.7 }, accent: { color: '#58c4cb', roughness: 0.3, metalness: 0.6, clearcoat: 0, emissive: '#1d6a70', emissiveIntensity: 0.35 } },
-};
-
 const material = (f: ClassicFinish) => new MeshPhysicalMaterial({
   color: f.color, roughness: f.roughness, metalness: f.metalness, clearcoat: f.clearcoat, clearcoatRoughness: 0.22,
   emissive: f.emissive ?? '#000000', emissiveIntensity: f.emissiveIntensity ?? 1,
 });
 
-export function ClassicPiece({ type, color, palette = WOOD_PALETTE }: { type: PieceSymbol; color: Color; palette?: ClassicPalette }) {
+export function ClassicPiece({ type, color, palette }: { type: PieceSymbol; color: Color; palette?: ClassicPalette }) {
   const parts = partsOf(type);
+  const theme = useTheme();
+  palette ??= theme.classic;
   const materials = useMemo(() => ({ body: material(palette[color].body), accent: material(palette[color].accent) }), [palette, color]);
   useEffect(() => () => { materials.body.dispose(); materials.accent.dispose(); }, [materials]);
   return <group>
