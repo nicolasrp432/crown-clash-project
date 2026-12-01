@@ -73,12 +73,25 @@ describe('saved game (CC-021)', () => {
 describe('settings and captures (CC-020)', () => {
   it('parses settings with safe fallbacks', () => {
     expect(parseSettings(null)).toEqual(defaultSettings(false));
-    expect(parseSettings('{"battles":"quick","quality":"low"}')).toEqual({ battles: 'quick', quality: 'low' });
+    expect(parseSettings('{"battles":"quick","quality":"low"}')).toEqual({ ...defaultSettings(false), battles: 'quick', quality: 'low' });
+    // F10 toggles: booleans only, older saves get the defaults.
+    expect(parseSettings('{"hints":false,"rotate":true,"haptics":"yes"}')).toMatchObject({ hints: false, rotate: true, haptics: true, coordinates: true });
     expect(parseSettings('{"battles":"fast","quality":"ultra"}')).toEqual(defaultSettings(false));
     expect(defaultSettings(true).quality).toBe('balanced');
   });
 
   it('lists what each side has taken, most valuable first', () => {
     expect(capturedBy(['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qxa2', 'Rxa2'])).toEqual({ w: ['q', 'p'], b: ['p', 'p'] });
+  });
+});
+
+describe('draw offers to the CPU (CC-123)', async () => {
+  const { cpuAcceptsDraw } = await import('../src/ai/drawOffer');
+  it('accepts in a level position and refuses when it is clearly better', () => {
+    expect(cpuAcceptsDraw(['e4', 'e5'], 'b', 2)).toBe(true);
+    // White has given up the queen: Black (the CPU) is winning and keeps playing.
+    expect(cpuAcceptsDraw(['e4', 'e5', 'Qh5', 'Nc6', 'Qxf7+', 'Kxf7'], 'b', 2)).toBe(false);
+    // The same position from White's side (CPU losing): it takes the draw.
+    expect(cpuAcceptsDraw(['e4', 'e5', 'Qh5', 'Nc6', 'Qxf7+', 'Kxf7'], 'w', 2)).toBe(true);
   });
 });

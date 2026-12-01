@@ -669,6 +669,67 @@ const scenarios = {
     await evaluate('window.__ccForceVariant = undefined');
     console.table(rows);
   },
+  async screens() {
+    // F10: confirmations, resign, draws, menu pages and the new settings.
+    const st = expr => evaluate(`JSON.stringify(window.__cc.store.getState().${expr})`).then(JSON.parse);
+    const click$ = sel => evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel.split('|')[0])})].find(e => ${sel.includes('|') ? `e.textContent.includes(${JSON.stringify(sel.split('|')[1])})` : 'true'}); if (!el) throw new Error('missing ' + ${JSON.stringify(sel)}); el.click(); return true; })()`);
+    const exists = sel => evaluate(`!!document.querySelector(${JSON.stringify(sel)})`);
+    const check = (ok, what) => { if (!ok) throw new Error(what); console.log('ok ·', what); };
+    check(!(await exists('.loading-screen')), 'the loading screen is gone once the models are in');
+    for (const [f, t] of [['e2', 'e4'], ['e7', 'e5']]) { await move(f, t); await waitIdle(); }
+    // Restart asks first; cancel keeps the game.
+    await click$('.button-row button|Reiniciar'); await sleep(250); await shot('screens-confirm-reset');
+    check(await exists('.confirm-overlay'), 'restart asks for confirmation');
+    await click$('.confirm-actions button|Cancelar'); await sleep(200);
+    check((await st('history')).length === 2, 'cancelling keeps the game');
+    // Resign (local: the side to move, White) → ceremony → result screen.
+    await click$('.conclude-row button|Rendirse'); await sleep(250);
+    await click$('.confirm-actions button|Rendirse');
+    check((await st('concluded'))?.kind === 'resign', 'resignation recorded');
+    await sleep(4600); await shot('screens-resign-result');
+    const title = await evaluate(`document.querySelector('#ending-title')?.textContent`);
+    check(title === 'Victoria de la Orden Arcana', `result after resigning: ${title}`);
+    // Take it back from the result screen.
+    await click$('.ending-actions button|Retomar'); await sleep(600);
+    check(!(await st('concluded')) && !(await exists('.ending-overlay')), 'resignation taken back');
+    // Draw offer in a two-player game: the other side accepts.
+    await click$('.conclude-row button|tablas'); await sleep(250); await shot('screens-draw-offer');
+    await click$('.confirm-actions button|Aceptar'); await sleep(1500);
+    const draw = await evaluate(`document.querySelector('#ending-title')?.textContent`);
+    check(draw === 'Tablas acordadas', `agreed draw screen: ${draw}`);
+    await click$('.ending-actions button|Retomar'); await sleep(400);
+    // Against the CPU: it takes a draw when it is losing, so play Black a queen down (the CPU, White, is winning).
+    await evaluate(`window.__cc.store.getState().loadGame(['e4','e5','Qh5','Qg5','Qxg5'], { kind: 'cpu', human: 'b', level: 2 })`);
+    await sleep(2000); await waitIdle(12000); await sleep(400);
+    await click$('.conclude-row button|tablas'); await sleep(300);
+    const hint = await evaluate(`document.querySelector('.panel .hint')?.textContent`);
+    check(/rechaza las tablas/.test(hint) && !(await st('concluded')), `the CPU turns the draw down when it is winning (${hint})`);
+    // Hints off: no destination markers.
+    await evaluate(`window.__cc.settings.getState().set({ hints: false })`);
+    const history = await st('history');
+    const square = history.length % 2 === 0 ? 'g1' : 'g8';
+    await click(square); await sleep(400); await shot('screens-hints-off');
+    await click(square); await sleep(200);
+    await evaluate(`window.__cc.settings.getState().set({ hints: true, coordinates: false })`); await sleep(700); await shot('screens-no-coordinates');
+    await evaluate(`window.__cc.settings.getState().set({ coordinates: true })`);
+    // The menu: starting a new game over a live one asks first; how to play; credits.
+    await evaluate(`window.__cc.ui.getState().setMenu(true)`); await sleep(400);
+    await click$('.menu-option|Dos jugadores'); await sleep(250); await shot('screens-menu-abandon');
+    check(await exists('.confirm-overlay'), 'a new game over a live one asks first');
+    await click$('.confirm-actions button|Cancelar'); await sleep(200);
+    await click$('.menu-links button|Cómo se juega'); await sleep(300); await shot('screens-how-to-play');
+    await click$('.menu-back|Atrás'); await sleep(200);
+    await click$('.menu-links button|Créditos'); await sleep(300); await shot('screens-credits');
+    await click$('.menu-back|Atrás'); await sleep(200);
+    await click$('.menu-option|Dos jugadores'); await sleep(250); await click$('.confirm-actions button|Empezar'); await sleep(800);
+    check((await st('history')).length === 0 && (await st('mode')).kind === 'local', 'new two-player game after confirming');
+    // Rotate: after White's move the view swings to Black's end.
+    await evaluate(`window.__cc.settings.getState().set({ rotate: true })`);
+    await move('d2', 'd4'); await waitIdle(); await sleep(1800); await shot('screens-rotated');
+    const cam = JSON.parse(await evaluate('JSON.stringify(window.__cc.cameraInfo())'));
+    check(cam.position[2] < 0, `the view turned to Black's end (camera z ${cam.position[2].toFixed(2)})`);
+    await evaluate(`window.__cc.settings.getState().set({ rotate: false })`);
+  },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
     await move('e1', 'g1'); await frames('castle', 14, 180); await waitIdle(); await sleep(1200); await shot('castle-after');
