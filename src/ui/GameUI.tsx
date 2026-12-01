@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Color, PieceSymbol } from 'chess.js';
 import { LEVELS } from '../ai/search';
 import { isCpuTurn, replayGame, useGameStore, type Ending, type GameMode, type GamePhase } from '../chess/store';
 import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
 import { useSettings, type BattleMode, type Quality } from '../settings';
-import { MoveHistory } from './MoveHistory';
+import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
 import { FACTION_NAME, modeLabel, StartMenu } from './StartMenu';
 import { useUiStore } from './uiStore';
 
@@ -20,7 +21,7 @@ const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', 
 /** The result screen (CC-044): shown once the closing cinematic has played. */
 function EndingDialog({ ending, mode, onNewGame, onUndo, onMenu, onClose }: { ending: Ending; mode: GameMode; onNewGame: () => void; onUndo: () => void; onMenu: () => void; onClose: () => void }) {
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
+  useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
   const mate = ending.kind === 'checkmate';
   const loser = mate ? (ending.winner === 'w' ? 'b' : 'w') : null;
   const vsCpu = mode.kind === 'cpu';
@@ -52,7 +53,7 @@ const PROMOTION = [['q', '♛', 'reina'], ['r', '♜', 'torre'], ['b', '♝', 'a
 function PromotionDialog({ onChoose, onCancel }: { onChoose: (piece: 'q' | 'r' | 'b' | 'n') => void; onCancel: () => void }) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    first.current?.focus();
+    first.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (k === 'escape') onCancel();
@@ -129,6 +130,20 @@ function LevelControl({ level }: { level: number }) {
   </div>;
 }
 
+/**
+ * Phone layout: one strip per army over the free space above and below the board (the far army on
+ * top), with whose turn it is, who they are and what they have taken.
+ */
+function PlayerStrip({ color, where, turn, mode, thinking, taken, lead }: { color: Color; where: 'top' | 'bottom'; turn: Color; mode: GameMode; thinking: boolean; taken: PieceSymbol[]; lead: number }) {
+  const who = mode.kind === 'cpu' ? (mode.human === color ? 'Tú' : LEVELS[mode.level].name) : null;
+  const active = turn === color;
+  return <div className={`player-strip strip-${where}${active ? ' strip-active' : ''}`} aria-hidden="true">
+    <span className={`status-dot ${color === 'w' ? 'status-ivory' : 'status-arcane'}${active && thinking ? ' status-thinking' : ''}`} />
+    <span className="strip-name">{FACTION_NAME[color]}{who && <small>{who}</small>}</span>
+    <span className="strip-taken">{taken.map((p, i) => <span key={i} className={`glyph glyph-${color === 'w' ? 'b' : 'w'}`}>{PIECE_GLYPH[p]}</span>)}{lead > 0 && <b>+{lead}</b>}</span>
+  </div>;
+}
+
 const PHASE_HINT: Partial<Record<GamePhase, string>> = {
   battling: 'La batalla está en curso. La posición se actualizará al terminar.',
   promoting: 'Elige la pieza que reemplazará al peón.',
@@ -152,6 +167,8 @@ export function GameUI() {
   const setMenu = useUiStore(s => s.setMenu);
   const game = useMemo(() => replayGame(history), [history]);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
+  /** Phone layout: the panel is a bottom sheet over the board, closed by default. */
+  const [sheet, setSheet] = useState(false);
   const muted = useAudioSettings(s => s.muted);
   const toggleMute = useAudioSettings(s => s.toggleMute);
   const cpuTurn = isCpuTurn(mode, history);
@@ -174,6 +191,12 @@ export function GameUI() {
         : game.isCheck() ? (cpuTurn ? '¡Jaque a la máquina!' : '¡Jaque!')
           : cpuTurn ? 'Turno de la máquina.' : 'Selecciona una pieza para mover';
   const undoable = history.length > 0 || !!duel || !!promotion;
+  const taken = useMemo(() => capturedBy(history), [history]);
+  const material = (c: Color) => taken[c].reduce((sum, p) => sum + PIECE_VALUE[p], 0);
+  const lead = material('w') - material('b');
+  const near: Color = mode.kind === 'cpu' ? mode.human : 'w';
+  const far: Color = near === 'w' ? 'b' : 'w';
+  const strip = (color: Color, where: 'top' | 'bottom') => <PlayerStrip color={color} where={where} turn={turn} mode={mode} thinking={thinking} taken={taken[color]} lead={color === 'w' ? lead : -lead} />;
 
   return <main className="app-shell">
     <header className="topbar">
@@ -182,9 +205,11 @@ export function GameUI() {
       <button className="topbar-menu" onClick={() => setMenu(true)}>Menú</button>
     </header>
     <div className="game-layout">
-      <div className="board-area">
+      <div className={`board-area${duel ? ' dueling' : ''}`}>
         <div className="board-header"><span>THE ROYAL BATTLEGROUND</span><span>{mode.kind === 'cpu' ? `VS ${LEVELS[mode.level].name.toUpperCase()}` : '8 × 8 · TURN-BASED'}</span></div>
         <ChessScene/>
+        {strip(far, 'top')}{strip(near, 'bottom')}
+        {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
         {duel && <div className="battle-badge">⚔ CINEMATIC BATTLE</div>}
         {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{FACTION_NAME[turn]} medita</div>}
         {ending && dismissed !== ending && !menu && <EndingDialog ending={ending} mode={mode} onNewGame={reset} onUndo={undo} onMenu={() => setMenu(true)} onClose={() => setDismissed(ending)} />}
@@ -197,7 +222,17 @@ export function GameUI() {
         </div>
         <div className="board-footer"><span>PULSA UNA PIEZA Y DESPUÉS UNA CASILLA VÁLIDA</span><span className="camera-hint">{CAMERA_HINT}</span></div>
       </div>
-      <aside className="panel">
+      <aside className={`panel ${sheet ? 'sheet-open' : 'sheet-closed'}`} aria-label="Partida">
+        <div className="sheet-peek">
+          <div className={`status-dot ${turn === 'w' ? 'status-ivory' : 'status-arcane'}${thinking ? ' status-thinking' : ''}`}></div>
+          <div className="peek-text"><strong>{FACTION_NAME[turn]}{you}</strong><small aria-live="polite">{PHASE_HINT[phase] ?? message}</small></div>
+          {duel && !duel.committed
+            ? <button className="peek-action peek-skip" onClick={() => finishBattle(duel.id)}>Saltar →</button>
+            : <button className="peek-action" onClick={undo} disabled={!undoable} aria-label="Deshacer">↶</button>}
+          <button className="peek-toggle" onClick={() => setSheet(o => !o)} aria-expanded={sheet} aria-label={sheet ? 'Cerrar el panel' : 'Abrir el panel: historial, nivel y ajustes'}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={sheet ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} /></svg>
+          </button>
+        </div>
         <span className="eyebrow">WAR ROOM</span>
         <h2>El trono espera.</h2>
         <p className="subtitle">{modeLabel(mode)}</p>

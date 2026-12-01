@@ -1,14 +1,16 @@
 import { useEffect, useMemo, type RefObject } from 'react';
+import { useThree } from '@react-three/fiber';
 import { Color, Vector3, type Material, type Mesh, type MeshStandardMaterial } from 'three';
 import { gsap } from 'gsap';
 import type { ActorSnapshot } from '../chess/actors';
 import { useGameStore, type Duel } from '../chess/store';
 import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMotion, type ActorHandle, type Vec3 } from '../scene/sceneBus';
 import { BASE_Y, buildTravel, once } from '../scene/motion';
+import { CAMERA_FOV } from '../scene/CameraRig';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
-import { ARCANE_LIGHT, CAMERA_LIFTS, planFramings, planShots, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
+import { ARCANE_LIGHT, CAMERA_LIFTS, planFramings, planShots, reachFor, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
 import type { BattleFxApi } from './vfx/BattleFx';
 import { audio } from '../audio/engine';
 import { QA_HOOKS } from '../debug';
@@ -63,11 +65,38 @@ function segmentDistance(p: Vec3, a: Vec3, b: Vec3) {
   return { d, t };
 }
 
+const HALF_TAN = Math.tan((CAMERA_FOV / 2) * Math.PI / 180);
+
+/**
+ * A miniature inside the frame and well in front of the fight: it fills part of the picture with
+ * a close, out-of-scale body (on a tall phone canvas the bottom of the frame covers a lot of board).
+ */
+function inForeground(shot: Shot, x: number, z: number, aspect: number) {
+  const [px, py, pz] = shot.position, [tx, ty, tz] = shot.target;
+  let fx = tx - px, fy = ty - py, fz = tz - pz;
+  const fightDepth = Math.hypot(fx, fy, fz) || 1;
+  fx /= fightDepth; fy /= fightDepth; fz /= fightDepth;
+  // right = f × up, up' = right × f
+  let rx = -fz, rz = fx;
+  const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl;
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  for (const y of [0.3, 0.9]) {
+    const vx = x - px, vy = y - py, vz = z - pz;
+    const depth = vx * fx + vy * fy + vz * fz;
+    if (depth < 0.05 || depth > fightDepth * 0.72) continue;
+    const nx = (vx * rx + vz * rz) / (depth * HALF_TAN * aspect);
+    const ny = (vx * ux + vy * uy + vz * uz) / (depth * HALF_TAN);
+    if (Math.abs(nx) < 1.05 && Math.abs(ny) < 1.1) return true;
+  }
+  return false;
+}
+
 /** Actors standing between the lens and the fight. */
-function occludersFor(shot: Shot, exclude: ActorHandle[]): ActorHandle[] {
+function occludersFor(shot: Shot, exclude: ActorHandle[], aspect: number): ActorHandle[] {
   return actorRegistry.all().filter(h => {
     if (exclude.includes(h)) return false;
     const { x, z } = h.root.position;
+    if (inForeground(shot, x, z, aspect)) return true;
     const { d, t } = segmentDistance([x, 0.55, z], shot.position, shot.target);
     // Includes pieces right beside the lens (t clamps to 0): a miniature against the glass hides everything.
     if (t < 0.97 && d < 0.62) return true;
@@ -79,9 +108,9 @@ function occludersFor(shot: Shot, exclude: ActorHandle[]): ActorHandle[] {
 }
 
 /** Pieces near the line from `position` to `target`. */
-function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHandle[]): ActorHandle[] {
+function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHandle[], aspect: number): ActorHandle[] {
   const set = new Set<ActorHandle>();
-  for (const shot of shots) for (const h of occludersFor(shot, exclude)) set.add(h);
+  for (const shot of shots) for (const h of occludersFor(shot, exclude, aspect)) set.add(h);
   return [...set];
 }
 
@@ -89,11 +118,11 @@ function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: ActorHa
  * How to film the duel: which side of the attack line and how high. Fewest pieces in the way wins;
  * a raised lens costs a little (it flattens the shot) and so does filming from the far side.
  */
-function pickFraming(g: Omit<DuelGeometry, 'side'>, plan: CameraPlan, exclude: ActorHandle[]): { side: 1 | -1; lift: number } {
+function pickFraming(g: Omit<DuelGeometry, 'side' | 'lift'>, plan: CameraPlan, exclude: ActorHandle[], aspect: number): { side: 1 | -1; lift: number } {
   let best = { side: 1 as 1 | -1, lift: 0, score: Infinity };
   for (const lift of CAMERA_LIFTS) for (const side of [1, -1] as const) {
     const sideZ = g.dir[0] * side;
-    const score = occludersOf(planFramings(plan, { ...g, side, lift }), exclude).length + (sideZ < -0.2 ? 0.75 : 0) + lift * 0.9;
+    const score = occludersOf(planFramings(plan, { ...g, side, lift }), exclude, aspect).length + (sideZ < -0.2 ? 0.75 : 0) + lift * 0.9;
     if (score < best.score) best = { side, lift, score };
   }
   return best;
@@ -165,6 +194,9 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
 }
 
 export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: ActorSnapshot; fx: RefObject<BattleFxApi | null> }) {
+  const size = useThree(s => s.size);
+  const aspect = size.width / Math.max(1, size.height);
+  const reach = reachFor(aspect);
   // Identities are captured once per duel, from the pre-capture position.
   const ids = useMemo(() => ({
     attacker: snapshot.bySquare.get(duel.from),
@@ -225,15 +257,15 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const lungeStart = staging.lungeLead === null ? at.attack : Math.max(at.attack, at.impact - staging.lungeLead);
 
     // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
-    const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number] };
-    const framing = pickFraming(geometry, staging.camera, [A, D]);
+    const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number], reach };
+    const framing = pickFraming(geometry, staging.camera, [A, D], aspect);
     const shots = planShots(staging.camera, { ...geometry, ...framing }, { approach, attack: at.attack, impact: at.impact, lungeStart });
     let cameraReturned = false;
     for (const { at: when, duration, shot } of shots) {
       if (when <= 0) camera.setShot(shot, duration / speed);
       else tl.call(() => { if (!cameraReturned) camera.setShot(shot, duration / speed); }, [], when);
     }
-    const occluders = occludersOf(shots.map(s => s.shot as { position: Vec3; target: Vec3 }), [A, D]);
+    const occluders = occludersOf(shots.map(s => s.shot as { position: Vec3; target: Vec3 }), [A, D], aspect);
     if (QA_HOOKS) (window as unknown as { __ccFraming?: unknown }).__ccFraming = { plan: staging.camera, ...framing, hidden: occluders.map(h => h.actor.square), shots: shots.map(s => s.shot.kind === 'battle' ? s.shot.position.map(v => +v.toFixed(2)) : null) };
     fadeActors(occluders, OCCLUDER_OPACITY, 0.35);
     let occludersRestored = false;

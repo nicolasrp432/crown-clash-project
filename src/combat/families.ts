@@ -74,7 +74,17 @@ export type DuelGeometry = {
   side: 1 | -1;
   /** Extra camera height to look over pieces standing in the way (0 = the plan's own height). */
   lift?: number;
+  /** Lens distance multiplier: > 1 on a narrow (portrait) canvas so both duellists stay in frame. */
+  reach?: number;
 };
+
+/**
+ * The duel shots are composed for a landscape canvas. On a phone held upright the horizontal field
+ * of view is less than half as wide, so the lens backs off along its own line of sight.
+ */
+export function reachFor(aspect: number): number {
+  return Math.min(2.1, Math.max(1, Math.pow(1.3 / Math.max(0.3, aspect), 0.75)));
+}
 
 /** Camera heights tried, lowest first, when pieces stand between the lens and the fight. */
 export const CAMERA_LIFTS = [0, 0.9, 1.8] as const;
@@ -91,11 +101,14 @@ export function planFramings(plan: CameraPlan, g: DuelGeometry): { position: Vec
 
 /** The camera moves of one duel, absolute times on the duel timeline. */
 export function planShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): PlannedShot[] {
-  const lift = g.lift ?? 0;
-  if (!lift) return planLevelShots(plan, g, t);
-  return planLevelShots(plan, g, t).map(s => s.shot.kind === 'battle'
-    ? { ...s, shot: { ...s.shot, position: [s.shot.position[0], s.shot.position[1] + lift, s.shot.position[2]] as Vec3 } }
-    : s);
+  const lift = g.lift ?? 0, reach = g.reach ?? 1;
+  if (!lift && reach === 1) return planLevelShots(plan, g, t);
+  return planLevelShots(plan, g, t).map(s => {
+    if (s.shot.kind !== 'battle') return s;
+    const [px, py, pz] = s.shot.position, [tx, ty, tz] = s.shot.target;
+    const position: Vec3 = [tx + (px - tx) * reach, ty + (py - ty) * reach + lift, tz + (pz - tz) * reach];
+    return { ...s, shot: { ...s.shot, position } };
+  });
 }
 
 function planLevelShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): PlannedShot[] {

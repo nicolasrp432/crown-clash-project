@@ -18,18 +18,70 @@ const TARGET_BOUNDS = { xz: 4.4, yMin: 0.05, yMax: 1.2 };
 /** Default close-up distance when focusing a piece. */
 const FOCUS_DISTANCE = 1.9;
 
-/** Strategic 3/4 view that fits the whole board for the current aspect ratio. */
-/** The whole-board view from `side`'s end of the table (Black looks from the far side). */
+/** Half the board frame's width (Board.tsx FRAME_OUTER / 2). */
+const FRAME_HALF = 4.65;
+/** Head height of a miniature: the far rank's heads must stay in frame too. */
+const HEAD_HEIGHT = 1.2;
+
+/**
+ * Elevation of the home view: 3/4 on a wide canvas, steeper on a tall one (a phone held upright),
+ * where a low angle leaves the board a thin band across the middle of the screen.
+ */
+export function homeElevation(aspect: number) {
+  return Math.min(1.16, Math.max(0.86, 0.86 + (1.3 - aspect) * 0.36));
+}
+
+/** Where `q` lands in normalised device coordinates for a lens at `p` looking at `t`. */
+function project(q: Vector3, p: Vector3, t: Vector3, halfTan: number, aspect: number) {
+  const f = t.clone().sub(p).normalize();
+  const r = new Vector3().crossVectors(f, new Vector3(0, 1, 0)).normalize();
+  const u = new Vector3().crossVectors(r, f);
+  const v = q.clone().sub(p);
+  const z = Math.max(1e-3, v.dot(f));
+  return { x: v.dot(r) / (z * halfTan * aspect), y: v.dot(u) / (z * halfTan) };
+}
+
+/**
+ * The whole-board view from `side`'s end of the table (Black looks from the far side), as close as
+ * the canvas allows: the frame's corners and the far rank's heads are projected and the lens backs
+ * off just enough to fit them, then the target slides so the board sits centred on screen.
+ */
 export function strategicPose(aspect: number, side: 'w' | 'b' = 'w') {
-  const portrait = aspect < 1;
-  const elevation = portrait ? 0.98 : 0.86; // radians above the horizon
+  const elevation = homeElevation(aspect);
   const halfTan = Math.tan((CAMERA_FOV / 2) * (Math.PI / 180));
-  const fitHeight = 5.0 / halfTan;
-  const fitWidth = 5.4 / (halfTan * aspect);
-  const distance = Math.max(fitHeight, fitWidth);
   const flip = side === 'b' ? -1 : 1;
-  const target = new Vector3(0, 0.1, (portrait ? 0.25 : 0.55) * flip);
-  const position = target.clone().add(new Vector3(0, Math.sin(elevation), Math.cos(elevation) * flip).multiplyScalar(distance));
+  // On a tall screen the width is the limit: fit the squares and let the frame's rim run off the
+  // edges, so the play area is as large as the phone allows.
+  const rim = aspect < 0.8 ? 4.18 : FRAME_HALF;
+  const points = [
+    ...[-1, 1].flatMap(x => [-1, 1].map(z => new Vector3(x * rim, 0, z * rim))),
+    ...[-1, 1].map(x => new Vector3(x * 3.5, HEAD_HEIGHT, -3.5 * flip)),
+  ];
+  // Margins in NDC: a little air at the sides, more above and below (labels, buttons).
+  const marginX = aspect < 0.8 ? 0.995 : 0.97, marginY = 0.9;
+  const dir = new Vector3(0, Math.sin(elevation), Math.cos(elevation) * flip);
+  const target = new Vector3(0, 0.1, 0.3 * flip);
+  const bounds = (distance: number) => {
+    const position = target.clone().addScaledVector(dir, distance);
+    let minY = Infinity, maxY = -Infinity, maxX = 0;
+    for (const q of points) {
+      const n = project(q, position, target, halfTan, aspect);
+      minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); maxX = Math.max(maxX, Math.abs(n.x));
+    }
+    return { minY, maxY, maxX };
+  };
+  const fits = (d: number) => { const b = bounds(d); return b.maxX <= marginX && b.maxY <= marginY && b.minY >= -marginY; };
+  let distance = 20;
+  for (let pass = 0; pass < 4; pass++) {
+    let lo = 4, hi = 80;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    distance = hi;
+    // Centre the board vertically: slide the target toward whichever end sits off-centre.
+    const b = bounds(distance);
+    const centre = (b.maxY + b.minY) / 2;
+    target.z -= flip * centre * distance * halfTan / Math.sin(elevation);
+  }
+  const position = target.clone().addScaledVector(dir, distance);
   return { position, target, distance, elevation };
 }
 

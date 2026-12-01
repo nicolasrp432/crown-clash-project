@@ -24,7 +24,7 @@ export function StartMenu() {
   const [side, setSide] = useState<Color | 'random'>(currentMode.kind === 'cpu' ? currentMode.human : 'w');
   const [level, setLevel] = useState(currentMode.kind === 'cpu' ? currentMode.level : 2);
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { first.current?.focus(); }, [cpu]);
+  useEffect(() => { first.current?.focus({ preventScroll: true }); }, [cpu]);
 
   const start = (mode: GameMode) => { newGame(mode); setMenu(false); };
   const startCpu = () => start({ kind: 'cpu', human: side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side, level });
