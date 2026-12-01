@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import type { Square } from 'chess.js';
@@ -189,6 +189,14 @@ function Battlefield() {
   const lastMove = duel ? null : snapshot.lastPly ? { from: snapshot.lastPly.from, to: snapshot.lastPly.to } : null;
 
   const interactive = phase === 'idle' || phase === 'selecting';
+  const hints = useSettings(s => s.hints);
+  const rotate = useSettings(s => s.rotate);
+  const concluded = useGameStore(s => s.concluded);
+  // Whose end of the table the view sits at: the player's army against the CPU; in a two-player
+  // game White's, or (setting) whoever is to move, swinging round once the move has played.
+  const [mover, setMover] = useState<'w' | 'b'>('w');
+  useEffect(() => { if (phase === 'idle') setMover(game.turn()); }, [phase, game]);
+  const side: 'w' | 'b' = mode.kind === 'cpu' ? mode.human : rotate ? mover : 'w';
   const selectedPoint = (): { point: Vec3; distance: number; front: number } | null => {
     const sq = useGameStore.getState().selected;
     const piece = sq ? replayGame(useGameStore.getState().history).get(sq) : undefined;
@@ -204,7 +212,7 @@ function Battlefield() {
 
   const isActionable = (square: Square) => {
     const { game: g, legalTargets: targets, interactive: canAct } = pointerTargets.current;
-    return canAct && !g.isGameOver() && (g.get(square)?.color === g.turn() || targets.some(t => t.square === square));
+    return canAct && !g.isGameOver() && !useGameStore.getState().concluded && (g.get(square)?.color === g.turn() || targets.some(t => t.square === square));
   };
   const isLegalTarget = (square: Square) => pointerTargets.current.legalTargets.some(t => t.square === square);
   const hovered = useRef<{ board: Square | null; actor: Square | null }>({ board: null, actor: null });
@@ -219,19 +227,19 @@ function Battlefield() {
     <Atmosphere />
     <Board
       selected={selected}
-      legalTargets={legalTargets}
+      legalTargets={hints && !concluded ? legalTargets : []}
       lastMove={lastMove}
       checkSquare={checkSquare}
       onSquare={select}
       onHover={onBoardHover}
-      side={mode.kind === 'cpu' ? mode.human : 'w'}
+      side={side}
     />
     <ActorLayer snapshot={snapshot} selected={selected} onSelect={select} onHover={onActorHover} isActionable={isActionable} isLegalTarget={isLegalTarget} checkSquare={checkSquare} />
     <BattleFx ref={fx} />
     {duel && <BattleDirector key={duel.id} duel={duel} snapshot={snapshot} fx={fx} />}
     <GameOverDirector snapshot={snapshot} />
     <CastleDirector snapshot={snapshot} />
-    <CameraRig locked={!!duel} selectedPoint={selectedPoint} side={mode.kind === 'cpu' ? mode.human : 'w'} />
+    <CameraRig locked={!!duel} selectedPoint={selectedPoint} side={side} />
     <AudioSpatializer />
     {QA_HOOKS && <DebugBridge />}
   </>;

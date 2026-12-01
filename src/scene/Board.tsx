@@ -4,6 +4,7 @@ import { AdditiveBlending, type Group, type Mesh, type MeshBasicMaterial, type T
 import { gsap } from 'gsap';
 import type { Square } from 'chess.js';
 import { squareToWorld } from '../chess/coords';
+import { useSettings } from '../settings';
 import { createBoardTextures, createFrameTexture, createGlowTexture, createRingTexture } from './textures';
 import { camera, prefersReducedMotion } from './sceneBus';
 
@@ -36,16 +37,16 @@ const isTap = (e: ThreeEvent<MouseEvent>) => e.delta < 6;
 
 const noRaycast = () => null;
 
-function useSharedTextures(flip: boolean) {
+function useSharedTextures(flip: boolean, labels: boolean) {
   const textures = useMemo(() => ({ ...createBoardTextures(), glow: createGlowTexture(), ring: createRingTexture() }), []);
   // Coordinates use Cinzel; build the frame once the webfont is ready (falls back to serif).
-  const [frame, setFrame] = useState<Texture>(() => createFrameTexture(FRAME_OUTER, 1024, flip));
+  const [frame, setFrame] = useState<Texture>(() => createFrameTexture(FRAME_OUTER, 1024, flip, labels));
   useEffect(() => {
     let alive = true;
-    setFrame(createFrameTexture(FRAME_OUTER, 1024, flip));
-    document.fonts?.load('600 32px Cinzel').then(() => { if (alive) setFrame(createFrameTexture(FRAME_OUTER, 1024, flip)); }).catch(() => {});
+    setFrame(createFrameTexture(FRAME_OUTER, 1024, flip, labels));
+    document.fonts?.load('600 32px Cinzel').then(() => { if (alive) setFrame(createFrameTexture(FRAME_OUTER, 1024, flip, labels)); }).catch(() => {});
     return () => { alive = false; };
-  }, [flip]);
+  }, [flip, labels]);
   useEffect(() => () => frame.dispose(), [frame]);
   useEffect(() => () => { textures.map.dispose(); textures.bump.dispose(); textures.glow.dispose(); textures.ring.dispose(); }, [textures]);
   return { ...textures, frame };
@@ -165,7 +166,8 @@ function CheckMarker({ square, glow }: { square: Square; glow: Texture }) {
 }
 
 export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare, onHover, side = 'w' }: BoardProps) {
-  const tex = useSharedTextures(side === 'b');
+  const coordinates = useSettings(s => s.coordinates);
+  const tex = useSharedTextures(side === 'b', coordinates);
   const hover = useRef<Mesh>(null);
   const hoverSquare = useRef<Square | null>(null);
 

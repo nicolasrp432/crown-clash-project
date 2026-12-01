@@ -52,7 +52,7 @@ export function startCpuController(engine: ChessAIEngine = new LocalEngine()): (
     const s = useGameStore.getState();
     if (job && stale(job.history)) { job.abort.abort(); job = null; s.setThinking(false); }
     if (job) return;
-    const ready = s.mode.kind === 'cpu' && s.phase === 'idle' && !s.duel && !s.promotion && !s.motion && !s.ending
+    const ready = s.mode.kind === 'cpu' && s.phase === 'idle' && !s.duel && !s.promotion && !s.motion && !s.ending && !s.concluded
       && isCpuTurn(s.mode, s.history) && !replayGame(s.history).isGameOver();
     if (!ready) return;
     const abort = new AbortController();

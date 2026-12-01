@@ -147,7 +147,7 @@ export function createBoardTextures(size = 1024): { map: Texture; bump: Texture 
  * Covers a square of `outer` world units; the play field (8 units) sits in the middle.
  */
 /** The board's frame with engraved coordinates; `flip` turns each glyph to read from Black's end. */
-export function createFrameTexture(outer: number, size = 1024, flip = false): Texture {
+export function createFrameTexture(outer: number, size = 1024, flip = false, labels = true): Texture {
   const [c, ctx] = canvas(size);
   const rand = mulberry32(42);
   const px = size / outer;
@@ -186,7 +186,7 @@ export function createFrameTexture(outer: number, size = 1024, flip = false): Te
     ctx.restore();
   };
   const mid = margin / 2 + px * 0.04;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 8 && labels; i++) {
     const center = margin + (i + 0.5) * px;
     label('abcdefgh'[i].toUpperCase(), center, size - mid);
     label('abcdefgh'[i].toUpperCase(), center, mid);

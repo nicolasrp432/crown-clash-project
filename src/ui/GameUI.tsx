@@ -9,6 +9,9 @@ import { useSettings, type BattleMode, type Quality } from '../settings';
 import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
 import { FACTION_NAME, modeLabel, StartMenu } from './StartMenu';
 import { useUiStore } from './uiStore';
+import { ConfirmDialog } from './ConfirmDialog';
+import { hasWebGL, LoadingScreen, NoWebGL, SceneBoundary } from './LoadingScreen';
+import { cpuAcceptsDraw } from '../ai/drawOffer';
 
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const CAMERA_HINT = TOUCH
@@ -16,30 +19,48 @@ const CAMERA_HINT = TOUCH
   : 'ARRASTRA: GIRAR · RUEDA: ZOOM · CLIC DERECHO: MOVER · DOBLE CLIC: ACERCARSE';
 
 const FACTION = { w: { subject: 'el Reino de Marfil', of: 'del Reino de Marfil' }, b: { subject: 'la Orden Arcana', of: 'de la Orden Arcana' } } as const;
-const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de los 50 movimientos' } as const;
+const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de los 50 movimientos', agreement: 'Tablas acordadas' } as const;
 
-/** The result screen (CC-044): shown once the closing cinematic has played. */
+/** The result screen (CC-044, CC-123): shown once the closing cinematic has played. */
 function EndingDialog({ ending, mode, onNewGame, onUndo, onMenu, onClose }: { ending: Ending; mode: GameMode; onNewGame: () => void; onUndo: () => void; onMenu: () => void; onClose: () => void }) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
-  const mate = ending.kind === 'checkmate';
-  const loser = mate ? (ending.winner === 'w' ? 'b' : 'w') : null;
   const vsCpu = mode.kind === 'cpu';
-  const won = mate && vsCpu && ending.winner === mode.human;
-  const title = !mate ? DRAW_TITLE[ending.reason] : vsCpu ? (won ? '¡Victoria!' : 'La máquina gana') : `Victoria ${FACTION[ending.winner].of}`;
-  const text = !mate
-    ? `Ningún ejército puede reclamar el trono. ${ending.plies} jugadas; última: ${ending.lastMove}.`
-    : vsCpu
-      ? `${won ? `Has derrotado al ${LEVELS[mode.level].name}` : `El ${LEVELS[mode.level].name} te ha vencido`} con ${FACTION[ending.winner].subject} tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`
-      : `El rey ${FACTION[loser!].of} se rinde tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`;
+  const cpuName = vsCpu ? LEVELS[mode.level].name : '';
+  let eyebrow: string, title: string, text: string, tone: string, won = false;
+  if (ending.kind === 'draw') {
+    eyebrow = 'TABLAS'; tone = 'ending-draw';
+    title = DRAW_TITLE[ending.reason];
+    text = ending.reason === 'agreement'
+      ? `Ambos ejércitos envainan las armas tras ${ending.plies} jugadas.`
+      : `Ningún ejército puede reclamar el trono. ${ending.plies} jugadas; última: ${ending.lastMove}.`;
+  } else {
+    const loser = ending.winner === 'w' ? 'b' : 'w';
+    won = vsCpu && ending.winner === mode.human;
+    tone = `ending-${ending.winner}`;
+    if (ending.kind === 'resign') {
+      eyebrow = 'ABANDONO';
+      title = vsCpu ? 'Te has rendido' : `Victoria ${FACTION[ending.winner].of}`;
+      text = vsCpu
+        ? `El ${cpuName} gana por abandono tras ${ending.plies} jugadas.`
+        : `${FACTION[loser].subject[0].toUpperCase()}${FACTION[loser].subject.slice(1)} depone la corona tras ${ending.plies} jugadas.`;
+    } else {
+      eyebrow = 'JAQUE MATE';
+      title = vsCpu ? (won ? '¡Victoria!' : 'La máquina gana') : `Victoria ${FACTION[ending.winner].of}`;
+      text = vsCpu
+        ? `${won ? `Has derrotado al ${cpuName}` : `El ${cpuName} te ha vencido`} con ${FACTION[ending.winner].subject} tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`
+        : `El rey ${FACTION[loser].of} se rinde tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`;
+    }
+  }
+  const players = ending.kind === 'resign' || (ending.kind === 'draw' && ending.reason === 'agreement');
   return <div className="ending-overlay" role="dialog" aria-modal="true" aria-labelledby="ending-title" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
-    <div className={`ending-card ${mate ? `ending-${ending.winner}` : 'ending-draw'}`}>
-      <span className="eyebrow">{mate ? 'JAQUE MATE' : 'TABLAS'}</span>
+    <div className={`ending-card ${tone}`}>
+      <span className="eyebrow">{eyebrow}</span>
       <h2 id="ending-title">{title}</h2>
       <p>{text}</p>
       <div className="ending-actions">
-        <button ref={first} onClick={onNewGame}>{vsCpu && !won && mate ? 'Revancha' : 'Nueva partida'}</button>
-        <button onClick={onUndo}>↶ Deshacer jugada</button>
+        <button ref={first} onClick={onNewGame}>{vsCpu && !won && ending.kind !== 'draw' ? 'Revancha' : 'Nueva partida'}</button>
+        <button onClick={onUndo}>{players ? '↶ Retomar la partida' : '↶ Deshacer jugada'}</button>
         <button onClick={onClose}>Contemplar el tablero</button>
         <button onClick={onMenu}>Menú</button>
       </div>
@@ -96,10 +117,24 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', 'Completas'], ['quick', 'Rápidas'], ['off', 'Sin duelo']];
 const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
 
-/** Settings (CC-020): battles, quality and sound, remembered in this browser. M toggles mute. */
+function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return <label className="toggle">
+    <span><span className="setting-label">{label}</span>{hint && <small>{hint}</small>}</span>
+    <input type="checkbox" role="switch" checked={value} onChange={e => onChange(e.target.checked)} />
+    <i aria-hidden="true" />
+  </label>;
+}
+
+const CAN_VIBRATE = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
+/** Settings (CC-020, CC-122), remembered in this browser. M toggles mute. */
 function SettingsPanel() {
   const battles = useSettings(s => s.battles);
   const quality = useSettings(s => s.quality);
+  const hints = useSettings(s => s.hints);
+  const coordinates = useSettings(s => s.coordinates);
+  const rotate = useSettings(s => s.rotate);
+  const haptics = useSettings(s => s.haptics);
   const setSettings = useSettings(s => s.set);
   const volume = useAudioSettings(s => s.volume);
   const muted = useAudioSettings(s => s.muted);
@@ -117,6 +152,10 @@ function SettingsPanel() {
         <span className="sound-level">{muted ? 'Mudo' : `${Math.round(volume * 100)} %`}</span>
       </div>
     </div>
+    <Toggle label="Jugadas posibles" hint="Marca las casillas a las que puede ir la pieza elegida" value={hints} onChange={v => setSettings({ hints: v })} />
+    <Toggle label="Coordenadas" hint="Letras y números en el marco del tablero" value={coordinates} onChange={v => setSettings({ coordinates: v })} />
+    <Toggle label="Girar el tablero" hint="Dos jugadores: la vista pasa al lado de quien mueve" value={rotate} onChange={v => setSettings({ rotate: v })} />
+    {CAN_VIBRATE && <Toggle label="Vibración" hint="En los golpes y los jaques" value={haptics} onChange={v => setSettings({ haptics: v })} />}
   </details>;
 }
 
@@ -163,10 +202,19 @@ export function GameUI() {
   const undo = useGameStore(s => s.undo);
   const reset = useGameStore(s => s.reset);
   const ending = useGameStore(s => s.ending);
+  const concluded = useGameStore(s => s.concluded);
+  const canConclude = useGameStore(s => s.canConclude());
+  const resign = useGameStore(s => s.resign);
+  const agreeDraw = useGameStore(s => s.agreeDraw);
+  /** A confirmation on screen (CC-123), and a short notice (the CPU turning down a draw). */
+  const [confirm, setConfirm] = useState<null | 'reset' | 'resign' | 'draw'>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 3800); return () => clearTimeout(t); }, [notice]);
   const menu = useUiStore(s => s.menu);
   const setMenu = useUiStore(s => s.setMenu);
   const duelTitle = useUiStore(s => s.duelTitle);
   const game = useMemo(() => replayGame(history), [history]);
+  const webgl = useMemo(hasWebGL, []);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
   /** Phone layout: the panel is a bottom sheet over the board, closed by default. */
   const [sheet, setSheet] = useState(false);
@@ -186,7 +234,7 @@ export function GameUI() {
 
   const turn = game.turn();
   const you = mode.kind === 'cpu' ? (turn === mode.human ? ' · tú' : ' · la máquina') : '';
-  const message = game.isCheckmate() ? `Jaque mate · vence ${turn === 'w' ? FACTION.b.subject : FACTION.w.subject}`
+  const message = concluded ? 'Partida terminada.' : notice ? notice : game.isCheckmate() ? `Jaque mate · vence ${turn === 'w' ? FACTION.b.subject : FACTION.w.subject}`
     : game.isDraw() ? 'Partida terminada en tablas'
       : thinking ? `${FACTION_NAME[turn]} medita su jugada…`
         : game.isCheck() ? (cpuTurn ? '¡Jaque a la máquina!' : '¡Jaque!')
@@ -197,24 +245,40 @@ export function GameUI() {
   const lead = material('w') - material('b');
   const near: Color = mode.kind === 'cpu' ? mode.human : 'w';
   const far: Color = near === 'w' ? 'b' : 'w';
+  const inProgress = history.length > 0 && !game.isGameOver() && !concluded;
+  const askReset = () => (inProgress ? setConfirm('reset') : reset());
+  const offerDraw = () => {
+    if (mode.kind !== 'cpu') { setConfirm('draw'); return; }
+    if (cpuAcceptsDraw(history, mode.human === 'w' ? 'b' : 'w', mode.level)) agreeDraw();
+    else setNotice(`El ${LEVELS[mode.level].name} rechaza las tablas: aún cree que puede ganar.`);
+  };
+  const other = FACTION_NAME[turn === 'w' ? 'b' : 'w'];
+  const confirmation = confirm === 'reset'
+    ? <ConfirmDialog title="¿Empezar de nuevo?" text="Se perderá la partida en curso." confirm="Reiniciar" danger onConfirm={() => { setConfirm(null); reset(); }} onCancel={() => setConfirm(null)} />
+    : confirm === 'resign'
+      ? <ConfirmDialog title="¿Rendirse?" text={mode.kind === 'cpu' ? `La partida se dará por perdida ante el ${LEVELS[mode.level].name}.` : `${FACTION_NAME[turn]} depondrá la corona y ${other} ganará la partida.`} confirm="Rendirse" danger onConfirm={() => { setConfirm(null); setSheet(false); resign(); }} onCancel={() => setConfirm(null)} />
+      : confirm === 'draw'
+        ? <ConfirmDialog title={`${FACTION_NAME[turn]} ofrece tablas`} text={`Pasa el dispositivo: ¿acepta ${other} acabar la partida en tablas?`} confirm="Aceptar tablas" cancel="Seguir jugando" onConfirm={() => { setConfirm(null); setSheet(false); agreeDraw(); }} onCancel={() => setConfirm(null)} />
+        : null;
   const strip = (color: Color, where: 'top' | 'bottom') => <PlayerStrip color={color} where={where} turn={turn} mode={mode} thinking={thinking} taken={taken[color]} lead={color === 'w' ? lead : -lead} />;
 
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand-mark">♛</div>
-      <div><div className="eyebrow">FANTASY CHESS · EARLY PROTOTYPE</div><h1>CROWN <span>&</span> CLASH</h1></div>
+      <div><div className="eyebrow">AJEDREZ DE FANTASÍA</div><h1>CROWN <span>&</span> CLASH</h1></div>
       <button className="topbar-menu" onClick={() => setMenu(true)}>Menú</button>
     </header>
     <div className="game-layout">
       <div className={`board-area${duel ? ' dueling' : ''}`}>
-        <div className="board-header"><span>THE ROYAL BATTLEGROUND</span><span>{mode.kind === 'cpu' ? `VS ${LEVELS[mode.level].name.toUpperCase()}` : '8 × 8 · TURN-BASED'}</span></div>
-        <ChessScene/>
+        <div className="board-header"><span>EL CAMPO DE BATALLA REAL</span><span>{mode.kind === 'cpu' ? `CONTRA EL ${LEVELS[mode.level].name.toUpperCase()}` : 'DOS JUGADORES · POR TURNOS'}</span></div>
+        {webgl ? <SceneBoundary><ChessScene /></SceneBoundary> : <NoWebGL />}
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
         {duel && <div className="battle-badge">⚔ {duelTitle ?? 'Duelo'}</div>}
         {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{FACTION_NAME[turn]} medita</div>}
         {ending && dismissed !== ending && !menu && <EndingDialog ending={ending} mode={mode} onNewGame={reset} onUndo={undo} onMenu={() => setMenu(true)} onClose={() => setDismissed(ending)} />}
         {promotion && <PromotionDialog onChoose={choosePromotion} onCancel={cancelPromotion} />}
+        {confirmation}
         <div className="camera-tools" role="toolbar" aria-label="Cámara y sonido">
           <button onClick={() => camera.zoom(0.7)} disabled={!!duel} aria-label="Acercar la cámara" title="Acercar (+)">＋</button>
           <button onClick={() => camera.zoom(1.4)} disabled={!!duel} aria-label="Alejar la cámara" title="Alejar (−)">－</button>
@@ -234,7 +298,7 @@ export function GameUI() {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={sheet ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} /></svg>
           </button>
         </div>
-        <span className="eyebrow">WAR ROOM</span>
+        <span className="eyebrow">SALA DE GUERRA</span>
         <h2>El trono espera.</h2>
         <p className="subtitle">{modeLabel(mode)}</p>
         {mode.kind === 'cpu' && <LevelControl level={mode.level} />}
@@ -246,7 +310,11 @@ export function GameUI() {
         <div className="hint" aria-live="polite">{PHASE_HINT[phase] ?? message}</div>
         <div className="button-row">
           <button onClick={undo} disabled={!undoable}>↶ Deshacer</button>
-          <button onClick={reset}>↺ Reiniciar</button>
+          <button onClick={askReset}>↺ Reiniciar</button>
+        </div>
+        <div className="conclude-row">
+          <button onClick={() => setConfirm('resign')} disabled={!canConclude || cpuTurn}>⚑ Rendirse</button>
+          <button onClick={offerDraw} disabled={!canConclude || cpuTurn}>½ Ofrecer tablas</button>
         </div>
         {duel && !duel.committed && <button className="skip" onClick={() => finishBattle(duel.id)}>Saltar animación →</button>}
         <SettingsPanel />
@@ -254,5 +322,6 @@ export function GameUI() {
       </aside>
     </div>
     {menu && <StartMenu />}
+    {webgl && <LoadingScreen />}
   </main>;
 }

@@ -1,3 +1,4 @@
+import { buzz } from '../haptics';
 import type { Square } from 'chess.js';
 import { squareToWorld } from '../chess/coords';
 import { replayGame, useGameStore } from '../chess/store';
@@ -34,6 +35,7 @@ export function startAudioDirector(): () => void {
       if (game.inCheck() && !game.isCheckmate()) {
         const king = game.board().flat().find(p => p?.type === 'k' && p.color === game.turn());
         audio.play('check', { at: king ? at(king.square) : undefined });
+        buzz('check');
       }
     }
   });

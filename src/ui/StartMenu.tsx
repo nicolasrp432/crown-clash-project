@@ -4,6 +4,9 @@ import { LEVELS } from '../ai/search';
 import { loadSaved, resumable } from '../chess/persist';
 import { useGameStore, type GameMode } from '../chess/store';
 import { useUiStore } from './uiStore';
+import { ConfirmDialog } from './ConfirmDialog';
+import { Credits, HowToPlay } from './MenuPages';
+import { replayGame } from '../chess/store';
 
 export const FACTION_NAME: Record<Color, string> = { w: 'Reino de Marfil', b: 'Orden Arcana' };
 
@@ -20,23 +23,38 @@ export function StartMenu() {
   const currentMode = useGameStore(s => s.mode);
   const saved = useMemo(() => loadSaved(), []);
   const canResume = resumable(saved) && current === 0;
-  const [cpu, setCpu] = useState(false);
+  const [page, setPage] = useState<'main' | 'cpu' | 'help' | 'credits'>('main');
+  const cpu = page === 'cpu';
+  const setCpu = (open: boolean) => setPage(open ? 'cpu' : 'main');
+  /** A new game would replace one still being played: ask first (CC-123). */
+  const [pending, setPending] = useState<GameMode | null>(null);
+  const concluded = useGameStore(s => s.concluded);
   const [side, setSide] = useState<Color | 'random'>(currentMode.kind === 'cpu' ? currentMode.human : 'w');
   const [level, setLevel] = useState(currentMode.kind === 'cpu' ? currentMode.level : 2);
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { first.current?.focus({ preventScroll: true }); }, [cpu]);
+  useEffect(() => { first.current?.focus({ preventScroll: true }); }, [page]);
 
-  const start = (mode: GameMode) => { newGame(mode); setMenu(false); };
+  const begin = (mode: GameMode) => { newGame(mode); setMenu(false); };
+  const start = (mode: GameMode) => {
+    const live = current > 0 && !concluded && !replayGame(useGameStore.getState().history).isGameOver();
+    if (live) setPending(mode); else begin(mode);
+  };
   const startCpu = () => start({ kind: 'cpu', human: side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side, level });
   const inGame = current > 0;
 
   return <div className="menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title"
-    onKeyDown={e => { if (e.key === 'Escape') { if (cpu) setCpu(false); else if (inGame) setMenu(false); } }}>
+    onKeyDown={e => { if (e.key === 'Escape' && !pending) { if (page !== 'main') setPage('main'); else if (inGame) setMenu(false); } }}>
     <div className="menu-card">
       {inGame && <button className="menu-close" onClick={() => setMenu(false)} aria-label="Volver a la partida">×</button>}
-      <span className="eyebrow">FANTASY CHESS</span>
+      <span className="eyebrow">AJEDREZ DE FANTASÍA</span>
       <h2 id="menu-title">CROWN <span>&</span> CLASH</h2>
-      {!cpu ? <>
+      {page === 'help' || page === 'credits' ? <>
+        <p className="menu-lead">{page === 'help' ? 'Cómo se juega' : 'Créditos'}</p>
+        {page === 'help' ? <HowToPlay /> : <Credits />}
+        <div className="menu-actions">
+          <button ref={first} className="menu-back" onClick={() => setPage('main')}>← Atrás</button>
+        </div>
+      </> : !cpu ? <>
         <p className="menu-lead">Cada captura es un duelo. Elige cómo quieres jugar.</p>
         <div className="menu-options">
           {canResume && saved && <button ref={first} className="menu-option menu-resume" onClick={() => { loadGame(saved.history, saved.mode); setMenu(false); }}>
@@ -55,6 +73,10 @@ export function StartMenu() {
             <strong>En línea</strong>
             <small id="online-note">Próximamente: partidas con otra persona por enlace o con perfil</small>
           </button>
+        </div>
+        <div className="menu-links">
+          <button onClick={() => setPage('help')}>Cómo se juega</button>
+          <button onClick={() => setPage('credits')}>Créditos</button>
         </div>
       </> : <>
         <p className="menu-lead">Elige tu ejército y la fuerza de tu rival. Podrás cambiar el nivel durante la partida.</p>
@@ -81,5 +103,7 @@ export function StartMenu() {
         </div>
       </>}
     </div>
+    {pending && <ConfirmDialog title="¿Abandonar la partida en curso?" text="Empezará una partida nueva y la actual no se podrá continuar." confirm="Empezar nueva" danger
+      onConfirm={() => { const mode = pending; setPending(null); begin(mode); }} onCancel={() => setPending(null)} />}
   </div>;
 }

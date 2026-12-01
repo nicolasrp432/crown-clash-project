@@ -1,28 +1,35 @@
 import { create } from 'zustand';
 
 /**
- * Game settings (CC-020), remembered in this browser:
+ * Game settings (CC-020, CC-122), remembered in this browser:
  * - battles: full cinematic duels, quick ones (same staging, 1.7× faster) or none (the capture
  *   plays out on the board without the camera taking over);
- * - quality: render resolution and shadows.
+ * - quality: render resolution and shadows;
+ * - hints: mark the legal destinations of the selected piece;
+ * - coordinates: files and ranks engraved on the frame;
+ * - rotate: in a two-player game the view turns to whoever is to move;
+ * - haptics: a short vibration on blows and checks (phones that support it).
  */
 export type BattleMode = 'full' | 'quick' | 'off';
 export type Quality = 'high' | 'balanced' | 'low';
-export type Settings = { battles: BattleMode; quality: Quality };
+export type Settings = { battles: BattleMode; quality: Quality; hints: boolean; coordinates: boolean; rotate: boolean; haptics: boolean };
+const KEYS = ['battles', 'quality', 'hints', 'coordinates', 'rotate', 'haptics'] as const;
 
 const KEY = 'crown-clash.settings';
 
 /** Phones and tablets start on balanced quality; desktops on high. */
 export function defaultSettings(coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): Settings {
-  return { battles: 'full', quality: coarse ? 'balanced' : 'high' };
+  return { battles: 'full', quality: coarse ? 'balanced' : 'high', hints: true, coordinates: true, rotate: false, haptics: true };
 }
 
 export function parseSettings(raw: string | null, fallback: Settings = defaultSettings(false)): Settings {
   try {
     const data = raw ? JSON.parse(raw) as Partial<Settings> : {};
+    const flag = (k: 'hints' | 'coordinates' | 'rotate' | 'haptics') => typeof data[k] === 'boolean' ? data[k] as boolean : fallback[k];
     return {
       battles: data.battles === 'quick' || data.battles === 'off' || data.battles === 'full' ? data.battles : fallback.battles,
       quality: data.quality === 'balanced' || data.quality === 'low' || data.quality === 'high' ? data.quality : fallback.quality,
+      hints: flag('hints'), coordinates: flag('coordinates'), rotate: flag('rotate'), haptics: flag('haptics'),
     };
   } catch {
     return { ...fallback };
@@ -49,7 +56,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   ...load(),
   set(patch) {
     set(patch);
-    const { battles, quality } = get();
-    try { globalThis.localStorage?.setItem(KEY, JSON.stringify({ battles, quality })); } catch { /* not persisted */ }
+    const state = get();
+    const saved = Object.fromEntries(KEYS.map(k => [k, state[k]]));
+    try { globalThis.localStorage?.setItem(KEY, JSON.stringify(saved)); } catch { /* not persisted */ }
   },
 }));

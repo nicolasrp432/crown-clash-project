@@ -18,6 +18,7 @@ import { audio } from '../audio/engine';
 import { QA_HOOKS } from '../debug';
 import { BATTLE_SPEED, useSettings } from '../settings';
 import { duelSounds, WEIGHT } from '../audio/cues';
+import { buzz } from '../haptics';
 
 /** Time a defender with a Defeat clip needs between impact and fading out (recoil → kneel → slump). */
 const DEFEAT_HOLD = 1.0;
@@ -170,6 +171,7 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
   const at = (): Vec3 => [D.root.position.x, 0.5, D.root.position.z];
   tl.call(once(() => {
     sound.play('hurt', { weight: WEIGHT[duel.defender.type], at: at() });
+    buzz('impact');
     sound.play('dissolve', { color: duel.defender.color, at: at() });
     if (!reduced) fx?.motes(new Vector3(D.root.position.x, 0.12, D.root.position.z), duel.defender.color === 'w' ? '#ffe2a8' : '#7fe9ef');
     defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; });
@@ -441,6 +443,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
         if (staging.dust || variant.hop || spell === 'quake') fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
       }
       camera.shake(staging.shake[0], staging.shake[1]);
+      buzz(spell === 'quake' || family.id === 'heavy-smash' ? 'heavy' : 'impact');
       if (defeat === 'disintegrate') return;   // the unmaking has its own glow
       const flashK = { k: 1 };
       gsap.to(flashK, {

@@ -58,11 +58,13 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
   const history = useGameStore(s => s.history);
   const phase = useGameStore(s => s.phase);
   const ending = useGameStore(s => s.ending);
+  const concluded = useGameStore(s => s.concluded);
   const settled = phase === 'idle';
 
   useEffect(() => {
     if (!settled || ending) return;
-    const outcome = outcomeOf(replayGame(history));
+    // A resignation or an agreed draw ends the game here; otherwise the rules decide.
+    const outcome = concluded ?? outcomeOf(replayGame(history));
     if (!outcome) return;
     const store = useGameStore.getState;
     const reduced = prefersReducedMotion();
@@ -76,11 +78,12 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
     let faded: ActorHandle[] = [];
     const unfade = () => { if (faded.length) { fadeActors(faded, 1, 0.45); faded = []; } };
 
-    if (outcome.kind === 'checkmate') {
+    if (outcome.kind === 'checkmate' || outcome.kind === 'resign') {
       const loser = outcome.winner === 'w' ? 'b' : 'w';
       const kingActor = snapshot.actors.find(a => a.type === 'k' && a.color === loser);
       king = kingActor ? actorRegistry.get(kingActor.id) : undefined;
-      const winner = snapshot.lastPly ? actorRegistry.get(snapshot.lastPly.moverId) : undefined;
+      // Mate: the piece that dealt it takes a bow. A resignation has no finishing blow.
+      const winner = outcome.kind === 'checkmate' && snapshot.lastPly ? actorRegistry.get(snapshot.lastPly.moverId) : undefined;
       const army = actorRegistry.all().filter(h => h.actor.color === outcome.winner && h !== winner);
       const shoot = (shot: { position: Vec3; target: Vec3 }, subject: ActorHandle, duration: number) => {
         if (reduced) return;
@@ -103,13 +106,15 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
           .call(() => { w.anim?.play('Victory', { fade: 0.2 }); sound.play('fanfare', { color: outcome.winner, at: spot(w) }); }, [], king ? 3.1 : 0.3);
       }
       // The rest of the victorious army joins in, a little out of step.
-      army.forEach(h => tl.call(() => { if (h.anim?.current === h.anim?.rest) h.anim?.play('Victory', { fade: 0.25 }); }, [], 3.3 + Math.random() * 0.7));
+      const cheer = winner ? 3.3 : 2.4;
+      if (!winner) tl.call(() => sound.play('fanfare', { color: outcome.winner }), [], cheer);
+      army.forEach(h => tl.call(() => { if (h.anim?.current === h.anim?.rest) h.anim?.play('Victory', { fade: 0.25 }); }, [], cheer + Math.random() * 0.7));
       tl.call(() => {
         announced = true;
         store().announceEnding();
         unfade();
         if (cameraTaken) { cameraTaken = false; camera.setShot({ kind: 'strategic' }, 1.1); }
-      }, [], reduced ? 1.4 : 4.6);
+      }, [], reduced ? 1.4 : winner ? 4.6 : 3.6);
     } else {
       tl.call(() => { announced = true; sound.play('draw'); store().announceEnding(); }, [], 0.6);
     }
@@ -124,7 +129,7 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
       const anim = king?.anim;
       if (anim && anim.current === 'Defeat') anim.play(anim.rest, { fade: 0.3 });
     };
-  }, [history, settled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [history, settled, concluded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }

@@ -6,7 +6,7 @@ import { useGameStore, type GameMode } from './store';
  * committed move. Loading replays the history with chess.js and keeps only the legal prefix,
  * so a corrupted or hand-edited save can never put an illegal position on the board.
  */
-export type SavedGame = { v: 1; history: string[]; mode: GameMode; savedAt: number };
+export type SavedGame = { v: 1; history: string[]; mode: GameMode; savedAt: number; /** Resigned or drawn by agreement: not offered to continue. */ concluded?: boolean };
 
 const KEY = 'crown-clash.game';
 
@@ -32,7 +32,7 @@ export function parseSaved(raw: string | null): SavedGame | null {
       if (typeof san !== 'string') break;
       try { history.push(game.move(san).san); } catch { break; }
     }
-    return { v: 1, history, mode, savedAt: typeof data.savedAt === 'number' ? data.savedAt : 0 };
+    return { v: 1, history, mode, savedAt: typeof data.savedAt === 'number' ? data.savedAt : 0, ...(data.concluded === true ? { concluded: true } : {}) };
   } catch {
     return null;
   }
@@ -44,7 +44,7 @@ export function loadSaved(): SavedGame | null {
 
 /** A save worth offering: started and not finished. */
 export function resumable(saved: SavedGame | null): saved is SavedGame {
-  if (!saved || !saved.history.length) return false;
+  if (!saved || !saved.history.length || saved.concluded) return false;
   const game = new Chess();
   for (const san of saved.history) game.move(san);
   return !game.isGameOver();
@@ -53,8 +53,8 @@ export function resumable(saved: SavedGame | null): saved is SavedGame {
 /** Saves after every committed change of history or mode. Call once at startup. */
 export function startPersistence(): () => void {
   return useGameStore.subscribe((s, prev) => {
-    if (s.history === prev.history && s.mode === prev.mode) return;
-    const save: SavedGame = { v: 1, history: s.history, mode: s.mode, savedAt: Date.now() };
+    if (s.history === prev.history && s.mode === prev.mode && s.concluded === prev.concluded) return;
+    const save: SavedGame = { v: 1, history: s.history, mode: s.mode, savedAt: Date.now(), ...(s.concluded ? { concluded: true } : {}) };
     try { globalThis.localStorage?.setItem(KEY, JSON.stringify(save)); } catch { /* storage blocked: not persisted */ }
   });
 }

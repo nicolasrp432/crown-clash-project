@@ -53,6 +53,8 @@ type GameStore = {
   change: HistoryChange;
   lastMove: string;
   ending: Ending | null;
+  /** Ended by the players rather than the rules: a resignation or an agreed draw (CC-123). */
+  concluded: Outcome | null;
   mode: GameMode;
   /** The CPU is choosing its move. */
   thinking: boolean;
@@ -67,6 +69,12 @@ type GameStore = {
   reset: () => void;
   /** Publishes the result of the current position if the game is over (idempotent). */
   announceEnding: () => void;
+  /** The side to move (the player, against the CPU) lays down its crown. */
+  resign: () => void;
+  /** Both sides agree to a draw. */
+  agreeDraw: () => void;
+  /** The game can still be resigned or drawn by agreement: started, not over, nothing playing. */
+  canConclude: () => boolean;
   /** A fresh game in `mode`. */
   newGame: (mode: GameMode) => void;
   /** Continues a saved game (history already validated, see persist.ts). */
@@ -135,11 +143,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     change: change('init'),
     lastMove: '—',
     ending: null,
+    concluded: null,
     mode: { kind: 'local' },
     thinking: false,
     select(square) {
-      const { history, selected, phase, mode } = get();
-      if (phase !== 'idle' && phase !== 'selecting') return;
+      const { history, selected, phase, mode, concluded } = get();
+      if (concluded || (phase !== 'idle' && phase !== 'selecting')) return;
       if (isCpuTurn(mode, history)) return; // the CPU's pieces are not the player's to move
       const game = replayGame(history);
       if (game.isGameOver()) return;
@@ -199,7 +208,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ history: [...history, duel.san], duel: null, phase: 'idle', change: change('capture'), lastMove: duel.san });
     },
     undo() {
-      const { duel, promotion, history, mode } = get();
+      const { duel, promotion, history, mode, concluded } = get();
+      // Taking back a resignation or an agreed draw: the game goes on where it stood.
+      if (concluded) { set({ concluded: null, ending: null, change: change('undo') }); return; }
       if (promotion) { set({ promotion: null, selected: null, phase: 'idle' }); return; }
       if (duel && !duel.committed) {
         // Cancel the staged capture: nothing was committed, history is unchanged.
@@ -225,7 +236,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     reset() {
       set({
         history: [], selected: null, duel: null, motion: null, promotion: null,
-        phase: 'idle', change: change('reset'), lastMove: '—', ending: null, thinking: false,
+        phase: 'idle', change: change('reset'), lastMove: '—', ending: null, concluded: null, thinking: false,
       });
     },
     newGame(mode) {
@@ -235,7 +246,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     loadGame(history, mode) {
       set({
         history: [...history], mode, selected: null, duel: null, motion: null, promotion: null,
-        phase: 'idle', change: change('load'), lastMove: history.at(-1) ?? '—', ending: null, thinking: false,
+        phase: 'idle', change: change('load'), lastMove: history.at(-1) ?? '—', ending: null, concluded: null, thinking: false,
       });
     },
     setLevel(level) {
@@ -244,19 +255,33 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
     setThinking(thinking) { if (get().thinking !== thinking) set({ thinking }); },
     cpuSelect(square) {
-      const { mode, history, phase } = get();
-      if (!isCpuTurn(mode, history) || (phase !== 'idle' && phase !== 'selecting')) return;
+      const { mode, history, phase, concluded } = get();
+      if (concluded || !isCpuTurn(mode, history) || (phase !== 'idle' && phase !== 'selecting')) return;
       set({ selected: square, phase: 'selecting' });
     },
     cpuPlay(from, to, promotion) {
-      const { mode, history, phase } = get();
-      if (!isCpuTurn(mode, history) || (phase !== 'idle' && phase !== 'selecting')) return;
+      const { mode, history, phase, concluded } = get();
+      if (concluded || !isCpuTurn(mode, history) || (phase !== 'idle' && phase !== 'selecting')) return;
       performMove(from, to, promotion ?? 'q');
     },
+    canConclude() {
+      const { history, phase, duel, promotion, concluded } = get();
+      return history.length > 0 && !concluded && !duel && !promotion && (phase === 'idle' || phase === 'selecting') && !replayGame(history).isGameOver();
+    },
+    resign() {
+      const { mode, history } = get();
+      if (!get().canConclude()) return;
+      const loser = mode.kind === 'cpu' ? mode.human : replayGame(history).turn();
+      set({ concluded: { kind: 'resign', winner: loser === 'w' ? 'b' : 'w' }, selected: null, phase: 'idle', thinking: false });
+    },
+    agreeDraw() {
+      if (!get().canConclude()) return;
+      set({ concluded: { kind: 'draw', reason: 'agreement' }, selected: null, phase: 'idle', thinking: false });
+    },
     announceEnding() {
-      const { history, ending, duel } = get();
-      if (duel || (ending && ending.plies === history.length)) return;
-      const outcome = outcomeOf(replayGame(history));
+      const { history, ending, duel, concluded } = get();
+      if (duel || (ending && ending.plies === history.length && (!concluded || ending.kind === concluded.kind))) return;
+      const outcome = concluded ?? outcomeOf(replayGame(history));
       if (outcome) set({ ending: { ...outcome, plies: history.length, lastMove: history.at(-1) ?? '—' } });
     },
   };
