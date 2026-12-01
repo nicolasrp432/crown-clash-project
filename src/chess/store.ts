@@ -56,6 +56,8 @@ type GameStore = {
   /** Ended by the players rather than the rules: a resignation or an agreed draw (CC-123). */
   concluded: Outcome | null;
   mode: GameMode;
+  /** Identifies this game (a new one on every new game or reset), so its result is counted once (F11). */
+  gameId: string;
   /** The CPU is choosing its move. */
   thinking: boolean;
   select: (square: Square) => void;
@@ -78,7 +80,7 @@ type GameStore = {
   /** A fresh game in `mode`. */
   newGame: (mode: GameMode) => void;
   /** Continues a saved game (history already validated, see persist.ts). */
-  loadGame: (history: string[], mode: GameMode) => void;
+  loadGame: (history: string[], mode: GameMode, gameId?: string) => void;
   setLevel: (level: number) => void;
   setThinking: (thinking: boolean) => void;
   /** The CPU lifts the piece it is about to move (so the player sees what is coming). */
@@ -98,6 +100,7 @@ export function replayGame(moves: readonly string[]): Chess {
 }
 
 const change = (kind: HistoryChange['kind']): HistoryChange => ({ seq: ++changeSequence, kind });
+const newGameId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 export const useGameStore = create<GameStore>((set, get) => {
   function performMove(from: Square, to: Square, promotion: 'q' | 'r' | 'b' | 'n' = 'q') {
@@ -145,6 +148,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     ending: null,
     concluded: null,
     mode: { kind: 'local' },
+    gameId: newGameId(),
     thinking: false,
     select(square) {
       const { history, selected, phase, mode, concluded } = get();
@@ -236,16 +240,16 @@ export const useGameStore = create<GameStore>((set, get) => {
     reset() {
       set({
         history: [], selected: null, duel: null, motion: null, promotion: null,
-        phase: 'idle', change: change('reset'), lastMove: '—', ending: null, concluded: null, thinking: false,
+        phase: 'idle', change: change('reset'), lastMove: '—', ending: null, concluded: null, thinking: false, gameId: newGameId(),
       });
     },
     newGame(mode) {
       set({ mode });
       get().reset();
     },
-    loadGame(history, mode) {
+    loadGame(history, mode, gameId) {
       set({
-        history: [...history], mode, selected: null, duel: null, motion: null, promotion: null,
+        history: [...history], mode, gameId: gameId ?? newGameId(), selected: null, duel: null, motion: null, promotion: null,
         phase: 'idle', change: change('load'), lastMove: history.at(-1) ?? '—', ending: null, concluded: null, thinking: false,
       });
     },

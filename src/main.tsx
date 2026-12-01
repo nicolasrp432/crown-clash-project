@@ -12,6 +12,8 @@ import { SFX_NAMES } from './audio/sfx';
 import { useAudioSettings } from './audio/settings';
 import { useUiStore } from './ui/uiStore';
 import { useSettings } from './settings';
+import { useProfiles } from './profiles';
+import { navigate, routeOf } from './ui/router';
 
 installAudio();
 startAudioDirector();
@@ -20,8 +22,12 @@ startCpuController();
 
 if (QA_HOOKS) {
   const w = window as unknown as { __cc?: Record<string, unknown> };
-  w.__cc = { ...w.__cc, store: useGameStore, ui: useUiStore, settings: useSettings, audio: { engine: audio, render: renderSfx, names: SFX_NAMES, settings: useAudioSettings } };
+  w.__cc = { ...w.__cc, profiles: useProfiles, navigate, store: useGameStore, ui: useUiStore, settings: useSettings, audio: { engine: audio, render: renderSfx, names: SFX_NAMES, settings: useAudioSettings } };
 }
+
+// Profiles exist on this device but nobody is signed in: ask who is playing first (F11).
+const { profiles, active } = useProfiles.getState();
+if (routeOf(location.pathname) === 'game' && profiles.length && !active && !new URLSearchParams(location.search).has('viewer')) navigate('login', true);
 
 const root = createRoot(document.getElementById('root')!);
 const viewerType = QA_HOOKS ? new URLSearchParams(location.search).get('viewer') : null;

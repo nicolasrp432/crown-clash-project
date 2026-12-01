@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { onProfileSwitch, scopedKey, useProfiles } from './profiles';
 
 /**
  * Game settings (CC-020, CC-122), remembered in this browser:
@@ -9,6 +10,7 @@ import { create } from 'zustand';
  * - coordinates: files and ranks engraved on the frame;
  * - rotate: in a two-player game the view turns to whoever is to move;
  * - haptics: a short vibration on blows and checks (phones that support it).
+ * Each profile keeps its own settings (F11); the guest keeps the original key.
  */
 export type BattleMode = 'full' | 'quick' | 'off';
 export type Quality = 'high' | 'balanced' | 'low';
@@ -46,8 +48,10 @@ export const QUALITY: Readonly<Record<Quality, { dpr: [number, number]; shadows:
   low: { dpr: [1, 1], shadows: 0, env: 32 },
 };
 
+const settingsKey = () => scopedKey(KEY, useProfiles.getState().active);
+
 function load(): Settings {
-  try { return parseSettings(globalThis.localStorage?.getItem(KEY) ?? null, defaultSettings()); } catch { return defaultSettings(); }
+  try { return parseSettings(globalThis.localStorage?.getItem(settingsKey()) ?? null, defaultSettings()); } catch { return defaultSettings(); }
 }
 
 type SettingsStore = Settings & { set: (patch: Partial<Settings>) => void };
@@ -58,6 +62,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     set(patch);
     const state = get();
     const saved = Object.fromEntries(KEYS.map(k => [k, state[k]]));
-    try { globalThis.localStorage?.setItem(KEY, JSON.stringify(saved)); } catch { /* not persisted */ }
+    try { globalThis.localStorage?.setItem(settingsKey(), JSON.stringify(saved)); } catch { /* not persisted */ }
   },
 }));
+
+// Signing in or out brings that player's own settings.
+onProfileSwitch(() => useSettings.setState(load()));

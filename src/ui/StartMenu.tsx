@@ -7,6 +7,9 @@ import { useUiStore } from './uiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Credits, HowToPlay } from './MenuPages';
 import { replayGame } from '../chess/store';
+import { activeProfile, useProfiles } from '../profiles';
+import { CrestBadge, recordLine } from './ProfileScreen';
+import { navigate } from './router';
 
 export const FACTION_NAME: Record<Color, string> = { w: 'Reino de Marfil', b: 'Orden Arcana' };
 
@@ -41,6 +44,7 @@ export function StartMenu() {
   };
   const startCpu = () => start({ kind: 'cpu', human: side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side, level });
   const inGame = current > 0;
+  const me = useProfiles(activeProfile);
 
   return <div className="menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title"
     onKeyDown={e => { if (e.key === 'Escape' && !pending) { if (page !== 'main') setPage('main'); else if (inGame) setMenu(false); } }}>
@@ -48,6 +52,12 @@ export function StartMenu() {
       {inGame && <button className="menu-close" onClick={() => setMenu(false)} aria-label="Volver a la partida">×</button>}
       <span className="eyebrow">AJEDREZ DE FANTASÍA</span>
       <h2 id="menu-title">CROWN <span>&</span> CLASH</h2>
+      {page === 'main' && <div className="profile-chip">
+        {me ? <CrestBadge crest={me.crest} color={me.color} size={36} /> : <span className="crest crest-guest" aria-hidden="true">?</span>}
+        <span className="profile-chip-text"><strong>{me ? me.name : 'Invitado'}</strong><small>{me ? recordLine(me) : 'Crea un perfil para guardar tu historial'}</small></span>
+        <button onClick={() => navigate('login')}>{me ? 'Cambiar' : 'Entrar'}</button>
+        {me && <button onClick={() => navigate('logout')}>Salir</button>}
+      </div>}
       {page === 'help' || page === 'credits' ? <>
         <p className="menu-lead">{page === 'help' ? 'Cómo se juega' : 'Créditos'}</p>
         {page === 'help' ? <HowToPlay /> : <Credits />}
@@ -57,7 +67,7 @@ export function StartMenu() {
       </> : !cpu ? <>
         <p className="menu-lead">Cada captura es un duelo. Elige cómo quieres jugar.</p>
         <div className="menu-options">
-          {canResume && saved && <button ref={first} className="menu-option menu-resume" onClick={() => { loadGame(saved.history, saved.mode); setMenu(false); }}>
+          {canResume && saved && <button ref={first} className="menu-option menu-resume" onClick={() => { loadGame(saved.history, saved.mode, saved.gameId); setMenu(false); }}>
             <strong>Continuar partida</strong>
             <small>{modeLabel(saved.mode)} · {saved.history.length} jugadas</small>
           </button>}

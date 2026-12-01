@@ -12,6 +12,9 @@ import { useUiStore } from './uiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { hasWebGL, LoadingScreen, NoWebGL, SceneBoundary } from './LoadingScreen';
 import { cpuAcceptsDraw } from '../ai/drawOffer';
+import { activeProfile, useProfiles } from '../profiles';
+import { ProfileScreen } from './ProfileScreen';
+import { navigate, useRoute } from './router';
 
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const CAMERA_HINT = TOUCH
@@ -174,7 +177,8 @@ function LevelControl({ level }: { level: number }) {
  * top), with whose turn it is, who they are and what they have taken.
  */
 function PlayerStrip({ color, where, turn, mode, thinking, taken, lead }: { color: Color; where: 'top' | 'bottom'; turn: Color; mode: GameMode; thinking: boolean; taken: PieceSymbol[]; lead: number }) {
-  const who = mode.kind === 'cpu' ? (mode.human === color ? 'Tú' : LEVELS[mode.level].name) : null;
+  const me = useProfiles(activeProfile);
+  const who = mode.kind === 'cpu' ? (mode.human === color ? me?.name ?? 'Tú' : LEVELS[mode.level].name) : null;
   const active = turn === color;
   return <div className={`player-strip strip-${where}${active ? ' strip-active' : ''}`} aria-hidden="true">
     <span className={`status-dot ${color === 'w' ? 'status-ivory' : 'status-arcane'}${active && thinking ? ' status-thinking' : ''}`} />
@@ -221,6 +225,10 @@ export function GameUI() {
   const muted = useAudioSettings(s => s.muted);
   const toggleMute = useAudioSettings(s => s.toggleMute);
   const cpuTurn = isCpuTurn(mode, history);
+  // `/logout` signs out and goes on to `/login` (F11).
+  const route = useRoute();
+  const signOut = useProfiles(s => s.signOut);
+  useEffect(() => { if (route === 'logout') { signOut(); navigate('login', true); } }, [route, signOut]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -321,7 +329,7 @@ export function GameUI() {
         <details className="notes"><summary>CÁMARA</summary><p>{TOUCH ? 'Gira con un dedo, pellizca para acercarte y arrastra con dos dedos para moverte. Doble toque sobre una pieza para verla de cerca.' : 'Arrastra para girar, rueda para acercarte al punto bajo el cursor y clic derecho para moverte. Doble clic sobre una pieza para verla de cerca. Teclado: flechas, + y −, F (pieza seleccionada), R (vista del tablero) y M (sonido).'}</p></details>
       </aside>
     </div>
-    {menu && <StartMenu />}
+    {route !== 'game' ? <ProfileScreen /> : menu && <StartMenu />}
     {webgl && <LoadingScreen />}
   </main>;
 }

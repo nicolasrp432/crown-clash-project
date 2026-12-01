@@ -54,6 +54,6 @@ export function Credits() {
       <li>Tipografías Cinzel y DM Sans (SIL Open Font License), vía Google Fonts.</li>
     </ul>
     <h3>Privacidad</h3>
-    <p>El juego no tiene cuentas ni recoge datos: la partida y los ajustes se guardan solo en este navegador. Las tipografías se descargan de Google Fonts.</p>
+    <p>El juego no tiene cuentas ni recoge datos. Los perfiles, sus partidas, ajustes e historial se guardan solo en este navegador; al borrar un perfil se borra todo lo suyo. Las tipografías se descargan de Google Fonts.</p>
   </div>;
 }

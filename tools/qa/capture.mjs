@@ -676,6 +676,57 @@ const scenarios = {
     await evaluate('window.__ccForceVariant = undefined');
     console.table(rows);
   },
+  async profiles() {
+    // F11: /login, a new profile, its own settings and saved game, a result counted, /logout, and the
+    // direct paths. Starts as the guest in a fresh browser profile.
+    const click$ = sel => evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel.split('|')[0])})].find(e => ${sel.includes('|') ? `e.textContent.includes(${JSON.stringify(sel.split('|')[1])})` : 'true'}); if (!el) throw new Error('missing ' + ${JSON.stringify(sel)}); el.click(); return true; })()`);
+    const exists = sel => evaluate(`!!document.querySelector(${JSON.stringify(sel)})`);
+    const check = (ok, what) => { if (!ok) throw new Error(what); console.log('ok ·', what); };
+    const prof = expr => evaluate(`JSON.stringify(window.__cc.profiles.getState().${expr})`).then(v => v === undefined ? undefined : JSON.parse(v));
+    const type = async text => { await send('Input.insertText', { text }); await sleep(120); };
+    const path = () => evaluate('location.pathname');
+    await evaluate('window.__cc.ui.getState().setMenu(true)'); await sleep(400);
+    check((await evaluate(`document.querySelector('.profile-chip strong')?.textContent`)) === 'Invitado', 'the menu shows the guest');
+    await click$('.profile-chip button|Entrar'); await sleep(400);
+    check(await path() === '/login' && await exists('.profile-editor'), '/login opens on a new profile when there is none');
+    await type('Ana'); await click$('.crest-picker button|♛'); await click$('.color-picker button'); await sleep(250);
+    await shot('profiles-new');
+    await click$('.menu-start|Crear'); await sleep(500);
+    const ana = await prof('active');
+    check(!!ana && await path() === '/' && await exists('.menu-overlay .profile-chip'), 'the new profile is signed in and the menu opens');
+    await shot('profiles-menu');
+    // Her settings are her own: quick battles for Ana; then a game she wins against the CPU (level 1).
+    await evaluate(`window.__cc.settings.getState().set({ battles: 'quick' })`);
+    await evaluate('window.__cc.ui.getState().setMenu(false)');
+    await evaluate(`window.__cc.store.getState().loadGame(['f3','e5','g4'], { kind: 'cpu', human: 'b', level: 1 })`); await sleep(900);
+    await move('d8', 'h4'); await waitIdle(9000); await sleep(5200);
+    check((await prof('profiles'))[0].stats.cpu[1].won === 1, 'the win against the Soldado is counted');
+    // A game in progress, then /logout: the board clears for the next player and the screen asks who plays.
+    await evaluate(`window.__cc.store.getState().loadGame(['e4','e5','Nf3'], { kind: 'local' })`); await sleep(600);
+    await evaluate(`window.__cc.navigate('logout')`); await sleep(500);
+    check(await path() === '/login' && !(await prof('active')), '/logout signs out and lands on /login');
+    check((await evaluate('window.__cc.store.getState().history.length')) === 0, 'the board is cleared after signing out');
+    check((await evaluate('window.__cc.settings.getState().battles')) === 'full', "the guest's settings are back");
+    // A second profile, made from the picker.
+    await click$('.profile-pick|Nuevo perfil'); await sleep(300); await type('Leo'); await click$('.menu-start|Crear'); await sleep(500);
+    check((await prof('profiles')).length === 2, 'a second profile');
+    await evaluate(`window.__cc.navigate('login')`); await sleep(400); await shot('profiles-pick');
+    // Back to Ana: her settings and her game in progress return.
+    await click$('.profile-pick|Ana'); await sleep(600);
+    check((await evaluate('window.__cc.settings.getState().battles')) === 'quick', "Ana's settings return");
+    check(await exists('.menu-resume'), "Ana's game is offered to continue");
+    await click$('.profile-chip button|Cambiar'); await sleep(300);
+    await click$('.profile-edit'); await sleep(300); await shot('profiles-edit');
+    check(await exists('.record-table'), 'the profile page shows the record');
+    // Direct paths: a reload at /login, and the start page asks who plays when nobody is signed in.
+    await send('Page.navigate', { url: `${url}/logout` }); await sleep(2500);
+    check(await path() === '/login' && !(await prof('active')), 'opening /logout directly signs out');
+    await send('Page.navigate', { url }); await sleep(2500);
+    check(await path() === '/login' && await exists('.profile-list'), 'with profiles and nobody signed in, the game asks who plays');
+    await click$('.menu-links button|invitado'); await sleep(400);
+    check(await path() === '/' && !(await prof('active')), 'playing as the guest');
+    await shot('profiles-guest');
+  },
   async screens() {
     // F10: confirmations, resign, draws, menu pages and the new settings.
     const st = expr => evaluate(`JSON.stringify(window.__cc.store.getState().${expr})`).then(JSON.parse);

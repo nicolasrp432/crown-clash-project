@@ -211,3 +211,44 @@
 .no-webgl p{color:#9cabb9;font-size:14px;line-height:1.6;max-width:440px;margin:0}
 .no-webgl button{margin-top:8px;border:1px solid #9f8156;background:#b58a50;color:#111a27;padding:12px 20px;border-radius:9px;font-weight:700}
 @media(prefers-reduced-motion:reduce){.loading-mark{animation:none}}
+
+/* F11 — profiles (/login): crest badges, the picker, the editor and the chip in the menu. */
+.crest{display:inline-grid;place-items:center;flex:none;border-radius:50%;line-height:1;color:#111a27;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--crest,#d9a85b) 70%,#fff),var(--crest,#d9a85b) 60%,color-mix(in srgb,var(--crest,#d9a85b) 60%,#000));box-shadow:0 0 0 2px #0b1018,0 0 0 3px color-mix(in srgb,var(--crest,#d9a85b) 55%,transparent),0 6px 16px #0008;font-family:'DejaVu Sans','Segoe UI Symbol',serif}
+.crest-new{width:44px;height:44px;font-size:24px;color:#d4a463;background:#1b2436;box-shadow:inset 0 0 0 1.5px #536075}
+.crest-guest{width:36px;height:36px;font-size:18px;color:#93a4b4;background:#1b2436;box-shadow:inset 0 0 0 1.5px #46536a}
+.profile-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.profile-list li{display:flex;gap:6px;animation:ending-in .35s ease-out both}
+.profile-list li:nth-child(2){animation-delay:.04s}.profile-list li:nth-child(3){animation-delay:.08s}.profile-list li:nth-child(4){animation-delay:.12s}
+.profile-pick{flex:1;display:flex;align-items:center;gap:14px;text-align:left;border:1px solid #46536a;background:#222e42;color:#f0e5d2;border-radius:12px;padding:12px 14px;min-height:64px;transition:transform .2s,border-color .2s}
+.profile-pick:hover{border-color:#d4a463;transform:translateY(-2px)}
+.profile-pick strong{display:block;font:600 16px 'Cinzel',serif;letter-spacing:.03em}
+.profile-pick small{color:#93a4b4;font-size:12px;line-height:1.4}
+.profile-active .profile-pick{border-color:#d4a46399;background:linear-gradient(120deg,#33301f,#222e42)}
+.profile-new{border-style:dashed;background:transparent}
+.profile-edit{width:48px;border:1px solid #46536a;background:#1b2436;color:#cfd8e2;border-radius:12px;font-size:17px}
+.profile-edit:hover{border-color:#d4a463;color:#f3d79e}
+.profile-pick:focus-visible,.profile-edit:focus-visible,.profile-chip button:focus-visible,.crest-picker button:focus-visible,.color-picker button:focus-visible{outline:2px solid #d4a463;outline-offset:2px}
+.profile-note{margin:6px 0 0;text-align:center;color:#6f8091;font-size:11.5px}
+.profile-editor .profile-preview{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.profile-name{flex:1;display:flex;flex-direction:column;gap:6px}
+.profile-name span{color:#a78f6c;font-size:10px;letter-spacing:.2em;font-weight:700;text-transform:uppercase}
+.profile-name input{border:1px solid #46536a;background:#141c2a;color:#f0e5d2;border-radius:10px;padding:12px 14px;font:600 16px 'DM Sans',sans-serif}
+.profile-name input:focus{outline:none;border-color:#d4a463;box-shadow:0 0 0 3px #d4a46333}
+.crest-picker{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.crest-picker button{aspect-ratio:1;max-height:52px;border:1px solid #46536a;background:#1b2436;color:#e7d9c3;border-radius:10px;font-size:24px;font-family:'DejaVu Sans','Segoe UI Symbol',serif}
+.crest-picker button[aria-pressed=true]{border-color:#d4a463;background:#3a3121;color:#f3d79e}
+.color-picker{display:flex;gap:10px;flex-wrap:wrap}
+.color-picker button{width:36px;height:36px;border-radius:50%;border:2px solid #0b1018;background:var(--swatch);box-shadow:0 0 0 1.5px #46536a;transition:transform .15s}
+.color-picker button[aria-pressed=true]{box-shadow:0 0 0 2.5px #f3d79e;transform:scale(1.1)}
+.record-table{width:100%;border-collapse:collapse;font-size:12.5px;color:#cfd8e2}
+.record-table th{color:#93a4b4;font-weight:600;text-align:right;padding:4px 6px;border-bottom:1px solid #2e3a4f}
+.record-table th:first-child,.record-table td:first-child{text-align:left}
+.record-table td{text-align:right;padding:5px 6px;border-bottom:1px solid #222c3d;font-variant-numeric:tabular-nums}
+.record-local{display:block;margin-top:8px;color:#93a4b4;font-size:12px}
+.danger-link{color:#e0857a!important;text-decoration-color:#7a3b35!important}
+.profile-chip{display:flex;align-items:center;gap:10px;margin:2px 0 16px;padding:8px 8px 8px 10px;border:1px solid #2e3a4f;border-radius:12px;background:#161f2e}
+.profile-chip-text{flex:1;min-width:0}
+.profile-chip-text strong{display:block;font-size:14px;color:#f0e5d2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-chip-text small{display:block;color:#8395a6;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-chip button{border:1px solid #46536a;background:transparent;color:#e7d9c3;border-radius:8px;padding:8px 11px;font-size:12px;font-weight:600;min-height:36px}
+.profile-chip button:hover{border-color:#d4a463;color:#f3d79e}
