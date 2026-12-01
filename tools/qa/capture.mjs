@@ -622,9 +622,73 @@ const scenarios = {
     await move('f1', 'e2'); await waitIdle(); await move('e5', 'e4'); await waitIdle();
     await move('c3', 'e4'); await sleep(1600); await shot('phone-duel'); await waitIdle(9000);
   },
+  async variants() {
+    // F9: every staging variant, forced in turn, filmed around the blow; afterwards every actor must
+    // stand upright on its square (nothing left lifted, tilted, faded or carried past its square).
+    const only = flag('--variant', null);
+    const cases = [
+      ['strike', [['e2', 'e4'], ['d7', 'd5']], ['e4', 'd5']],
+      ['leap', [['e2', 'e4'], ['d7', 'd5']], ['e4', 'd5']],
+      ['ambush', [['e2', 'e4'], ['a7', 'a6'], ['e4', 'e5'], ['d7', 'd5']], ['e5', 'd6']],
+      ['bolt', [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['a7', 'a6']], ['c4', 'f7']],
+      ['beam', [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['a7', 'a6']], ['c4', 'f7']],
+      ['runes', [['e2', 'e4'], ['e7', 'e5'], ['f1', 'c4'], ['a7', 'a6']], ['c4', 'f7']],
+      ['charge', [['b1', 'c3'], ['d7', 'd5']], ['c3', 'd5']],
+      ['ride-by', [['b1', 'c3'], ['d7', 'd5']], ['c3', 'd5']],
+      ['hammer', [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']], ['h1', 'h6']],
+      ['quake', [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['h7', 'h6']], ['h1', 'h6']],
+      ['combo', [['e2', 'e4'], ['d7', 'd5'], ['d1', 'f3'], ['a7', 'a6']], ['f3', 'f7']],
+      ['blade-dance', [['e2', 'e4'], ['d7', 'd5'], ['d1', 'f3'], ['a7', 'a6']], ['f3', 'f7']],
+    ].filter(([id]) => !only || only.split(',').includes(id));
+    const rows = [];
+    for (const [id, setup, [f, t]] of cases) {
+      await evaluate(`(() => { window.__ccForceVariant = ${JSON.stringify(id)}; window.__cc.store.getState().newGame({ kind: 'local' }); })()`);
+      await sleep(600);
+      for (const [a, b] of setup) { await move(a, b); await waitIdle(); }
+      if (args.includes('--undo')) {
+        // Undo mid-duel at several moments: both actors must go back exactly where they stood.
+        for (const ms of [700, 1300, 1900]) {
+          await move(f, t); await sleep(ms);
+          await evaluate('window.__cc.store.getState().undo()'); await sleep(1400);
+          const off = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+          if (off.length) throw new Error(`undo of ${id} after ${ms} ms left ${JSON.stringify(off)}`);
+        }
+      }
+      await move(f, t);
+      const t0 = Date.now();
+      await frames(`variant-${id}`, 12, 170);
+      await waitIdle(12000);
+      const seconds = (Date.now() - t0) / 1000;
+      await sleep(900);
+      const picked = JSON.parse(await evaluate('JSON.stringify(window.__ccVariant ?? null)'));
+      const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+      rows.push({ id, picked: picked?.id, history: JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)')).at(-1), seconds: +seconds.toFixed(1), misplaced: misplaced.length ? JSON.stringify(misplaced) : '—' });
+      if (picked?.id !== id) throw new Error(`variant ${id} was not played (got ${picked?.id})`);
+      if (misplaced.length) throw new Error(`after ${id}: actors left out of place ${JSON.stringify(misplaced)}`);
+    }
+    await evaluate('window.__ccForceVariant = undefined');
+    console.table(rows);
+  },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
-    await move('e1', 'g1'); await frames('castle', 10, 120); await waitIdle(); await shot('castle-after');
+    await move('e1', 'g1'); await frames('castle', 14, 180); await waitIdle(); await sleep(1200); await shot('castle-after');
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after castling:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('castling left actors out of place');
+  },
+  async promotion() {
+    // F9: the pawn walks to the last rank as a pawn and turns into a queen there, in a pillar of light;
+    // then a capture-promotion after a duel. 1.h4 g5 2.hxg5 Nf6 3.g6 Rg8 4.gxh7?? no: g7 then gxh8=Q.
+    for (const [f, t] of [['h2', 'h4'], ['g7', 'g5'], ['h4', 'g5'], ['g8', 'f6'], ['g5', 'g6'], ['a7', 'a6'], ['g6', 'g7'], ['a6', 'a5']]) { await move(f, t); await waitIdle(); }
+    await move('g7', 'g8');
+    await sleep(500);
+    await evaluate(`document.querySelector('.promotion-choices button')?.click()`);
+    await frames('promotion', 10, 140);
+    await waitIdle(9000); await sleep(600);
+    const shown = await evaluate(`JSON.stringify(window.__cc.clipAt('g8'))`);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after promotion:', await evaluate('JSON.stringify(window.__cc.store.getState().history.slice(-1))'), 'clip', shown, 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('promotion left actors out of place');
   },
 };
 
