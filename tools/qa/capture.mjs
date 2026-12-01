@@ -602,6 +602,26 @@ const scenarios = {
     console.log('after undo: history', JSON.stringify(history), '· king', JSON.stringify(after), '· dialog open', open);
     if (open || history.length !== 3 || after?.current === 'Defeat') throw new Error('undo did not restore the position after the mate');
   },
+  async phone() {
+    // Phone layout (run with --mobile): the page never scrolls while playing, the board fills the
+    // screen and the panel opens as a sheet over it.
+    const scroll = () => evaluate('JSON.stringify({ y: window.scrollY, doc: document.documentElement.scrollHeight, inner: window.innerHeight, board: (() => { const r = document.querySelector(".board-area").getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })() })');
+    await shot('phone-start');
+    for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5'], ['d8', 'd5'], ['b1', 'c3'], ['d5', 'e5']]) {
+      await move(f, t); await waitIdle(9000);
+      const s = JSON.parse(await scroll());
+      console.log(`after ${f}-${t}:`, JSON.stringify(s));
+      if (s.y !== 0 || s.doc > s.inner + 1) throw new Error(`the page scrolled or overflows: ${JSON.stringify(s)}`);
+    }
+    await shot('phone-after-moves');
+    await evaluate(`document.querySelector('.peek-toggle').click()`); await sleep(400);
+    await shot('phone-sheet-open');
+    const s = JSON.parse(await scroll());
+    if (s.y !== 0) throw new Error('opening the sheet scrolled the page');
+    await evaluate(`document.querySelector('.sheet-scrim').click()`); await sleep(300);
+    await move('f1', 'e2'); await waitIdle(); await move('e5', 'e4'); await waitIdle();
+    await move('c3', 'e4'); await sleep(1600); await shot('phone-duel'); await waitIdle(9000);
+  },
   async castle() {
     for (const [f, t] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']]) { await move(f, t); await waitIdle(); }
     await move('e1', 'g1'); await frames('castle', 10, 120); await waitIdle(); await shot('castle-after');
