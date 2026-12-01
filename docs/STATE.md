@@ -1,12 +1,12 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado: 2026-11-30 (F5 y F6 cerradas: menú, ajustes, partida guardada, historial y CPU con 5 niveles; juego en línea propuesto en `docs/ONLINE_PLAN.md`). Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado: 2026-12-01 (móvil rehecho en F7; F9 duelos vivos: 12 variantes de captura, al paso, enroque y promoción con escena propia; F10 planificada). Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
 - Node v24.18.0. Blender 5.2.2 LTS en `/Applications/Blender.app`, accesible con `tools/blender/run.sh`. `uvx` disponible.
 - MCP de Blender: conectado y respondiendo a `get_addon_status` y `get_scene_info`. Dejó de responder al intentar `open_mainfile` desde el addon (ver `docs/BLENDER_MCP.md`); para reanudarlo hay que reiniciar su servidor en Blender. El flujo de producción es headless.
-- Git en `main`, sin remoto. Git LFS no instalado; los binarios actuales son pequeños (`.blend` de 290 a 400 KiB, `.glb` de 369 a 467 KiB).
+- Git en `main`, con remoto privado en GitHub (`origin`). Git LFS no instalado; los binarios actuales son pequeños (`.blend` de 290 a 400 KiB, `.glb` de 369 a 467 KiB).
 
 ## Fases
 
@@ -18,7 +18,9 @@ Actualizado: 2026-11-30 (F5 y F6 cerradas: menú, ajustes, partida guardada, his
 | F4 Audio | ✅ 39 efectos sintetizados por código, sincronizados con los cues, espacializados por la cámara; volumen y silencio persistentes |
 | F5 Producto | ✅ menú, ajustes (batallas, calidad, sonido), historial y capturas, partida guardada y continuar, promoción con teclado, zonas seguras |
 | F6 CPU | ✅ motor propio en Web Worker, 5 niveles ajustables en partida; juega por el mismo store y sus capturas son duelos |
-| F7 | pendiente; ya hay medición en GPU real de escritorio (ver F4) |
+| F7 Móvil y rendimiento | 🟡 móvil rehecho y verificado en emulación (CC-071); falta medir en Android e iOS reales |
+| F9 Duelos vivos | 🟡 variantes de escenificación y escenas especiales hechas y verificadas (CC-110 a CC-115); faltan clips nuevos de Blender (CC-116) |
+| F10 Pantallas de producción | 📝 planificada en ROADMAP |
 | F8 En línea | 📝 propuesta en `docs/ONLINE_PLAN.md` y ADR-0008; espera decisiones y autorización |
 
 ## F2: El Recluta (hechos demostrados)
@@ -465,3 +467,20 @@ Archivos editados:
 Limitaciones / no verificado:
 Próxima acción:
 ```
+
+## F7: móvil (2026-12-01)
+
+- **Causa del scroll al mover:** `MoveHistory` llamaba a `scrollIntoView` en cada jugada, que desplaza también la página (en el móvil el historial está debajo del tablero). Ahora solo desplaza su propia lista; los diálogos enfocan con `preventScroll`.
+- **Layout de teléfono** (≤760 px, o pantalla táctil apaisada ≤520 px de alto): el tablero ocupa la pantalla, el panel es una hoja inferior (fila con turno, pista y deshacer/saltar) y hay una franja por ejército con capturas y ventaja. El lienzo no cambia de tamaño al abrir la hoja.
+- **Encuadre:** la distancia de la vista general se resuelve proyectando las esquinas del marco y las cabezas de la fila del fondo; en vertical, ángulo más cenital y las casillas llenan el ancho.
+- **Duelos en vertical:** los planos se alejan según el aspecto (`reachFor`) y se ocultan las figuras que quedan en primer plano (prueba de frustum).
+- **Verificado:** QA `phone --mobile` (390×844): `scrollY` = 0 y la página no desborda tras 6 jugadas con capturas; hoja abierta; duelo con ambos duelistas en plano. Escritorio sin cambios (`occluders`, `overview`). **No verificado:** dispositivo real.
+
+## F9: duelos vivos (2026-12-01)
+
+- **Selector** (`src/combat/variants.ts`, 6 tests): determinista por partida (rehacer la jugada da la misma escena), nunca repite la variante anterior de la familia, al paso siempre es la emboscada; jaque o mate en la captura ralentizan el impacto (línea temporal y clips).
+- **12 variantes:** peón y rey (estocada, salto, al paso), alfil (rayo, haz de levitación, círculo rúnico con pilar), caballo (carga, pasada con plano de seguimiento), gólem (martillazo, terremoto con grieta), reina (combinación, danza de acero). Derrotas: caer, salir despedido o desintegrarse en luz.
+- **VFX nuevos** en `BattleFx`: haz sostenido, círculo rúnico, pilar de luz y grieta; texturas generadas por código. El destello se reduce cuando la lente está cerca.
+- **Enroque:** plano frontal del rey y el gólem, que saludan al llegar (`CastleDirector`). **Promoción:** el peón llega como peón y se transforma en la última fila en un pilar de luz.
+- **Verificado:** QA `variants` (las 12 forzadas, todas las piezas en su casilla después), `variants --undo` (36 deshacer a mitad de duelo, en tres momentos por variante, sin piezas fuera de sitio), `castle`, `promotion`, `cancel`, `mate`; 95 tests; build. Hojas: `docs/review/f9-duel-variants.jpg`, `docs/review/f9-castle-promotion.jpg`.
+- **Arreglado de paso:** en desarrollo (`StrictMode`) una pieza que reaparecía tras reiniciar podía quedarse a escala 0.

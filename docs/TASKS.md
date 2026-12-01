@@ -65,10 +65,29 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 |---|---|---|---|---|
 | CC-100 | Propuesta | 061 | `docs/ONLINE_PLAN.md`, ADR-0008 | partida por enlace con apodo y después perfil con login; servidor que manda (Supabase local primero); publicar solo con autorización |
 
+## F9 — Duelos vivos
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-110 | Hecho | 041 | `src/combat/variants.ts` | selector determinista, sin repetición, reglas de contexto; tests |
+| CC-111 | Hecho | 110 | `BattleDirector.tsx`, `vfx/BattleFx.tsx` | alfil: rayo, haz de levitación, círculo rúnico con pilar |
+| CC-112 | Hecho | 110 | idem | gólem: martillazo y terremoto. **Falta:** carga con el hombro (necesita clip) |
+| CC-113 | Hecho | 110 | idem | caballo: pasada; reina: danza de acero; peón y rey: salto |
+| CC-114 | Hecho | 110 | idem | derrotas: caer, despedido, desintegrado |
+| CC-115 | Hecho | 110 | `CastleDirector.tsx`, `Actors.tsx` | al paso (emboscada), enroque, promoción, cámara lenta en capturas con jaque |
+| CC-116 | Pendiente | 110 | `tools/blender/pieces/*_anim.py` | clips nuevos: embestida con escudo, encabritado, lanzamiento de torreta, segunda derrota |
+
+## F10 — Pantallas de producción
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-120…125 | Pendiente | — | `src/ui/*` | ver ROADMAP F10 |
+
 ## F7 — Rendimiento y entrega
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
+| CC-071 | Hecho | 020 | `GameUI.tsx`, `style.css`, `CameraRig.tsx`, `BattleDirector.tsx` | móvil sin scroll al mover, tablero a pantalla completa, hoja inferior, encuadre por proyección, duelos en vertical |
 | CC-070 | En curso | 050 | `src/config/quality.ts` | perfiles Low/Balanced/High, DPR adaptativo, code-split; FPS medidos en dispositivos reales. **Hecho:** medición en GPU real de escritorio (QA `perf --gpu`, build `build:qa`) y precompilación de los shaders de VFX. **Falta:** Android e iOS reales y el fotograma de commit (~37 ms sin vsync) |
 | CC-090 | Pendiente | todo | CI / docs | build reproducible; despliegue privado solo con autorización |
 

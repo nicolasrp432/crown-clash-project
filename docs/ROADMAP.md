@@ -92,13 +92,45 @@ Decisión aprobada (ADR-0005): **rig compartido de huesos rígidos**. Cada pieza
 
 Partida por enlace con apodo y, después, perfil con login, con un servidor que valida las jugadas. Plan, opciones y decisiones pendientes en [ONLINE_PLAN.md](ONLINE_PLAN.md) y ADR-0008. Requiere autorización para la nube y para publicar.
 
-### F7 — Rendimiento y entrega
+### F7 — Móvil, rendimiento y entrega
 
 | ID | Entrega |
 |---|---|
+| CC-071 | ✅ 2026-12-01. Móvil: la página ya no se desplaza al mover; tablero a pantalla completa con hoja inferior y una franja por ejército; encuadre calculado proyectando el tablero; planos de duelo que se alejan en vertical y ocultan las figuras en primer plano. |
 | CC-070 | Perfiles Low/Balanced/High, DPR adaptativo, sombras según perfil, code-split del bundle (hoy 1,2 MB), medición real en escritorio, Android y iOS. |
 | CC-090 | Build reproducible y despliegue **privado** solo con autorización explícita. |
 
+### F9 — Duelos vivos: variedad de animaciones (plan 2026-12-01)
+
+Objetivo: que dos capturas seguidas no se vean iguales y que las jugadas especiales tengan su propia escena. Tres capas, de más barata a más cara:
+
+1. **Variantes de escenificación** (código, sin assets nuevos): cada familia tiene 2–3 variantes con otro plano, otro recorrido y otros VFX sobre los clips existentes. La variante se elige con una semilla de la jugada (la misma jugada siempre se ve igual al rehacerla) y nunca se repite dos veces seguidas en la misma familia.
+2. **Escenas de jugadas especiales:** enroque (el gólem escolta al rey), captura al paso (emboscada por la espalda), promoción (transformación en columna de luz) y capturas con jaque o mate (cámara lenta en el impacto).
+3. **Clips nuevos en Blender** (scripts, sin IA de pago): segundo ataque y segunda derrota por pieza donde la variante lo pida (embestida con escudo del peón, encabritado del caballo, lanzamiento de torreta del gólem, giro de la reina).
+
+| ID | Entrega |
+|---|---|
+| CC-110 | Selector de variantes: puro, testeado (determinista, sin repetición, reglas de contexto). |
+| CC-111 | Poderes del alfil: rayo (actual), haz continuo que eleva al rival y círculo rúnico con pilar de luz. VFX nuevos: haz, runas, pilar. |
+| CC-112 | Gólem: martillazo (actual), terremoto (grieta que viaja por el suelo y lanza al rival) y carga con el hombro. |
+| CC-113 | Caballo: carga (actual) y pasada (atraviesa, golpea al pasar y da la vuelta). Reina y peón/rey: una variante más cada uno. |
+| CC-114 | Derrotas: caer (actual), salir despedido y desintegrarse en polvo arcano. |
+| CC-115 | Enroque, al paso, promoción y jaque en el impacto. |
+| CC-116 | Clips nuevos de Blender para las variantes que lo necesiten. |
+
+**Aceptación:** QA graba cada variante y jugada especial en escritorio y móvil; ninguna variante deja piezas mal colocadas tras deshacer o saltar.
+
+### F10 — Pantallas y ajustes de producción (plan 2026-12-01)
+
+| ID | Entrega |
+|---|---|
+| CC-120 | Pantalla de carga con progreso real de los modelos, y aviso claro si el navegador no tiene WebGL. |
+| CC-121 | Textos de la interfaz en español (quedan restos en inglés: «War room», «Cinematic battle»…). |
+| CC-122 | Ajustes ampliados: mostrar jugadas posibles, coordenadas, girar el tablero en 2 jugadores, vibración en móvil. |
+| CC-123 | Rendirse y ofrecer tablas; confirmar antes de reiniciar o abandonar una partida en curso. |
+| CC-124 | «Cómo se juega» (reglas y controles) y créditos. |
+| CC-125 | Instalable en el móvil (manifiesto e iconos) para jugar a pantalla completa. |
+
 ## Fuera del MVP (no gastar recursos)
 
-Rankings y emparejamiento con desconocidos (el juego en línea con amigos pasa a F8, propuesto), PWA, monetización, órbita libre de cámara, botón de reclamación FIDE, fallback 2D, 36 coreografías únicas por pareja, física de combate, música compuesta (opcional al final si sobra tiempo), generación de modelos en runtime.
+Rankings y emparejamiento con desconocidos (el juego en línea con amigos pasa a F8, propuesto), modo sin conexión (service worker), monetización, órbita libre de cámara, botón de reclamación FIDE, fallback 2D, 36 coreografías únicas por pareja (F9 da variedad por familia y por contexto, no por pareja), física de combate, música compuesta (opcional al final si sobra tiempo), generación de modelos en runtime.
