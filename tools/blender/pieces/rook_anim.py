@@ -143,4 +143,26 @@ def clips() -> list[Clip]:
         28: at(0, -0.006, 0.014, **{**roar, 'Head': (26, 0, 0)}),
         36: at(),
     })
-    return [idle, move, attack, hit, defeat, victory]
+    # F9 (CC-116): the throw. He stoops and tears a boulder out of the ground with his right fist
+    # (grab), rears back with it high behind his head, the left arm aiming, then hurls it overhand
+    # (release) and follows through. The boulder itself is the runtime's (it rides Hand_R from
+    # `grab` to `release`, then flies to wherever the enemy stands).
+    grab = dict(Spine=(-30, 0, 0), Chest=(-12, 0, 0), Head=(14, 0, 0),
+                UpperArm_R=(42, -8, 0), Forearm_R=(14, 0, 0), UpperArm_L=(20, 20, 0), Forearm_L=(30, 0, -8))
+    cock = dict(Spine=(14, 0, 0), Chest=(6, 0, 22), Head=(10, 0, -16),
+                UpperArm_R=(152, -28, 0), Forearm_R=(74, 0, 0), UpperArm_L=(84, 18, 0), Forearm_L=(10, 0, 0))
+    hurl = dict(Spine=(-20, 0, 0), Chest=(-8, 0, -20), Head=(12, 0, 12),
+                UpperArm_R=(112, -10, 0), Forearm_R=(10, 0, 0), UpperArm_L=(-6, 30, 0), Forearm_L=(40, 0, 0))
+    follow = dict(Spine=(-26, 0, 0), Chest=(-10, 0, -26), Head=(14, 0, 14),
+                  UpperArm_R=(58, -12, 0), Forearm_R=(22, 0, 0), UpperArm_L=(-10, 30, 0), Forearm_L=(40, 0, 0))
+    throw = keyed('Throw', {
+        0: at(),
+        7: at(0, 0.012, -0.014, left=0.05, right=0.0, **grab),                          # grabs the rock
+        10: at(0, 0.004, -0.01, left=0.05, right=0.0, **{**grab, 'Spine': (-18, 0, 0), 'UpperArm_R': (60, -12, 0), 'Forearm_R': (40, 0, 0)}),
+        15: at(0, -0.02, 0.008, left=0.0, right=-0.05, **cock),                          # reared back, aiming
+        19: at(0, 0.03, -0.012, left=0.08, right=-0.03, **hurl),                         # release
+        23: at(0, 0.035, -0.016, left=0.08, right=-0.03, **follow),
+        34: at(),
+    }, markers={'grab': 8, 'release': 19})
+
+    return [idle, move, attack, hit, defeat, victory, throw]

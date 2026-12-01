@@ -15,7 +15,7 @@ export type CharacterManifest = {
   /** Rest-pose height in board units (before `scale`): halos and camera framing use it. */
   height: number;
   glbBytes: number;
-  clips: Record<string, { duration: number; loop: boolean; impactTime?: number }>;
+  clips: Record<string, { duration: number; loop: boolean; impactTime?: number; grabTime?: number; releaseTime?: number }>;
 };
 
 export type CharacterAsset = { url: string; manifest: CharacterManifest; /** Visual scale on the board. */ scale: number };
@@ -43,6 +43,11 @@ export function framingFor(type: PieceSymbol): { y: number; distance: number } {
   const asset = CHARACTER_ASSETS[type];
   const height = asset ? asset.manifest.height * asset.scale : 1.0;
   return { y: height * 0.52, distance: Math.max(1.6, height * 1.95) };
+}
+
+/** Seconds from the start of `clip` to one of its markers (impact, grab, release), if authored. */
+export function clipMarker(type: PieceSymbol, clip: string, marker: 'impact' | 'grab' | 'release'): number | undefined {
+  return CHARACTER_ASSETS[type]?.manifest.clips[clip]?.[`${marker}Time`];
 }
 
 /** Seconds from the start of `Attack` to the blade's contact frame. */

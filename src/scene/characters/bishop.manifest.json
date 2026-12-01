@@ -68,7 +68,12 @@
     "Victory": {
       "duration": 1.5,
       "loop": false
+    },
+    "Cast": {
+      "duration": 1.25,
+      "loop": false,
+      "impactTime": 0.625
     }
   },
-  "glbBytes": 413456
+  "glbBytes": 431972
 }

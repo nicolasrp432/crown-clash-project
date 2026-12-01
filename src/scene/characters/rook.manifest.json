@@ -63,7 +63,13 @@
     "Victory": {
       "duration": 1.5,
       "loop": false
+    },
+    "Throw": {
+      "duration": 1.4166666666666667,
+      "loop": false,
+      "grabTime": 0.3333333333333333,
+      "releaseTime": 0.7916666666666666
     }
   },
-  "glbBytes": 378192
+  "glbBytes": 394348
 }

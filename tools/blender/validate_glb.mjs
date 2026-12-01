@@ -13,7 +13,8 @@ const file = process.argv[2];
 if (!file) { console.error('usage: validate_glb.mjs <file.glb> [--max-tris N]'); process.exit(2); }
 const maxTris = Number(process.argv[process.argv.indexOf('--max-tris') + 1]) || 8000;
 const REQUIRED_CLIPS = ['Idle', 'Move', 'Attack', 'Hit', 'Defeat', 'Victory'];
-const OPTIONAL_CLIPS = ['Check', 'Promote', 'Block']; // docs/ASSET_CONTRACT.md
+// Check (king), future Promote/Block, and the duel-variant attacks of F9 (CC-116). docs/ASSET_CONTRACT.md
+const OPTIONAL_CLIPS = ['Check', 'Promote', 'Block', 'Bash', 'Cleave', 'Throw', 'Cast'];
 const FACTION_MATERIALS = ['CC_Armor', 'CC_Trim', 'CC_Cloth'];
 
 const buf = readFileSync(file);

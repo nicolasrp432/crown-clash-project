@@ -1,4 +1,4 @@
-"""El Recluta — animation set (Idle, Move, Attack, Hit, Defeat, Victory).
+"""El Recluta — animation set (Idle, Move, Attack, Hit, Defeat, Victory, Bash).
 
 Poses are Euler degrees about ARMATURE axes (cc_rig converts to bone-local quaternions):
   * up-bones (Spine, Chest, Neck, Head): +X leans back, +Y tilts to the right, +Z twists the front left.
@@ -116,4 +116,24 @@ def clips() -> list[Clip]:
         28: pose(),
     }, offsets={0: hips(), 6: hips(dz=-0.035), 12: hips(dz=0.02), 18: hips(dz=0.004), 28: hips()})
 
-    return [idle, move, attack, hit, defeat, victory]
+    # F9 (CC-116): a shield bash. He tucks in behind the shield, sword drawn back, then drives off the
+    # back foot and rams the shield's face into the enemy (impact), and recovers.
+    # Shield presented face-on (the arm set that keeps the boss pointing at the enemy), raised a little
+    # higher for the ram; the bash itself is carried by the body: crouch, then the drive off the back foot.
+    shield_up = dict(UpperArm_L=(18, 22, 0), Forearm_L=(78, 0, -30), Shield_L=(-90, 0, 0))
+    shield_ram = dict(UpperArm_L=(34, 18, 0), Forearm_L=(70, 0, -28), Shield_L=(-98, 0, 0))
+    sword_back = dict(UpperArm_R=(-14, -24, 0), Forearm_R=(60, 0, 6), Weapon_R=(-56, 0, 0))
+    bash = Clip('Bash', markers={'impact': 10}, keys={
+        0: pose(),
+        5: pose(Spine=(8, 0, 0), Chest=(0, 0, -22), Head=(-4, 0, 16), **shield_up, **sword_back,
+                Thigh_L=(30, 0, 0), Shin_L=(-50, 0, 0), Foot_L=(18, 0, 0),
+                Thigh_R=(24, 0, 0), Shin_R=(-48, 0, 0), Foot_R=(22, 0, 0)),
+        10: pose(Spine=(-22, 0, 0), Chest=(-8, 0, -26), Head=(12, 0, 18), **shield_ram, **sword_back,
+                 Thigh_L=(42, 0, 0), Shin_L=(-30, 0, 0), Foot_L=(-8, 0, 0),
+                 Thigh_R=(-26, 0, 0), Shin_R=(-8, 0, 0), Foot_R=(34, 0, 0)),
+        13: pose(Spine=(-16, 0, 0), Chest=(-5, 0, -22), Head=(9, 0, 15), **shield_ram, **sword_back,
+                 Thigh_L=(36, 0, 0), Shin_L=(-30, 0, 0), Thigh_R=(-20, 0, 0), Foot_R=(28, 0, 0)),
+        24: pose(),
+    }, offsets={0: hips(), 5: hips(dy=-0.025, dz=-0.035), 10: hips(dy=0.075, dz=-0.032), 13: hips(dy=0.068, dz=-0.028), 24: hips()})
+
+    return [idle, move, attack, hit, defeat, victory, bash]

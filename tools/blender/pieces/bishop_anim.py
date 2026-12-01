@@ -171,4 +171,18 @@ def clips() -> list[Clip]:
         36: hover(),
     })
 
-    return [idle, move, attack, hit, defeat, victory]
+    # F9 (CC-116): the rune cast. He soars with the staff raised over his head, the orb climbing out of
+    # the crescent, then drops onto the base driving the staff's foot into the stone (impact): that
+    # is where the rune circle opens under the enemy. He rises back into his hover.
+    slam_staff = (LEAN_STAFF[0], LEAN_STAFF[1], LEAN_STAFF[2] - 0.035)
+    slam = dict(LEAN, Spine=(-14, 0, 0), Chest=(-6, 0, 0), Head=(10, 0, 0))
+    cast_clip = keyed('Cast', {
+        0: hover(),
+        6: hover(exalt, dz=0.045, orb=(0, 0, 0.02)),
+        11: hover(exalt, dz=0.075, orb=(0, 0, 0.05), Head=(20, 0, 0)),
+        15: grounded(-0.02, extra={'Staff_R': slam_staff, 'Orb': (0, 0, 0)}, **slam),
+        19: grounded(-0.016, extra={'Staff_R': slam_staff, 'Orb': (0, 0, 0)}, **{**slam, 'Head': (4, 0, 0)}),
+        30: hover(),
+    }, markers={'impact': 15})
+
+    return [idle, move, attack, hit, defeat, victory, cast_clip]

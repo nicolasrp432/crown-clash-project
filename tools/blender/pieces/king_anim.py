@@ -168,4 +168,23 @@ def clips() -> list[Clip]:
         18: alarmed(20, 4), 24: alarmed(22, 4), 27: alarmed(-26, -6, -0.019), 33: alarmed(-24, -6), 36: alarmed(24, 6),
     }, loop=True)
 
-    return [idle, move, attack, hit, defeat, victory, check]
+    # F9 (CC-116): the royal cleave. The sword goes up over his head (crown tipping back), he rises on
+    # his toes, then brings it straight down in front of him with all his weight (impact), deep in a
+    # lunge, cape flying, and straightens up with dignity.
+    overhead = dict(UpperArm_R=(172, -8, 0), Forearm_R=(28, 0, 0), Weapon_R=(-55, 0, 0), UpperArm_L=(70, 56, 0), Forearm_L=(30, 0, 0))
+    chop = dict(UpperArm_R=(82, 2, 0), Forearm_R=(10, 0, 0), Weapon_R=(-44, 0, 0), UpperArm_L=(-20, 44, 0), Forearm_L=(36, 0, 0))
+    cleave = keyed('Cleave', {
+        0: at(),
+        6: at(0, -0.025, 0.012, R_FREE, L_FREE, lift_l=0.01, Spine=(12, 0, 0), Chest=(8, 0, 0), Head=(10, 0, 0),
+              Crown=(6, 0, 0), Cape=(10, 0, 0), **overhead),
+        10: at(0, -0.02, 0.02, R_FREE, L_FREE, Spine=(14, 0, 0), Chest=(10, 0, 0), Head=(12, 0, 0),
+               Crown=(8, 0, 0), Cape=(14, 0, 0), **{**overhead, 'UpperArm_R': (180, -6, 0)}),
+        13: at(0, 0.045, -0.04, R_FREE, L_FREE, left=0.12, right=-0.03, Spine=(-26, 0, 0), Chest=(-10, 0, 0), Head=(14, 0, 0),
+               Crown=(-6, 0, 0), Cape=(-24, 0, 0), **chop),
+        17: at(0, 0.04, -0.036, R_FREE, L_FREE, left=0.12, right=-0.03, Spine=(-22, 0, 0), Chest=(-8, 0, 0), Head=(10, 0, 0),
+               Crown=(-3, 0, 0), Cape=(-12, 0, 0), **{**chop, 'Weapon_R': (-54, 0, 0)}),
+        24: at(0, 0.012, -0.008, left=0.05, lift_l=0.015),
+        30: at(),
+    }, markers={'impact': 13})
+
+    return [idle, move, attack, hit, defeat, victory, check, cleave]
