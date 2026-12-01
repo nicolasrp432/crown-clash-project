@@ -81,7 +81,12 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 
 | ID | Estado | Depende | Archivos | Aceptación |
 |---|---|---|---|---|
-| CC-120…125 | Pendiente | — | `src/ui/*` | ver ROADMAP F10 |
+| CC-120 | Hecho | — | `src/ui/LoadingScreen.tsx` | pantalla de carga con el progreso real de los 6 modelos (se rinde a los 20 s: las figuras procedurales sustituyen); aviso sin WebGL y si la escena falla |
+| CC-121 | Hecho | — | `GameUI.tsx`, `StartMenu.tsx`, `index.html` | interfaz en español («Sala de guerra», «El campo de batalla real», nombre de la variante en el duelo); título y descripción |
+| CC-122 | Hecho | — | `settings.ts`, `haptics.ts`, `Board.tsx`, `ChessScene.tsx` | jugadas posibles, coordenadas, girar el tablero en dos jugadores, vibración (Android; iOS no tiene la API) |
+| CC-123 | Hecho | — | store, `ConfirmDialog.tsx`, `ai/drawOffer.ts`, `GameOverDirector.tsx` | rendirse (con ceremonia), tablas: en local las acepta el otro jugador, la máquina solo si no va mejor; confirmar reiniciar y abandonar; «retomar» deshace la rendición |
+| CC-124 | Hecho | — | `src/ui/MenuPages.tsx` | «Cómo se juega» (piezas, especiales, controles) y créditos con licencias y privacidad |
+| CC-125 | Hecho | — | `public/manifest.webmanifest`, `public/icons/` | instalable en el móvil a pantalla completa; iconos dibujados por script. Sin modo sin conexión (fuera del alcance) |
 
 ## F7 — Rendimiento y entrega
 

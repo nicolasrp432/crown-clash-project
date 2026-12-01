@@ -120,7 +120,7 @@ Objetivo: que dos capturas seguidas no se vean iguales y que las jugadas especia
 
 **Aceptación:** QA graba cada variante y jugada especial en escritorio y móvil; ninguna variante deja piezas mal colocadas tras deshacer o saltar.
 
-### F10 — Pantallas y ajustes de producción (plan 2026-12-01)
+### F10 — Pantallas y ajustes de producción — ✅ HECHA 2026-12-01
 
 | ID | Entrega |
 |---|---|

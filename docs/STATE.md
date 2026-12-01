@@ -20,7 +20,7 @@ Actualizado: 2026-12-01 (móvil rehecho en F7; F9 duelos vivos: 12 variantes de 
 | F6 CPU | ✅ motor propio en Web Worker, 5 niveles ajustables en partida; juega por el mismo store y sus capturas son duelos |
 | F7 Móvil y rendimiento | 🟡 móvil rehecho y verificado en emulación (CC-071); falta medir en Android e iOS reales |
 | F9 Duelos vivos | 🟡 variantes de escenificación y escenas especiales hechas y verificadas (CC-110 a CC-115); faltan clips nuevos de Blender (CC-116) |
-| F10 Pantallas de producción | 📝 planificada en ROADMAP |
+| F10 Pantallas de producción | ✅ carga, español, ajustes nuevos, rendirse y tablas, confirmaciones, ayuda y créditos, instalable |
 | F8 En línea | 📝 propuesta en `docs/ONLINE_PLAN.md` y ADR-0008; espera decisiones y autorización |
 
 ## F2: El Recluta (hechos demostrados)
@@ -484,3 +484,12 @@ Próxima acción:
 - **Enroque:** plano frontal del rey y el gólem, que saludan al llegar (`CastleDirector`). **Promoción:** el peón llega como peón y se transforma en la última fila en un pilar de luz.
 - **Verificado:** QA `variants` (las 12 forzadas, todas las piezas en su casilla después), `variants --undo` (36 deshacer a mitad de duelo, en tres momentos por variante, sin piezas fuera de sitio), `castle`, `promotion`, `cancel`, `mate`; 95 tests; build. Hojas: `docs/review/f9-duel-variants.jpg`, `docs/review/f9-castle-promotion.jpg`.
 - **Arreglado de paso:** en desarrollo (`StrictMode`) una pieza que reaparecía tras reiniciar podía quedarse a escala 0.
+
+## F10: pantallas de producción (2026-12-01)
+
+- **Verificado** con QA `screens` (escritorio):
+  - **Confirmaciones:** reiniciar pide confirmación y cancelar conserva la partida; empezar otra partida desde el menú con una en curso también pregunta.
+  - **Abandono y tablas:** rendirse muestra «Victoria de la Orden Arcana» tras la ceremonia, y «Retomar la partida» la recupera. Las tablas ofrecidas en local las acepta el otro jugador; la máquina las rechaza cuando va ganando y las acepta cuando va perdiendo (test).
+  - **Ajustes y menú:** sin marcas de destino con «Jugadas posibles» desactivado; marco sin coordenadas; con «Girar el tablero» la vista pasa al lado negro tras la jugada blanca; «Cómo se juega» y créditos; la pantalla de carga desaparece cuando cargan los modelos.
+- **Regresiones:** `cpu`, `modes`, `mate` y `phone` pasan; 96 tests; build.
+- **No verificado:** vibración e instalación en un móvil real; el aviso sin WebGL solo se ha comprobado por código.
