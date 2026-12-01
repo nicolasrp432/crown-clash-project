@@ -5,7 +5,7 @@ import { isCpuTurn, replayGame, useGameStore, type Ending, type GameMode, type G
 import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
-import { useSettings, type BattleMode, type Quality } from '../settings';
+import { battleModeOf, useSettings, type BattleMode, type PieceStyle, type Quality } from '../settings';
 import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
 import { FACTION_NAME, modeLabel, StartMenu } from './StartMenu';
 import { useUiStore } from './uiStore';
@@ -108,14 +108,17 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
   </svg>;
 }
 
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+function Segmented<T extends string>({ label, value, options, onChange, disabled, hint }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; disabled?: boolean; hint?: string }) {
   return <div className="setting">
     <span className="setting-label">{label}</span>
     <div className="segmented" role="group" aria-label={label}>
-      {options.map(([v, text]) => <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>)}
+      {options.map(([v, text]) => <button key={v} aria-pressed={value === v} disabled={disabled} onClick={() => onChange(v)}>{text}</button>)}
     </div>
+    {hint && <small className="setting-hint">{hint}</small>}
   </div>;
 }
+
+const PIECE_STYLES: readonly (readonly [PieceStyle, string])[] = [['heroes', 'Personajes'], ['classic', 'Clásicas']];
 
 const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', 'Completas'], ['quick', 'Rápidas'], ['off', 'Sin duelo']];
 const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
@@ -138,14 +141,19 @@ function SettingsPanel() {
   const coordinates = useSettings(s => s.coordinates);
   const rotate = useSettings(s => s.rotate);
   const haptics = useSettings(s => s.haptics);
+  const pieces = useSettings(s => s.pieces);
   const setSettings = useSettings(s => s.set);
+  // The figures cannot change while a duel is using them.
+  const dueling = useGameStore(s => !!s.duel);
   const volume = useAudioSettings(s => s.volume);
   const muted = useAudioSettings(s => s.muted);
   const setVolume = useAudioSettings(s => s.setVolume);
   const toggleMute = useAudioSettings(s => s.toggleMute);
   return <details className="settings">
     <summary>AJUSTES</summary>
-    <Segmented label="Batallas" value={battles} options={BATTLES} onChange={v => setSettings({ battles: v })} />
+    <Segmented label="Piezas" value={pieces} options={PIECE_STYLES} onChange={v => setSettings({ pieces: v })} disabled={dueling}
+      hint={pieces === 'classic' ? 'Piezas de madera sin animaciones: las capturas se resuelven en el tablero' : undefined} />
+    <Segmented label="Batallas" value={pieces === 'classic' ? 'off' : battles} options={BATTLES} onChange={v => setSettings({ battles: v })} disabled={pieces === 'classic'} />
     <Segmented label="Calidad" value={quality} options={QUALITIES} onChange={v => setSettings({ quality: v })} />
     <div className="setting">
       <span className="setting-label">Sonido</span>
@@ -217,6 +225,8 @@ export function GameUI() {
   const menu = useUiStore(s => s.menu);
   const setMenu = useUiStore(s => s.setMenu);
   const duelTitle = useUiStore(s => s.duelTitle);
+  // A capture played on the board (battles off, classic pieces) is not a duel: no badge, no cinema layout.
+  const staged = useSettings(battleModeOf) !== 'off';
   const game = useMemo(() => replayGame(history), [history]);
   const webgl = useMemo(hasWebGL, []);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
@@ -277,12 +287,12 @@ export function GameUI() {
       <button className="topbar-menu" onClick={() => setMenu(true)}>Menú</button>
     </header>
     <div className="game-layout">
-      <div className={`board-area${duel ? ' dueling' : ''}`}>
+      <div className={`board-area${duel && staged ? ' dueling' : ''}`}>
         <div className="board-header"><span>EL CAMPO DE BATALLA REAL</span><span>{mode.kind === 'cpu' ? `CONTRA EL ${LEVELS[mode.level].name.toUpperCase()}` : 'DOS JUGADORES · POR TURNOS'}</span></div>
         {webgl ? <SceneBoundary><ChessScene /></SceneBoundary> : <NoWebGL />}
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
-        {duel && <div className="battle-badge">⚔ {duelTitle ?? 'Duelo'}</div>}
+        {duel && staged && <div className="battle-badge">⚔ {duelTitle ?? 'Duelo'}</div>}
         {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{FACTION_NAME[turn]} medita</div>}
         {ending && dismissed !== ending && !menu && <EndingDialog ending={ending} mode={mode} onNewGame={reset} onUndo={undo} onMenu={() => setMenu(true)} onClose={() => setDismissed(ending)} />}
         {promotion && <PromotionDialog onChoose={choosePromotion} onCancel={cancelPromotion} />}

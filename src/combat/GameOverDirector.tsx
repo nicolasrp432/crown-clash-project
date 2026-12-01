@@ -7,6 +7,8 @@ import { actorRegistry, camera, prefersReducedMotion, type ActorHandle, type Vec
 import { framingFor } from '../scene/characters/registry';
 import { fadeActors, OCCLUDER_OPACITY } from './BattleDirector';
 import { audio } from '../audio/engine';
+import { isClassic } from '../settings';
+import { topple } from '../scene/motion';
 
 /** A low three-quarter front close-up of an actor (actors face -Z at rotation.y = 0). */
 function portrait(h: ActorHandle, side: 1 | -1, scale = 1, lift = 0): { position: Vec3; target: Vec3 } {
@@ -74,6 +76,7 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
     const spot = (h: ActorHandle): Vec3 => [h.root.position.x, 0.6, h.root.position.z];
     let cameraTaken = false;
     let king: ActorHandle | undefined;
+    let toppled: ActorHandle | undefined;
     // Pieces faded out of a portrait; restored when the camera moves on.
     let faded: ActorHandle[] = [];
     const unfade = () => { if (faded.length) { fadeActors(faded, 1, 0.45); faded = []; } };
@@ -98,7 +101,12 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
         const surrender = reduced ? 0 : 0.75;
         tl.call(() => shoot(bestPortrait(k, 1, 1), k, 1.0), [], 0)
           .call(() => { k.anim?.play('Defeat', { fade: 0.25 }); sound.play('toll', { at: spot(k) }); }, [], surrender)   // the surrender
-          .call(() => sound.play('fall', { weight: 1.1, gain: 0.7, at: spot(k) }), [], surrender + 0.85);
+          .call(() => sound.play(isClassic() ? 'topple' : 'fall', { weight: 1.1, gain: 0.7, at: spot(k) }), [], surrender + 0.85);
+        // A classic king (F12) is tipped over, the old sign of resignation: he falls to his side.
+        if (isClassic()) {
+          tl.add(topple(k, Math.cos(k.root.rotation.y), -Math.sin(k.root.rotation.y), { angle: 1.25, radius: 0.32, duration: 0.6 }), surrender + 0.3);
+          toppled = k;
+        }
       }
       if (winner) {
         const w = winner;
@@ -128,6 +136,11 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
       // Undo/reset during or after the ceremony: the king stands up again.
       const anim = king?.anim;
       if (anim && anim.current === 'Defeat') anim.play(anim.rest, { fade: 0.3 });
+      if (toppled) {
+        const { body } = toppled;
+        gsap.to(body.rotation, { x: 0, y: 0, z: 0, duration: 0.35, ease: 'power2.out' });
+        gsap.to(body.position, { x: 0, y: 0, z: 0, duration: 0.35, ease: 'power2.out' });
+      }
     };
   }, [history, settled, concluded]); // eslint-disable-line react-hooks/exhaustive-deps
 

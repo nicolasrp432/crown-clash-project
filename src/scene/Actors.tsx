@@ -7,6 +7,7 @@ import type { Actor, ActorSnapshot, PlyEffect } from '../chess/actors';
 import { squareToWorld } from '../chess/coords';
 import { useGameStore, type HistoryChange } from '../chess/store';
 import { PieceFigure } from './PieceFigure';
+import { CLASSIC_HEIGHT, ClassicPiece } from './ClassicPiece';
 import { pointToSquare } from './Board';
 import { CharacterErrorBoundary, CharacterModel } from './characters/CharacterModel';
 import type { CharacterAnimator } from './characters/CharacterAnimator';
@@ -17,7 +18,7 @@ import { createGlowTexture } from './textures';
 import { audio } from '../audio/engine';
 import { sceneFx } from '../combat/vfx/BattleFx';
 import { ARCANE_LIGHT } from '../combat/families';
-import { useSettings } from '../settings';
+import { currentBattles, isClassic, useSettings } from '../settings';
 import { Vector3 } from 'three';
 
 let sharedGlow: Texture | null = null;
@@ -96,6 +97,13 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   const animator = useRef<CharacterAnimator | null>(null);
   const inCheckRef = useRef(inCheck);
   inCheckRef.current = inCheck;
+  /** Classic pieces (F12): a turned piece instead of the character, no clips. */
+  const classic = useSettings(s => s.pieces) === 'classic';
+  useEffect(() => {
+    if (!classic) return;
+    animator.current = null;
+    if (handleRef.current) handleRef.current.anim = undefined;
+  }, [classic]);
   /**
    * The figure on show. A promoted pawn keeps walking as a pawn and becomes its new piece only when
    * it reaches the last rank (F9), in a pillar of light; every other type change shows at once.
@@ -161,7 +169,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
       type: promoting ? 'p' : actor.type, kind, reduced, endFacing: facingFor(actor),
     });
     if (delay) tl.delay(delay);
-    const battles = useSettings.getState().battles;
+    const battles = currentBattles();
     if (promoting) {
       // Promotion (F9): on the last rank a pillar of the army's light, and the new piece steps out of it.
       const b = body.current!;
@@ -169,18 +177,23 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
         promotionPending.current = false;
         const [x, , z] = basePosition(actorRef.current.square);
         const light = ARCANE_LIGHT[actor.color];
-        if (!reduced) {
+        // Classic pieces (F12) are simply swapped, with a little pop; characters get the pillar of light.
+        const plain = isClassic();
+        if (!reduced && !plain) {
           sceneFx.current?.pillar(new Vector3(x, 0, z), light);
           sceneFx.current?.flash(new Vector3(x, 0.7, z), light, 1.6);
           sceneFx.current?.motes(new Vector3(x, 0.2, z), light);
-          gsap.fromTo(b.scale, { x: 0.55, y: 0.55, z: 0.55 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2.4)' });
         }
-        audio.play('arcaneImpact', { color: actor.color, at: [x, 0.6, z] });
-        audio.play('triumph', { color: actor.color, at: [x, 0.6, z] });
+        if (!reduced) gsap.fromTo(b.scale, { x: 0.55, y: 0.55, z: 0.55 }, { x: 1, y: 1, z: 1, duration: plain ? 0.3 : 0.5, ease: 'back.out(2.4)' });
+        if (plain) audio.play('place', { at: [x, 0.3, z] });
+        else {
+          audio.play('arcaneImpact', { color: actor.color, at: [x, 0.6, z] });
+          audio.play('triumph', { color: actor.color, at: [x, 0.6, z] });
+        }
         celebrate.current = battles !== 'off' && !reduced;
         setShownType(actorRef.current.type);
       }, [], tl.duration());
-      tl.to({}, { duration: reduced ? 0.2 : 0.8 });
+      tl.to({}, { duration: reduced ? 0.2 : isClassic() ? 0.35 : 0.8 });
     } else if ((kind === 'move' || kind === 'castle-rook') && ply?.rook && !reduced && battles !== 'off') {
       // Castling (F9): the king and his golem each salute as they reach their new squares.
       tl.call(() => {
@@ -224,8 +237,8 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     const t = clock.elapsedTime;
     const target = selected ? 0.09 + 0.025 * Math.sin(t * 3.2) : 0;
     l.position.y += (target - l.position.y) * Math.min(1, delta * 12);
-    // Procedural figures breathe here; Blender characters breathe in their Idle clip.
-    l.scale.y = animator.current ? 1 : 1 + 0.012 * Math.sin(t * 2.1 + phase.current);
+    // Procedural figures breathe here; Blender characters breathe in their Idle clip; classic pieces are wood.
+    l.scale.y = animator.current || classic ? 1 : 1 + 0.012 * Math.sin(t * 2.1 + phase.current);
   });
 
   // A piece you can't act on lets the click fall through to the square behind it,
@@ -253,9 +266,9 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     camera.focus([r.position.x, y, r.position.z], distance, r.rotation.y + Math.PI);
   };
 
-  const asset = characterAsset(shownType);
-  const haloHeight = asset ? asset.manifest.height * asset.scale + 0.28 : 1.62;
-  const figure = <PieceFigure type={shownType} color={actor.color} />;
+  const asset = classic ? null : characterAsset(shownType);
+  const haloHeight = classic ? CLASSIC_HEIGHT[shownType] + 0.28 : asset ? asset.manifest.height * asset.scale + 0.28 : 1.62;
+  const figure = classic ? <ClassicPiece type={shownType} color={actor.color} /> : <PieceFigure type={shownType} color={actor.color} />;
 
   return (
     <group

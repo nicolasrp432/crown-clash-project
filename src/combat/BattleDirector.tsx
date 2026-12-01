@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 import type { ActorSnapshot } from '../chess/actors';
 import { useGameStore, type Duel } from '../chess/store';
 import { actorRegistry, camera, headingTowards, nearestAngle, prefersReducedMotion, type ActorHandle, type Vec3 } from '../scene/sceneBus';
-import { BASE_Y, buildTravel, once } from '../scene/motion';
+import { BASE_Y, buildTravel, once, topple } from '../scene/motion';
 import { CAMERA_FOV } from '../scene/CameraRig';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { clipMarker, impactTime } from '../scene/characters/registry';
@@ -16,7 +16,7 @@ import { ARCANE_LIGHT, CAMERA_LIFTS, planFramings, planShots, reachFor, STAGING,
 import type { BattleFxApi } from './vfx/BattleFx';
 import { audio } from '../audio/engine';
 import { QA_HOOKS } from '../debug';
-import { BATTLE_SPEED, useSettings } from '../settings';
+import { BATTLE_SPEED, currentBattles, isClassic, useSettings } from '../settings';
 import { duelSounds, WEIGHT } from '../audio/cues';
 import { buzz } from '../haptics';
 
@@ -167,8 +167,23 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
   const travel = buildTravel(A, basePosition(duel.to), { type: duel.attacker.type, kind: 'move', reduced, endFacing: facingFor(A.actor) });
   setTravel(attackerId, travel);
   tl.add(travel, 0);
-  const hit = Math.max(0.15, travel.duration() * 0.5);
   const at = (): Vec3 => [D.root.position.x, 0.5, D.root.position.z];
+  if (isClassic() && !reduced) {
+    // Classic pieces (F12): the attacker slides in and knocks the piece over; it rolls away and fades.
+    const hit = travel.duration() * 0.7;
+    const dx = D.root.position.x - A.root.position.x, dz = D.root.position.z - A.root.position.z;
+    tl.call(once(() => {
+      sound.play('topple', { at: at() });
+      buzz('impact');
+      defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; });
+    }), [], hit);
+    tl.add(topple(D, dx, dz), hit);
+    const fade = { o: 1 };
+    tl.to(fade, { o: 0, duration: 0.35, ease: 'power1.in', onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }) }, hit + 0.42);
+    tl.call(() => store().finishBattle(duel.id), [], Math.max(hit + 0.8, travel.duration() + 0.1));
+    return cleanup;
+  }
+  const hit = Math.max(0.15, travel.duration() * 0.5);
   tl.call(once(() => {
     sound.play('hurt', { weight: WEIGHT[duel.defender.type], at: at() });
     buzz('impact');
@@ -179,7 +194,8 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
   const fade = { o: 1 };
   tl.to(fade, { o: 0, duration: 0.3, ease: 'power1.in', onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }) }, hit);
   tl.call(() => store().finishBattle(duel.id), [], Math.max(hit + 0.32, travel.duration()));
-  return () => {
+  return cleanup;
+  function cleanup() {
     tl.kill();
     const s = store();
     if (!(s.history.length === historyLength + 1 && s.history.at(-1) === duel.san)) {
@@ -194,7 +210,7 @@ function captureOnBoard(duel: Duel, A: ActorHandle, D: ActorHandle, attackerId: 
         setTravel(id, buildTravel(handle, basePosition(handle.actor.square), { type: handle.actor.type, kind: 'restore', reduced, endFacing: facingFor(handle.actor) }));
       }
     }
-  };
+  }
 }
 
 /** Seconds the quake's fissure takes to race from the golem's fists to the defender. */
@@ -226,7 +242,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     stopTravel(defenderId);
 
     const reduced = prefersReducedMotion();
-    const battles = useSettings.getState().battles;
+    const battles = currentBattles();
     if (battles === 'off') return captureOnBoard(duel, A, D, attackerId, defenderId, fx.current, reduced);
     // Quick battles: the same staging, played faster (timeline, camera, clips and sound alike).
     const speed = BATTLE_SPEED[battles];

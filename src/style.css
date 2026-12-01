@@ -252,3 +252,7 @@
 .profile-chip-text small{display:block;color:#8395a6;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile-chip button{border:1px solid #46536a;background:transparent;color:#e7d9c3;border-radius:8px;padding:8px 11px;font-size:12px;font-weight:600;min-height:36px}
 .profile-chip button:hover{border-color:#d4a463;color:#f3d79e}
+
+/* F12 — classic pieces setting. */
+.setting-hint{display:block;margin-top:6px;color:#7d8fa0;font-size:11px;line-height:1.45}
+.segmented button:disabled{opacity:.45;cursor:not-allowed}

@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { useProgress } from '@react-three/drei';
 import { CHARACTER_ASSETS } from '../scene/characters/registry';
+import { useSettings } from '../settings';
 
 const MODELS = Object.values(CHARACTER_ASSETS).filter(Boolean).length;
 /** Never hold the player longer than this: the procedural figures stand in for anything late. */
@@ -16,7 +17,9 @@ export function LoadingScreen() {
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => { const t = setTimeout(() => setTimedOut(true), GIVE_UP_MS); return () => clearTimeout(t); }, []);
   const expected = Math.max(MODELS, total);
-  const done = (loaded >= expected && total >= MODELS) || timedOut || errors.length > 0;
+  // Classic pieces (F12) load no models: nothing to wait for.
+  const classic = useSettings(s => s.pieces) === 'classic';
+  const done = classic || (loaded >= expected && total >= MODELS) || timedOut || errors.length > 0;
   useEffect(() => { if (!done) return; const t = setTimeout(() => setGone(true), 650); return () => clearTimeout(t); }, [done]);
   if (gone) return null;
   const pct = Math.round(Math.min(1, loaded / expected) * 100);

@@ -101,4 +101,7 @@ export class CharacterErrorBoundary extends Component<{ fallback: ReactNode; chi
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-for (const asset of Object.values(CHARACTER_ASSETS)) if (asset) useGLTF.preload(asset.url, false);
+/** Starts downloading every character at startup (not with classic pieces, F12: they need none). */
+export function preloadCharacters(): void {
+  for (const asset of Object.values(CHARACTER_ASSETS)) if (asset) useGLTF.preload(asset.url, false);
+}

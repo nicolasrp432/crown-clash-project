@@ -676,6 +676,43 @@ const scenarios = {
     await evaluate('window.__ccForceVariant = undefined');
     console.table(rows);
   },
+  async classic() {
+    // F12: classic pieces. Close-ups of the set, a move, a capture knocked over (and undone half-way),
+    // the king tipped over at mate, and no character model downloaded when the game starts classic.
+    const check = (ok, what) => { if (!ok) throw new Error(what); console.log('ok ·', what); };
+    const misplaced = async () => JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    await evaluate(`window.__cc.settings.getState().set({ pieces: 'classic' })`); await sleep(900);
+    await shot('classic-overview');
+    for (const [sq, d, name] of [['e1', 2.6, 'white-back'], ['e8', 2.6, 'black-back'], ['d2', 2.2, 'pawns']]) {
+      await evaluate(`window.__cc.camera.focus([${'abcdefgh'.indexOf(sq[0]) - 3.5}, 0.5, ${4.5 - Number(sq[1])}], ${d}, ${sq[1] === '8' ? 0 : Math.PI})`);
+      await sleep(1300); await shot(`classic-${name}`);
+    }
+    await evaluate('window.__cc.camera.home()'); await sleep(1200);
+    await click('g1'); await sleep(200); await click('f3'); await frames('classic-knight-hop', 5, 80); await waitIdle();
+    for (const [f, t] of [['d7', 'd5'], ['e2', 'e4']]) { await move(f, t); await waitIdle(); }
+    // Capture, undone mid-fall: both pieces must stand back on their squares.
+    await move('d5', 'e4'); await sleep(520); await evaluate('window.__cc.store.getState().undo()'); await sleep(900);
+    let bad = await misplaced();
+    check(!bad.length && (await evaluate('window.__cc.hasPiece("e4") && window.__cc.hasPiece("d5")')), `undo mid-capture restores both pieces ${JSON.stringify(bad)}`);
+    await move('d5', 'e4'); await frames('classic-capture', 8, 70); await waitIdle(); await sleep(400);
+    bad = await misplaced();
+    check(!bad.length, `after the capture every piece stands on its square ${JSON.stringify(bad)}`);
+    // Fool's mate: the white king is tipped over; undo stands him up.
+    await evaluate(`window.__cc.store.getState().loadGame(['f3','e5','g4'], { kind: 'local' })`); await sleep(900);
+    await move('d8', 'h4'); await waitIdle(); await sleep(2200); await shot('classic-mate-king'); await sleep(2600);
+    const tipped = await evaluate(`window.__cc.misplaced().find(m => m.square === 'e1')?.why.join() ?? 'upright'`);
+    check(tipped.includes('tilted'), `the mated king lies on his side (${tipped})`);
+    await evaluate(`document.querySelector('.ending-actions button') && [...document.querySelectorAll('.ending-actions button')].find(b => b.textContent.includes('Retomar') || b.textContent.includes('Deshacer'))?.click()`);
+    await evaluate('window.__cc.store.getState().undo()'); await sleep(900);
+    bad = await misplaced();
+    check(!bad.length, `undoing the mate stands the king up ${JSON.stringify(bad)}`);
+    // A fresh load with classic pieces downloads no character models.
+    await send('Page.navigate', { url }); await sleep(300); await waitReady();
+    const glbs = await evaluate(`performance.getEntriesByType('resource').filter(r => r.name.endsWith('.glb')).length`);
+    check(glbs === 0, `no character models downloaded in classic mode (${glbs})`);
+    check(!(await evaluate(`!!document.querySelector('.loading-screen')`)), 'no loading screen left on');
+    await evaluate(`window.__cc.settings.getState().set({ pieces: 'heroes' })`);
+  },
   async profiles() {
     // F11: /login, a new profile, its own settings and saved game, a result counted, /logout, and the
     // direct paths. Starts as the guest in a fresh browser profile.

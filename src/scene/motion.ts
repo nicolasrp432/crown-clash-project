@@ -1,8 +1,10 @@
 import { gsap } from 'gsap';
+import { Quaternion, Vector3 } from 'three';
 import type { PieceSymbol } from 'chess.js';
 import { audio } from '../audio/engine';
 import { travelSounds } from '../audio/cues';
 import { camera, headingTowards, nearestAngle, type ActorHandle } from './sceneBus';
+import { isClassic } from '../settings';
 
 /** Height of the playable surface; actors stand on it. */
 export const BASE_Y = 0.06;
@@ -69,9 +71,43 @@ export function once(fn: () => void): () => void {
 
 function neutralBody(handle: ActorHandle, tl: gsap.core.Timeline, at: number | string, duration: number) {
   const { body } = handle;
-  tl.to(body.rotation, { x: 0, z: 0, duration, ease: 'power2.out' }, at)
+  tl.to(body.rotation, { x: 0, y: 0, z: 0, duration, ease: 'power2.out' }, at)
     .to(body.scale, { x: 1, y: 1, z: 1, duration, ease: 'back.out(2)' }, at)
-    .to(body.position, { y: 0, duration, ease: 'power2.out' }, at);
+    .to(body.position, { x: 0, y: 0, z: 0, duration, ease: 'power2.out' }, at);
+}
+
+/**
+ * A classic piece moved by an unseen hand (F12): lifted a little, carried straight over the board
+ * (the knight hops over whoever is in the way), set down with a wooden knock. No turning, no gait.
+ */
+function classicTravel(handle: ActorHandle, to: [number, number, number], options: TravelOptions): gsap.core.Timeline {
+  const { root, body } = handle;
+  const from = { x: root.position.x, y: root.position.y, z: root.position.z };
+  const dx = to[0] - from.x, dz = to[2] - from.z;
+  const dist = Math.hypot(dx, dz);
+  const knight = options.type === 'n';
+  const duration = knight ? 0.42 + 0.04 * dist : 0.26 + 0.07 * Math.min(dist, 6);
+  const lift = knight ? 0.42 : 0.1 + 0.015 * Math.min(dist, 6);
+  const tl = gsap.timeline();
+  const ease = gsap.parseEase('power2.inOut');
+  const proxy = { t: 0 };
+  tl.to(proxy, {
+    t: 1, duration, ease: 'none',
+    onUpdate: () => {
+      const e = ease(proxy.t);
+      // A flat-topped carry for most pieces; a true arc for the knight's hop.
+      const h = knight ? Math.sin(Math.PI * proxy.t) : Math.pow(Math.sin(Math.PI * proxy.t), 0.55);
+      root.position.set(from.x + dx * e, to[1] + (from.y - to[1]) * (1 - e) + lift * h, from.z + dz * e);
+    },
+  }, 0);
+  if (options.endFacing !== undefined) tl.to(root.rotation, { y: nearestAngle(root.rotation.y, options.endFacing), duration, ease: 'power2.inOut' }, 0);
+  neutralBody(handle, tl, 0, Math.min(0.2, duration));
+  if (dist > 0.05) {
+    tl.call(once(() => audio.play('place', { at: [root.position.x, 0.2, root.position.z] })), [], duration)
+      .to(body.scale, { y: 0.975, duration: 0.05, ease: 'power2.out' }, duration)
+      .to(body.scale, { y: 1, duration: 0.12, ease: 'power2.out' }, duration + 0.05);
+  }
+  return tl;
 }
 
 /**
@@ -87,6 +123,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   const tl = gsap.timeline();
   const heading = dist > 0.01 ? headingTowards(dx, dz) : root.rotation.y;
   const finalFacing = options.endFacing;
+  if (isClassic() && !options.reduced && options.kind !== 'restore' && dist > 0.05) return classicTravel(handle, to, options);
 
   // A settle is a short step onto the won square; after a ride-by or a blade dance that carried the
   // attacker past it, it walks back with its own gait instead of sliding.
@@ -173,6 +210,35 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   if (finalFacing !== undefined) {
     tl.to(root.rotation, { y: nearestAngle(heading, finalFacing), duration: p.post + 0.1, ease: 'power2.inOut' }, arrive + 0.02);
   }
+  return tl;
+}
+
+/**
+ * Tips a classic piece over (F12): it pivots on the rim of its foot, falling along the world
+ * direction (dx, dz), and comes to rest on its side. Rotations and offsets are in the body's frame.
+ */
+export function topple(handle: ActorHandle, dx: number, dz: number, { angle = 1.42, radius = 0.3, duration = 0.34 } = {}): gsap.core.Timeline {
+  const { root, body } = handle;
+  const len = Math.hypot(dx, dz) || 1;
+  const wx = dx / len, wz = dz / len;
+  const a = root.rotation.y;
+  // The fall direction in the body's frame (the root turns the piece to face its enemy).
+  const lx = wx * Math.cos(a) - wz * Math.sin(a), lz = wx * Math.sin(a) + wz * Math.cos(a);
+  const axis = new Vector3(lz, 0, -lx);
+  const q = new Quaternion();
+  const proxy = { t: 0 };
+  const tl = gsap.timeline();
+  tl.to(proxy, {
+    t: 1, duration, ease: 'power2.in',
+    onUpdate: () => {
+      const th = angle * proxy.t;
+      body.quaternion.copy(q.setFromAxisAngle(axis, th));
+      const out = radius * (1 - Math.cos(th));
+      body.position.set(lx * out, radius * Math.sin(th), lz * out);
+    },
+  });
+  // A small rock back as it lands.
+  tl.to(proxy, { t: 0.93, duration: 0.09, ease: 'power1.out' }).to(proxy, { t: 1, duration: 0.12, ease: 'power1.in' });
   return tl;
 }
 

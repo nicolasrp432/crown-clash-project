@@ -137,6 +137,26 @@ export const SFX = {
     return tone(v, t, { freq: [[0, 145], [0.06, 82]], gain: 0.15, decay: 0.06 });
   } },
 
+  /** A classic piece set down on the board (F12): a dry wooden knock on the felt. */
+  place: { wet: 0.06, play(v, t) {
+    const j = jitter(v, 0.07);
+    noise(v, t, { filter: 'bandpass', freq: 1900 * j, q: 3.2, gain: 0.2, decay: 0.016 });
+    tone(v, t, { freq: [[0, 480 * j], [0.03, 330 * j]], gain: 0.16, decay: 0.035 });
+    return tone(v, t, { freq: [[0, 150 * j], [0.05, 95]], gain: 0.2, decay: 0.05 });
+  } },
+  /** A classic piece knocked over (F12): it tips, strikes the board, rocks and rolls a little. */
+  topple: { wet: 0.12, play(v, t) {
+    const j = jitter(v, 0.06);
+    const knock = (at: number, gain: number) => {
+      noise(v, at, { filter: 'bandpass', freq: 1500 * j, q: 2.6, gain: 0.22 * gain, decay: 0.02 });
+      return tone(v, at, { freq: [[0, 300 * j], [0.05, 190 * j]], gain: 0.24 * gain, decay: 0.06 });
+    };
+    knock(t, 1);
+    knock(t + 0.11, 0.45);
+    knock(t + 0.17, 0.22);
+    return noise(v, t + 0.05, { filter: 'bandpass', freq: 700, q: 1.2, gain: 0.05, attack: 0.04, decay: 0.28, flutter: 21 });
+  } },
+
   // —— Combat ——————————————————————————————————————————————————————
   /** A sword swing. */
   swing: { wet: 0.1, play(v, t) { return swish(v, t, 1); } },

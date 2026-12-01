@@ -11,7 +11,8 @@ import { startCpuController } from './ai/controller';
 import { SFX_NAMES } from './audio/sfx';
 import { useAudioSettings } from './audio/settings';
 import { useUiStore } from './ui/uiStore';
-import { useSettings } from './settings';
+import { isClassic, useSettings } from './settings';
+import { preloadCharacters } from './scene/characters/CharacterModel';
 import { useProfiles } from './profiles';
 import { navigate, routeOf } from './ui/router';
 
@@ -19,6 +20,7 @@ installAudio();
 startAudioDirector();
 startPersistence();
 startCpuController();
+if (!isClassic()) preloadCharacters();
 
 if (QA_HOOKS) {
   const w = window as unknown as { __cc?: Record<string, unknown> };

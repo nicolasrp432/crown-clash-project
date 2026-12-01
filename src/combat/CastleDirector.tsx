@@ -4,7 +4,7 @@ import { squareToWorld } from '../chess/coords';
 import { useGameStore } from '../chess/store';
 import { actorRegistry, camera, prefersReducedMotion, type Vec3 } from '../scene/sceneBus';
 import { fadeActors, occludersOf, OCCLUDER_OPACITY } from './BattleDirector';
-import { useSettings } from '../settings';
+import { currentBattles } from '../settings';
 
 /**
  * Castling (F9, CC-115): with full battles the lens comes down in front of the home rank, facing
@@ -16,7 +16,7 @@ export function CastleDirector({ snapshot }: { snapshot: ActorSnapshot }) {
 
   useEffect(() => {
     const ply = snapshot.lastPly;
-    if (change.kind !== 'move' || !ply?.rook || prefersReducedMotion() || useSettings.getState().battles !== 'full') return;
+    if (change.kind !== 'move' || !ply?.rook || prefersReducedMotion() || currentBattles() !== 'full') return;
     const squares = [ply.from, ply.to, ply.rook.from, ply.rook.to].map(sq => squareToWorld(sq));
     const x = squares.reduce((sum, p) => sum + p[0], 0) / squares.length;
     const z = squares[0][2];

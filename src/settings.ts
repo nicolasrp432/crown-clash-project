@@ -9,19 +9,21 @@ import { onProfileSwitch, scopedKey, useProfiles } from './profiles';
  * - hints: mark the legal destinations of the selected piece;
  * - coordinates: files and ranks engraved on the frame;
  * - rotate: in a two-player game the view turns to whoever is to move;
- * - haptics: a short vibration on blows and checks (phones that support it).
+ * - haptics: a short vibration on blows and checks (phones that support it);
+ * - pieces: the animated characters, or classic turned pieces with no characters and no duels (F12).
  * Each profile keeps its own settings (F11); the guest keeps the original key.
  */
 export type BattleMode = 'full' | 'quick' | 'off';
 export type Quality = 'high' | 'balanced' | 'low';
-export type Settings = { battles: BattleMode; quality: Quality; hints: boolean; coordinates: boolean; rotate: boolean; haptics: boolean };
-const KEYS = ['battles', 'quality', 'hints', 'coordinates', 'rotate', 'haptics'] as const;
+export type PieceStyle = 'heroes' | 'classic';
+export type Settings = { battles: BattleMode; quality: Quality; hints: boolean; coordinates: boolean; rotate: boolean; haptics: boolean; pieces: PieceStyle };
+const KEYS = ['battles', 'quality', 'hints', 'coordinates', 'rotate', 'haptics', 'pieces'] as const;
 
 const KEY = 'crown-clash.settings';
 
 /** Phones and tablets start on balanced quality; desktops on high. */
 export function defaultSettings(coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): Settings {
-  return { battles: 'full', quality: coarse ? 'balanced' : 'high', hints: true, coordinates: true, rotate: false, haptics: true };
+  return { battles: 'full', quality: coarse ? 'balanced' : 'high', hints: true, coordinates: true, rotate: false, haptics: true, pieces: 'heroes' };
 }
 
 export function parseSettings(raw: string | null, fallback: Settings = defaultSettings(false)): Settings {
@@ -32,11 +34,20 @@ export function parseSettings(raw: string | null, fallback: Settings = defaultSe
       battles: data.battles === 'quick' || data.battles === 'off' || data.battles === 'full' ? data.battles : fallback.battles,
       quality: data.quality === 'balanced' || data.quality === 'low' || data.quality === 'high' ? data.quality : fallback.quality,
       hints: flag('hints'), coordinates: flag('coordinates'), rotate: flag('rotate'), haptics: flag('haptics'),
+      pieces: data.pieces === 'classic' || data.pieces === 'heroes' ? data.pieces : fallback.pieces,
     };
   } catch {
     return { ...fallback };
   }
 }
+
+/** Classic pieces have no characters: captures play on the board, never as duels. */
+export function battleModeOf(s: Pick<Settings, 'battles' | 'pieces'>): BattleMode {
+  return s.pieces === 'classic' ? 'off' : s.battles;
+}
+/** The battle mode in force right now. */
+export const currentBattles = (): BattleMode => battleModeOf(useSettings.getState());
+export const isClassic = (): boolean => useSettings.getState().pieces === 'classic';
 
 /** How fast a duel plays in each battle mode. */
 export const BATTLE_SPEED: Readonly<Record<BattleMode, number>> = { full: 1, quick: 1.7, off: 1 };
