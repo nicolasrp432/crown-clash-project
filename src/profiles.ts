@@ -128,7 +128,7 @@ type ProfileStore = Directory & {
 };
 
 /** Every per-profile key (kept here so removing a profile removes all its data). */
-export const SCOPED_KEYS = ['crown-clash.settings', 'crown-clash.game'] as const;
+export const SCOPED_KEYS = ['crown-clash.settings', 'crown-clash.game', 'crown-clash.puzzles'] as const;
 
 /** Called when the active identity changes (settings and the saved game are re-read for it). */
 const switchListeners = new Set<(active: string | null) => void>();

@@ -2,7 +2,7 @@ import { AnimationMixer, LoopOnce, LoopRepeat, type AnimationAction, type Animat
 
 /** Canonical clip names (docs/ASSET_CONTRACT.md, ADR-0005). `Check` is the king's optional alarm loop. */
 /** The canonical clips, plus the variant attacks some pieces have (F9: shield bash, cleave, throw, cast). */
-export type ClipName = 'Idle' | 'Move' | 'Attack' | 'Hit' | 'Defeat' | 'Victory' | 'Check' | VariantClip;
+export type ClipName = 'Idle' | 'Move' | 'Attack' | 'Block' | 'Hit' | 'Defeat' | 'Victory' | 'Check' | VariantClip;
 export type VariantClip = 'Bash' | 'Cleave' | 'Throw' | 'Cast';
 /** Loops a character settles into between actions. */
 export type RestClip = 'Idle' | 'Check';

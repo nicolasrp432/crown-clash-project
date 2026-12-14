@@ -60,6 +60,16 @@ describe('duel sounds (CC-080)', () => {
   it('weighs a falling golem heaviest', () => {
     expect(Math.max(...Object.values(WEIGHT))).toBe(WEIGHT.r);
   });
+
+  it('schedules Beat-1 parry or ward clash sounds cleanly before the lethal impact (CC-171)', () => {
+    const { spec, at, times } = timesFor('p');
+    const clashAt = at.attack + 0.15;
+    const parryPlan = duelSounds(spec.id, { type: 'p', color: 'w' }, { type: 'p', color: 'b' }, { ...times, clash: clashAt }, { clash: 'parry' });
+    expect(parryPlan.find(s => s.name === 'parry')?.at).toBe(clashAt);
+    expect(parryPlan.find(s => s.name === 'clash')?.at).toBe(at.impact);
+    const wardPlan = duelSounds(spec.id, { type: 'p', color: 'w' }, { type: 'b', color: 'b' }, { ...times, clash: clashAt }, { clash: 'ward' });
+    expect(wardPlan.find(s => s.name === 'ward')?.at).toBe(clashAt);
+  });
 });
 
 describe('travel sounds (CC-080)', () => {

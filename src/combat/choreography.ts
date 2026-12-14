@@ -34,8 +34,8 @@ export function choreographyFor(attacker: PieceSymbol): ChoreographySpec {
   return CHOREOGRAPHIES[FAMILY[attacker]];
 }
 
-/** Time the camera needs to return to the strategic view after `despawn`. */
-export const CAMERA_RETURN = 0.6;
+/** Time the camera needs to return to the strategic view after `despawn` (asymmetric: faster out than in). */
+export const CAMERA_RETURN = 0.48;
 
 export type ScheduledCue = { cue: BattleCue; at: number };
 

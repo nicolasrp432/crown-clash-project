@@ -169,4 +169,20 @@ def clips() -> list[Clip]:
         36: stance(),
     })
 
-    return [idle, move, attack, hit, defeat, victory]
+    # Phase B (CC-170): crisp fencer's parry for 2-beat clash duels.
+    # Cape rotates backward whenever the torso leans back so the hem stays clear of the base.
+    block = keyed('Block', {
+        0: stance(),
+        4: at(0, -0.014, -0.018, SALUTE_R, L_FREE, left=0.06, right=-0.04,
+              Spine=(-4, 0, 0), Chest=(-2, 0, 18), Head=(6, 0, -14), Cape=(-14, 0, 0),
+              UpperArm_L=(-18, 46, 0), Forearm_L=(44, 0, 0)),
+        7: at(0, -0.042, -0.01, SALUTE_R, L_FREE, left=0.04, right=-0.06,
+              Spine=(10, 0, 0), Chest=(6, 0, 24), Head=(12, 0, -18), Crown=(6, -4, 0), Cape=(-24, 0, 0),
+              UpperArm_L=(-24, 54, 0), Forearm_L=(36, 0, 0)),
+        13: at(0, -0.018, -0.014, SALUTE_R, L_FREE, left=0.05, right=-0.03,
+               Spine=(-2, 0, 0), Chest=(-2, 0, 14), Head=(6, 0, -10), Cape=(-12, 0, 0),
+               UpperArm_L=(-12, 40, 0), Forearm_L=(40, 0, 0)),
+        20: stance(),
+    }, markers={'impact': 7})
+
+    return [idle, move, attack, hit, defeat, victory, block]

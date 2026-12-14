@@ -279,4 +279,25 @@ def clips() -> list[Clip]:
         30: key(pitch=-3, off=(0, 0.0, -0.004), legs={'FL': ('ik', 0.03, 0), 'FR': ('ik', 0.02, 0)}, HorseNeck=(-6, 0, 0)),
         36: key(),
     })
-    return [idle, move, attack, hit, defeat, victory]
+    # Phase B (CC-170): mounted shield block for 2-beat clash duels.
+    # The warhorse braces back on planted hooves while the rider snaps his shield across his chest.
+    shield_guard = dict(UpperArm_L=(62, 18, -14), Forearm_L=(54, 0, -20), Hand_L=(28, 0, -52), Shield_L=(-66, 12, -18))
+    block = keyed('Block', {
+        0: key(),
+        4: key(pitch=6, off=(0, -0.022, 0.006),
+               legs={'FL': ('ik', -0.02, 0), 'FR': ('ik', -0.02, 0), 'HL': ('ik', -0.02, 0), 'HR': ('ik', -0.02, 0)},
+               HorseNeck=(6, 0, 0), HorseHead=(8, 0, 0), Tail=(10, 0, 0),
+               Hips=(-4, 0, 0), Spine=(-4, 0, 0), Chest=(-2, 0, -18), Head=(8, 0, 14), **shield_guard),
+        7: key(pitch=10, off=(0, -0.045, 0.01),
+               legs={'FL': ('ik', -0.03, 0.02), 'FR': ('ik', -0.03, 0.01), 'HL': ('ik', -0.03, 0), 'HR': ('ik', -0.03, 0)},
+               HorseNeck=(12, 0, 4), HorseHead=(14, 0, 0), Tail=(18, 0, 0),
+               Hips=(-2, 0, 0), Spine=(8, 0, 0), Chest=(4, 0, -12), Head=(12, 0, 10),
+               UpperArm_L=(72, 24, -10), Forearm_L=(62, 0, -16), Hand_L=(32, 0, -48), Shield_L=(-60, 14, -14)),
+        13: key(pitch=4, off=(0, -0.018, 0.004),
+                legs={'FL': ('ik', -0.01, 0), 'FR': ('ik', -0.01, 0), 'HL': ('ik', -0.02, 0), 'HR': ('ik', -0.02, 0)},
+                HorseNeck=(4, 0, 0), HorseHead=(6, 0, 0), Tail=(6, 0, 0),
+                Hips=(-4, 0, 0), Spine=(-2, 0, 0), Chest=(-2, 0, -14), Head=(6, 0, 10), **shield_guard),
+        20: key(),
+    }, markers={'impact': 7})
+
+    return [idle, move, attack, hit, defeat, victory, block]

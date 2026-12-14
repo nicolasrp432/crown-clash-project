@@ -39,6 +39,10 @@ export type BattleFxApi = {
   boulder: (hold: () => Vector3, holdFor: number, to: Vector3, flight: number) => void;
   /** Drops a held or flying boulder (a skipped or cancelled duel). */
   stopBoulder: () => void;
+  /** Phase B (CC-171) — arcane ward dome flashing around a blocking defender before shattering. */
+  ward: (at: Vector3, color: string, duration?: number) => void;
+  /** Phase B (CC-171) — dual-colour steel/magic spark shower at the parry clash point. */
+  clashBurst: (at: Vector3, colorA: string, colorB: string) => void;
 };
 
 /** The mounted FX, for scenes outside a duel (the promotion's transformation). */
@@ -113,6 +117,9 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
   const crackState = useRef({ born: -1, duration: 0, from: new Vector3(), to: new Vector3(), lastPuff: 0, color: '#ff9a4a' });
   const rock = useRef<Mesh>(null);
   const rockState = useRef({ born: -1, holdFor: 0, flight: 0.4, hold: () => new Vector3(), from: new Vector3(), to: new Vector3(), landed: true });
+  const wardShell = useRef<Mesh>(null);
+  const wardWire = useRef<Mesh>(null);
+  const wardState = useRef({ born: -1, duration: 0.45 });
   const trailState = useRef({ active: false, stoppedAt: -1, segments: [] as { bone: Object3D; from: number; to: number }[], samples: [[], []] as Vector3[][][], color: new Color(), strength: 0.5 });
 
   const spawn = (at: Vector3, count: number, make: (p: Particle, i: number) => void, color: string) => {
@@ -217,6 +224,23 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
       rockState.current = { born: now(), holdFor: Math.max(0, holdFor), flight: Math.max(0.1, flight), hold, from: new Vector3(), to: to.clone(), landed: false };
     },
     stopBoulder() { rockState.current.landed = true; if (rock.current) rock.current.visible = false; },
+    ward(at, color, duration = 0.45) {
+      wardState.current = { born: now(), duration: Math.max(0.15, duration) };
+      for (const m of [wardShell.current, wardWire.current]) {
+        if (!m) continue;
+        m.position.copy(at);
+        (m.material as MeshBasicMaterial).color.set(color);
+      }
+    },
+    clashBurst(at, colorA, colorB) {
+      const emit = (color: string, count: number, sign: number) => spawn(at, count, p => {
+        const a = Math.random() * Math.PI * 2, sp = 1.4 + Math.random() * 2.2;
+        p.v.set(Math.cos(a) * sp, 0.9 + Math.random() * 2.1, Math.sin(a) * sp + sign * 0.35);
+        p.g = 4.6; p.life = 0.48 + Math.random() * 0.22; p.s0 = 0.11; p.s1 = 0.015;
+      }, color);
+      emit(colorA, 11, 1);
+      emit(colorB, 11, -1);
+    },
     fissure(from, to, color, duration) {
       crackState.current = { born: now(), duration: Math.max(0.1, duration), from: from.clone().setY(0.163), to: to.clone().setY(0.163), lastPuff: 0, color };
       const c = crack.current;
@@ -396,6 +420,25 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         }
       }
     }
+    // Ward dome: expands around the blocking defender, pulses on impact, then shatters/fades.
+    const ws = wardShell.current, ww = wardWire.current, wst = wardState.current;
+    if (ws && ww) {
+      const age = wst.born > 0 ? t - wst.born : Infinity;
+      const k = age / wst.duration;
+      const on = k < 1 && age >= 0;
+      ws.visible = ww.visible = on;
+      if (on) {
+        const pop = 1 - (1 - Math.min(1, k / 0.25)) ** 3;
+        const fade = k < 0.65 ? 1 : 1 - (k - 0.65) / 0.35;
+        const s = (0.48 + 0.14 * pop) * (1 + (1 - fade) * 0.22);
+        ws.scale.setScalar(s);
+        ww.scale.setScalar(s * 1.03);
+        ww.rotation.y = age * 2.8;
+        ww.rotation.x = age * 1.1;
+        (ws.material as MeshBasicMaterial).opacity = 0.22 * fade;
+        (ww.material as MeshBasicMaterial).opacity = 0.72 * fade;
+      }
+    }
     // Weapon trails: sample the blade each frame, fade by age, collapse after stop.
     const ts = trailState.current;
     const fading = !ts.active && ts.stoppedAt > 0 && t - ts.stoppedAt < 0.2;
@@ -478,6 +521,14 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
       <mesh ref={crack} visible={false} renderOrder={8}>
         <planeGeometry args={[1, 0.42]} />
         <meshBasicMaterial map={crackTex} color="#ff9a4a" transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <mesh ref={wardShell} visible={false} renderOrder={9}>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#5fe3ea" transparent opacity={0.2} depthWrite={false} blending={AdditiveBlending} side={DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh ref={wardWire} visible={false} renderOrder={10}>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#5fe3ea" wireframe transparent opacity={0.7} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
   );

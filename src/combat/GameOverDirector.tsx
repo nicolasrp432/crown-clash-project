@@ -58,15 +58,17 @@ function bestPortrait(h: ActorHandle, scale = 1, prefer: 1 | -1 = 1) {
  */
 export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
   const history = useGameStore(s => s.history);
+  const startFen = useGameStore(s => s.startFen);
   const phase = useGameStore(s => s.phase);
   const ending = useGameStore(s => s.ending);
   const concluded = useGameStore(s => s.concluded);
+  const replayPly = useGameStore(s => s.replayPly);
   const settled = phase === 'idle';
 
   useEffect(() => {
-    if (!settled || ending) return;
-    // A resignation or an agreed draw ends the game here; otherwise the rules decide.
-    const outcome = concluded ?? outcomeOf(replayGame(history));
+    if (!settled || ending || replayPly !== null) return;
+    // A resignation, timeout or agreed draw ends the game here; otherwise the rules decide.
+    const outcome = concluded ?? outcomeOf(replayGame(history, startFen));
     if (!outcome) return;
     const store = useGameStore.getState;
     const reduced = prefersReducedMotion();
@@ -81,7 +83,7 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
     let faded: ActorHandle[] = [];
     const unfade = () => { if (faded.length) { fadeActors(faded, 1, 0.45); faded = []; } };
 
-    if (outcome.kind === 'checkmate' || outcome.kind === 'resign') {
+    if (outcome.kind === 'checkmate' || outcome.kind === 'resign' || outcome.kind === 'timeout') {
       const loser = outcome.winner === 'w' ? 'b' : 'w';
       const kingActor = snapshot.actors.find(a => a.type === 'k' && a.color === loser);
       king = kingActor ? actorRegistry.get(kingActor.id) : undefined;
@@ -142,7 +144,7 @@ export function GameOverDirector({ snapshot }: { snapshot: ActorSnapshot }) {
         gsap.to(body.position, { x: 0, y: 0, z: 0, duration: 0.35, ease: 'power2.out' });
       }
     };
-  }, [history, settled, concluded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [history, startFen, settled, concluded, replayPly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }

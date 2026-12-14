@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capturesIn, pickVariant, slowMotionFor, VARIANTS, variantsOf, type CaptureFacts } from '../src/combat/variants';
+import { capturesIn, clashStyleFor, impactDramaFor, pickVariant, slowMotionFor, variantById, VARIANTS, variantsOf, type CaptureFacts } from '../src/combat/variants';
 import { CHOREOGRAPHIES } from '../src/combat/choreography';
 
 const cap = (ply: number, attacker: CaptureFacts['attacker'], from = 'e4', to = 'd5', enPassant = false): CaptureFacts =>
@@ -50,9 +50,32 @@ describe('duel variants (CC-110)', () => {
     expect(facts.map(f => [f.ply, f.attacker, f.enPassant])).toEqual([[4, 'p', true], [5, 'p', false], [6, 'b', false]]);
   });
 
-  it('slows the impact of a capture that checks or mates', () => {
+  it('slows the impact of a capture that checks, mates, or slays the enemy Queen (CC-195)', () => {
     expect(slowMotionFor('Qxf7#')).toBeLessThan(slowMotionFor('Bxf7+'));
     expect(slowMotionFor('Bxf7+')).toBeLessThan(1);
-    expect(slowMotionFor('exd5')).toBe(1);
+    expect(slowMotionFor('Nxd5', 'q')).toBeLessThan(1);
+    expect(slowMotionFor('exd5', 'p')).toBe(1);
+    // Impact drama scales hit-stop, heavy follow-through and FOV punch with stakes.
+    const mate = impactDramaFor('Qxf7#', 'p', 'combo');
+    const queen = impactDramaFor('Nxd5', 'q', 'charge');
+    const heavy = impactDramaFor('Rxd5', 'r', 'hammer');
+    const std = impactDramaFor('exd5', 'p', 'strike');
+    expect(mate.fovPunch).toBeLessThan(queen.fovPunch);
+    expect(heavy.hitStopMs).toBeGreaterThan(std.hitStopMs);
+    expect(heavy.followSlow).toBeLessThan(1);
+    expect(std.followSlow).toBeUndefined();
+  });
+
+  it('picks matchup-specific clash variants and adapts clash style to the defender (CC-171/172)', () => {
+    // Bishop vs Bishop triggers the arcane beam-lock clash; Knight vs Knight triggers the joust.
+    expect(pickVariant({ ...cap(6, 'b', 'c4', 'f7'), defender: 'b' }, []).id).toBe('spell-clash');
+    expect(pickVariant({ ...cap(6, 'n', 'c3', 'd5'), defender: 'n' }, []).id).toBe('joust');
+    expect(pickVariant({ ...cap(6, 'p', 'e4', 'd5'), defender: 'r' }, []).id).toBe('giant-slayer');
+    // Clash style adapts dynamically to defender archetype; en-passant ambush stays a surprise strike.
+    expect(clashStyleFor(variantById('strike'), 'p')).toBe('parry');
+    expect(clashStyleFor(variantById('strike'), 'b')).toBe('ward');
+    expect(clashStyleFor(variantById('strike'), 'r')).toBe('brace');
+    expect(clashStyleFor(variantById('spell-clash'), 'b')).toBe('beam-lock');
+    expect(clashStyleFor(variantById('ambush'), 'p')).toBeUndefined();
   });
 });

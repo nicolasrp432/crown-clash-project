@@ -516,3 +516,101 @@ Próxima acción:
 - **Escenarios (QA `scenes`, escritorio y móvil):** duelos con personajes en la estación sin piezas fuera de sitio; deshacer a mitad del teletransporte; llamadas de dibujo 314 en el Reino y 331 en la estación (SwiftShader, vista general).
 - **Regresiones:** `variants` (15) y `variants --undo`, `screens`, `phone --mobile`, `mate`, `cpu`, `castle`, `promotion`; 104 tests; build.
 - **No verificado:** las rutas `/login` y `/logout` en el despliegue real (dependen de que el hosting sea Vercel o acepte `vercel.json`); escucha real de los sonidos nuevos (`place`, `topple`, `dock`, `derez`); FPS de la estación en móviles reales.
+
+## Fase A: blindaje móvil, cámara fija y rendimiento base (CC-160/161/162, 2026-12-14)
+
+- **Cámara móvil fija (`CC-160`):** nuevo ajuste persistente `cameraLock` (activo por defecto en `pointer: coarse`, desactivado en escritorio) en `src/settings.ts` y `src/scene/CameraRig.tsx`. Con `cameraLock` activo, el toque de un dedo nunca orbita el tablero por error y **todo duelo vuelve siempre al encuadre `strategicPose()` centrado exacto** (en vez de a una posición desplazada). Al activar de nuevo el candado desde la barra flotante o ajustes, la cámara regresa suavemente al centro.
+- **Cockpit móvil y bloqueo total de scroll (`CC-161`):** viewport bloqueado (`position: fixed; inset: 0; height: 100dvh; overflow: hidden; touch-action: none`) ampliado a `≤900px` y dispositivos táctiles (`≤1024px`). Controles flotantes de candado de cámara y sonido reubicados sobre la fila 8 sin tapar ninguna casilla `a1–h8`; dock inferior en zona del pulgar (targets ≥ 46 px) con botón rápido de velocidad de batallas (`1×` / `2×` / `OFF`), deshacer/saltar y panel desplegable; acentos CSS adaptativos para `data-theme="orbital"`.
+- **Optimización de renders y bundle (`CC-162`):** `ActorView` y `CharacterModel` memoizados con comparador de identidad/casilla/estado y callbacks estabilizados en `ChessScene.tsx` para evitar re-renderizar los 30 actores no modificados en cada jugada o commit. `vite.config.ts` divide ahora en chunks separados (`index` 189 kB, `chess` 35 kB, `gsap` 70 kB, `react-vendor` 225 kB, `three-vendor` 1.027 kB).
+- **Verificado:**
+  - `npm run typecheck` OK.
+  - `npm test` **104/104** (13 ficheros, incluidos tests nuevos de `cameraLock` en `tests/f5.test.ts`).
+  - `npm run build` OK (chunks verificados).
+  - `npm run qa -- phone --mobile`: 6 jugadas con 2 capturas (`e4-d5`, `d8-d5`) -> `scrollY = 0`, `doc = 844 = inner`, **`cam drift pos=0.000 tgt=0.000`** en todas; capturas revisadas (`qa-shots/m-phone-start.png`, `m-phone-after-moves.png`, `m-phone-sheet-open.png`, `m-phone-duel.png`).
+  - `npm run qa -- camera` y `npm run qa -- overview` (escritorio): OK, sin regresiones (`314` draw calls, `236.848` triángulos, `0` errores de consola).
+- **No verificado:** prueba en teléfono físico real (Safari iOS / Chrome Android) y compresión Draco/Meshopt de GLB (pendiente de pipeline `CC-162b` / `CC-163`).
+- **Siguiente paso:** validar en móvil real o iniciar **Fase B (Combate Dinámico en 2 Tiempos: clips `Block`/`Parry` en Blender, choque + *Hit-Stop* y matchups)**.
+
+## Logo oficial + Fase B: combate dinámico en 2 tiempos (CC-170..173, 2026-12-14)
+
+- **Logo oficial SVG (`src/ui/BrandLogo.tsx`, `public/favicon.svg`, `index.html`):** nuevo medallón heráldico circular (`BrandCrest`) + wordmark apilado en oro metálico con corona esculpida (`BrandWordmark`) adaptado del prototipo visual aprobado, integrado en cabecera escritorio/móvil (`GameUI.tsx`), menú de inicio (`StartMenu.tsx`), pantalla de carga (`LoadingScreen.tsx`) y favicon; cambia a paleta cian en `Estación orbital`.
+- **Clips `Block` en Blender (`CC-170`):** escritos en los 6 scripts `tools/blender/pieces/*_anim.py` (escudo alto del peón, parada real del rey, guardia de esgrima de la reina, barrera arcana del alfil, escudo montado con IK de cascos del caballo y guardia de piedra del gólem), todos de `0,833 s` con `impactTime = 0,292 s`. Reexportados `.blend` + `.glb` con `clearance` y `npm run assets:validate` OK en los 6 modelos.
+- **Motor de lucha en 2 tiempos + *Hit-Stop* + Matchups (`CC-171/172/173`):**
+  - `src/combat/variants.ts`: 20 variantes totales (5 nuevas conscientes del emparejamiento atacante vs defensor: `duel-riposte`, `spell-clash` Alfil vs Alfil con choque de rayos, `joust` Caballo vs Caballo, `giant-slayer` Peón/Rey vs Torre y `arcane-sunder`), más `clashStyleFor()` que adapta el choque al defensor (`parry`, `ward`, `brace`, `beam-lock`).
+  - `src/combat/BattleDirector.tsx`: Tiempo 1 de defensa activa (`Block` sincronizado al choque + retroceso mutuo) + Tiempo 2 de ruptura/remate con **Hit-Stop de 52 ms** en el fotograma de contacto (limpiado en undo/skip) y reacciones sutiles de piezas adyacentes que miran hacia el duelo y se restauran al terminar.
+  - `src/combat/vfx/BattleFx.tsx` y `src/audio/sfx.ts` + `cues.ts`: nuevos VFX precompilados `ward` (cúpula arcana) y `clashBurst` (chispas bicromáticas), más 2 recetas WebAudio sintetizadas (`parry` y `ward`).
+- **Verificado:**
+  - `npm run blender:build -- pawn king queen bishop knight rook` + `assets:validate` OK en los 6 GLB (con `Block` y `clearance` sin penetración).
+  - `npm run typecheck` OK; `npm test` **106/106** (13 ficheros); `npm run build` OK.
+  - `npm run qa -- capture`, `audio` (golpe a `0,3–0,4 ms` del cue `impact`, `parry` en Tiempo 1), `phone --mobile` (`scrollY = 0`, `cam drift = 0.000`, nuevo logo verificado en `qa-shots/m-phone-start.png`) y `variants --variant strike,bolt,charge,hammer,combo --undo` (`misplaced: —` en las 15 cancelaciones a mitad de duelo).
+- **No verificado:** escucha física de los nuevos SFX `parry` y `ward` en altavoces reales.
+- **Siguiente paso:** **Fase C — Salto Visual AAA** (diorama vivo de Reino con pilares/braseros/brasas, iluminación dinámica de duelo, bloom selectivo en calidad Alta y upgrade visual de UI temática).
+
+## Fase C: diorama vivo, iluminación dinámica de duelo y UI temática (CC-181..183, 2026-12-14)
+
+- **Diorama del Reino (`CC-181`, `src/scene/Decor.tsx`):** 4 braseros tallados con anillo de hierro forjado, brasas incandescentes y llamas orgánicas en capas (`glow` sprites animados), 4 pilares de piedra lejanos surgiendo de la niebla nocturna (ocultos en calidad Baja) y `EmberField` (140 brasas doradas en 1 sola llamada de dibujo GPU).
+- **Iluminación dinámica de duelo y reflejos PBR (`CC-181/182`, `ChessScene.tsx`, `CharacterModel.tsx`):** durante un duelo escenificado la luz ambiental/hemisférica baja un ~35 % mientras un foco cenital cálido/arcano destaca a los dos duelistas sobre su casilla; `ACESFilmicToneMapping` (`exposure: 1.08`), `environmentIntensity: 0.78` y `envMapIntensity: 1.38` en armaduras, ribetes, acero y gemas.
+- **UI adaptativa y menú visual (`CC-183`, `StartMenu.tsx`, `style.css`):** selector rápido de Escenario (`Reino` / `Estación orbital` con swatches) y Piezas (`Personajes 3D` / `Clásicas`) en el menú de inicio; paleta CSS completa por `[data-theme="orbital"]` (incluidos el logo SVG, paneles, botones y selecciones).
+- **Verificado:**
+  - `npm run typecheck` OK; `npm test` **106/106** (13 ficheros); `npm run build` OK (`index` 205 kB, chunks separados).
+  - `npm run qa -- overview` (`347` draw calls, `238.376` triángulos), `overview --keep-menu` y `scenes` (`Estación orbital`: `331` draw calls, `0` errores de consola); capturas revisadas en `qa-shots/overview.png`, `qa-shots/menu/overview.png` y `qa-shots/scenes-orbital-heroes.png`.
+- **Pendiente de Fase C (opcional/siguiente):** `CC-180` (remodelado detallado de mallas Blender v2 con AO por vértice) y bloom de postprocesado en calidad Alta.
+
+## Fase D: relojes con pausa en duelos, Ajedrez de Portales, desafíos tácticos y repetición (CC-190..192, 2026-12-14)
+
+- **Relojes de ajedrez (`CC-190`, `src/chess/clock.ts`, `src/chess/store.ts`, `src/main.tsx`, `GameUI.tsx`, `StartMenu.tsx`):** presets `Sin reloj`, `Bala 1+0 / 2+1`, `Blitz 3+2 / 5+0` y `Rápida 10+0 / 15+10` con incremento por jugada, pausa automática durante duelos, viajes, promociones y menús (`shouldClockTick`), final por tiempo (`timeout`) con ceremonia de rendición, indicador rojo pulsante `< 20 s` y visualización integrada en escritorio (`.clock-grid`) y móvil (`.clock-pill` dentro de cada `PlayerStrip`).
+- **Ajedrez de Portales (`CC-191`, `src/chess/portals.ts`, `src/chess/actors.ts`, `src/scene/Board.tsx`, `src/scene/Actors.tsx`, `src/scene/ChessScene.tsx`, `src/ai/controller.ts`):** variante activable tanto en 2 jugadores como contra la IA. Dos portales 3D animados (`PortalVortex`) aparecen en casillas vacías centrales (`filas 3–6`) y rotan cada ronda (2 jugadas) o tras un salto; entrar en un portal permite saltar a cualquier casilla vacía segura (validada con `chess.js`: sin peones en fila 1/8 ni dejar al propio rey en jaque), con pistas instanciadas de aterrizaje (`PortalTargetPads`, 1 sola llamada de dibujo), animación de teletransporte con pilares arcanos + motas, notación `<SAN>@<destino>` (`Nf3✦c6` en historial), soporte completo de deshacer, guardado y evaluación de salto por la IA (`pickCpuPortalDestination`).
+- **20 Desafíos tácticos y barra de repetición (`CC-192`, `src/modes/puzzles.ts`, `src/ui/ReplayBar.tsx`, `StartMenu.tsx`, `GameUI.tsx`):** paquete local de 20 retos verificados con `chess.js` (8 Mate en 1, 7 Mate en 2, 5 Táctica) con selector agrupado por categoría, pistas interactivas (`💡 Pista`), respuesta automática del rival en mates en 2, progreso guardado por perfil (`crown-clash.puzzles`), y barra flotante de repetición (`⏮ ◀ ▶ ⏭ ✕` + teclado `←/→/Home/End/Esc`) para recorrer cualquier partida terminada sobre el tablero 3D vivo.
+- **Verificado:**
+  - `npm run typecheck` OK (0 errores).
+  - `npm test` **117/117** (17 ficheros, incluidos `tests/clock.test.ts`, `tests/portals.test.ts`, `tests/puzzles.test.ts` y `tests/phaseD.store.test.ts`).
+  - `npm run build` OK (`index` 231 kB, chunks separados sin regresiones).
+  - `npm run qa -- overview --keep-menu` (`347` draw calls, `0` errores de consola), `npm run qa -- phone --mobile` (`scrollY = 0`, `doc = 844 = inner`, `cam drift pos=0.000 tgt=0.000` tras 6 jugadas y 2 capturas), `npm run qa -- phaseD` (portales vivos, salto `Qb3+@b1` con `misplaced []`, selector de desafíos, pista y resolución de `Pasillo real` `Rd8#`, y barra de repetición en `e5 2/4`) y `npm run qa -- phaseD --mobile` (`y=0`, `doc=844=inner`, `clocks=2`). Capturas revisadas en `qa-shots/overview.png`, `phaseD-portals-live.png`, `phaseD-portals-jump.png`, `phaseD-puzzles-menu.png`, `phaseD-puzzle-live.png`, `phaseD-replay.png` y `m-phaseD-mobile-clocks.png`.
+- **No verificado:** partida completa larga de Ajedrez de Portales contra CPU hasta jaque mate en navegador real y prueba táctil en teléfono físico real.
+
+## Pre-Fase E: auditoría de jugabilidad, fluidez 3D, cámara lenta dramática y sistema de movimiento táctil (CC-195, 2026-12-14)
+
+- **Respuesta de piezas y tablero (`src/scene/motion.ts`, `src/scene/Actors.tsx`, `src/scene/Board.tsx`):**
+  - Perfiles de desplazamiento ajustados (~25–30 % más ágiles sin perder personalidad: dash `expo.inOut` de Reina, salto elástico de Caballo, paso pesado de Torre con sacudida, deslizamiento de Alfil) + micro-compresión física (*squash*) al aterrizar.
+  - Desbloqueo anticipado de entrada (`arriveAt`): en jugadas silenciosas el tablero responde en cuanto los pies tocan la casilla destino, sin obligar a esperar la vuelta cosmética de rotación (~200 ms menos de latencia percibida por jugada). Promoción, enroque y portales mantienen bloqueo completo (`fullLock`).
+  - Elevación de selección más reactiva (`delta * 18`); marcadores de casillas legales y selección ya no arrancan desde `scale(0)` (`0.68`/`0.78` → `1` en `180–200 ms`, onda radial rápida).
+- **Cámara lenta contextual, *Hit-Stop* en 2 tiempos y *FOV Punch* (`src/combat/variants.ts`, `src/combat/BattleDirector.tsx`, `src/combat/choreography.ts`, `src/combat/families.ts`, `src/scene/sceneBus.ts`):**
+  - `slowMotionFor(san, defender)` + `impactDramaFor()`: mate (`#`) a `0,24×` + `-4,5°` FOV punch; jaque (`+`) o **captura de Reina rival (`defender === 'q'`)** a `0,38×` + `-3,5°` FOV punch; remates pesados/icónicos (`spell-clash`, `joust`, `blade-dance`, `royal-cleave`, `giant-slayer`, `boulder`, `quake`, `hammer`) con *Hit-Stop* de `72 ms` + breve *follow-through* `0,56×` (`180 ms`) + `-2,8°` FOV punch; golpes estándar con `55 ms` de *Hit-Stop* + micro-congelación de `28 ms` en el choque del Tiempo 1 (`parry`/`ward`/`beam-lock`).
+  - Asimetría de cámara: entrada rápida `power3.out` (`0,46–0,72 s`) y retorno aún más ágil al tablero (`CAMERA_RETURN = 0,48 s`).
+- **Exploración 3D fluida vs tablero móvil fijo (`src/scene/CameraRig.tsx`, `src/ui/GameUI.tsx`):**
+  - `OrbitControls` afinado (`dampingFactor: 0.068`, `rotateSpeed: 0.68`, `zoomSpeed: 1.05`, `panSpeed: 0.88`) + transiciones `focus`/`home`/`zoom` con `power3.out` (`0,56 s` / `0,22 s`).
+  - Tweens de cámara del jugador **interrumpibles al instante** al arrastrar o hacer rueda (la cámara nunca pelea con la mano del usuario); las flechas no pelean con la barra de repetición cuando `replayPly !== null`.
+  - Píldora flotante no invasiva en móvil (`Vista 3D libre · Fijar tablero`) cuando el usuario desbloquea el candado para explorar el espacio 3D, permitiendo volver al encuadre fijo exacto en un toque.
+- **Sistema de micro-interacciones UI (`src/style.css`):** curvas personalizadas `--ease-out`, `--ease-in-out`, `--ease-drawer`, respuesta táctil `:active { scale(0.97) }`, `:hover` protegido para pantallas táctiles, entradas desde `scale(0.96)` (nunca `scale(0)`), deslizamiento de panel móvil y `wiggle` en error de desafío táctico.
+- **Verificado:**
+  - `npm run typecheck` OK; `npm test` **117/117** (17 ficheros, incluidos tests de `slowMotionFor` para captura de Reina y `impactDramaFor`); `npm run build` OK.
+  - `npm run qa -- phone --mobile`: `scrollY = 0`, `doc = 844 = inner`, `cam drift pos=0.000 tgt=0.000` en las 6 jugadas y 2 capturas.
+  - `npm run qa -- camera`: `14.43 → 2.35 → 1.92 → 1.92 → 14.43` sin pérdida de selección.
+  - `npm run qa -- audio`: sincronía de golpe `0,3–0,4 ms` respecto al cue `impact` en las 5 familias.
+  - `npm run qa -- variants --variant strike,bolt,charge,hammer,combo --undo`: `misplaced: '—'` en las 5 familias y 15 cancelaciones a mitad de duelo, `0` errores de consola.
+- **No verificado:** sensación táctil en teléfono físico real (60/120 Hz) y prueba manual del gesto de interrupción de cámara en trackpad/táctil real.
+- **Siguiente paso:** **Fase E (Arquitectura modular `ArmyPack` + primer pack Sci-Fi / Mechas Orbitales)**.
+
+## Fase E: arquitectura modular `ArmyPack`, Armería 3D, Mix & Match y pack Mechas Orbitales (CC-200..203, 2026-12-14)
+
+- **Contrato modular `ArmyPack` + ADR-0009 (`CC-200`, `docs/adr/0009-modular-army-packs.md`, `src/packs/types.ts`, `src/packs/registry.ts`, `src/scene/characters/registry.ts`):** desacoplado el registro de personajes para que cada ejército sea un paquete autocontenido (`id`, `name`, `styleTag`, `shaderProfile`, paletas/luces/estelas por facción, `vfxProfile`, `sfxProfile` y manifiestos/GLB cargados bajo demanda). El ejército medieval (`medieval`) mantiene retrocompatibilidad total sin cambiar `src/chess/` ni `src/ai/`.
+- **Mix & Match por bando + Armería 3D (`CC-201`, `src/settings.ts`, `src/scene/characters/CharacterModel.tsx`, `src/scene/Actors.tsx`, `src/combat/BattleDirector.tsx`, `src/scene/ChessScene.tsx`, `src/ui/ArmoryModal.tsx`, `StartMenu.tsx`, `GameUI.tsx`, `MoveHistory.tsx`, `LoadingScreen.tsx`):**
+  - `whiteArmy` y `blackArmy` independientes por perfil permiten enfrentamientos cruzados (p. ej. **Reino de Marfil vs Legión Ónix**) en cualquier escenario.
+  - Cada bando aplica sus propios modelos GLB, paletas PBR, perfil de sombreado (`standard-pbr` / `orbital-tech`), colores de estela de arma, luz arcana/plasma, foco dinámico de duelo y nombre de facción en toda la interfaz.
+  - Nueva **Armería 3D** accesible desde el menú de inicio con vista giratoria WebGL en tiempo real de las 6 piezas del ejército seleccionado, selector por bando (`Blancas` / `Negras`), botón «Ambos bandos» y tarjetas de próximos packs modulares.
+- **Pack completo Mechas Orbitales en Blender (`CC-202`, `tools/blender/build.py --pack`, `tools/blender/packs/orbital/*.py`, `assets/blender/orbital/*.blend`, `public/models/orbital/*.glb`):**
+  - 6 mechas originales construidos y validados con el contrato completo (`Idle`, `Move`, `Attack`, `Block`, `Hit`, `Defeat`, `Victory`, más `Check`/`Bash`/`Cleave`/`Throw`/`Cast`):
+    - `pawn.glb` (Unidad Vanguardia): 4.464 tris, 288 KiB, 7 materiales, 22 huesos -> **OK**
+    - `king.glb` (Titán Soberano): 4.622 tris, 352 KiB, 7 materiales, 23 huesos -> **OK** (`CC_CLEARANCE` OK)
+    - `queen.glb` (Valquiria Exo-Frame): 3.862 tris, 306 KiB, 7 materiales, 23 huesos -> **OK** (`CC_CLEARANCE` OK)
+    - `bishop.glb` (Tecnopsión): 3.324 tris, 291 KiB, 7 materiales, 22 huesos -> **OK** (`CC_CLEARANCE` OK)
+    - `knight.glb` (Cyber-Strider): 4.770 tris, 377 KiB, 7 materiales, 32 huesos -> **OK** (`CC_CLEARANCE` OK)
+    - `rook.glb` (Acorazado Asedio): 4.444 tris, 311 KiB, 7 materiales, 22 huesos -> **OK** (`CC_CLEARANCE` OK)
+  - Rendimiento medido con los 32 mechas en la Estación Orbital (`renderInfo()`): **`247` draw calls y `148.872` triángulos** (vs `331` draw calls / `238.376` tris en medieval).
+- **Guía de autoría de packs futuros (`CC-203`, `docs/PACK_AUTHORING.md`):** plantilla verificada para enchufar **Esqueletos en Llamas**, **Piedra Monumental (*Wizard's Chess*)**, **Guerreros Anime**, **Héroes Cómic** y **Horda Zombi** en PRs aislados sin tocar motor ni combate.
+- **Verificado:**
+  - `npm run blender:build -- --pack orbital all` + `npm run assets:validate` OK en las 6 piezas.
+  - `npm run typecheck` OK; `npm test` **119/119** (18 ficheros, incluido `tests/packs.test.ts`); `npm run build` OK (`index` 250 kB, chunks separados).
+  - `npm run qa -- phaseE`: Armería 3D con Titán Soberano girando, Estación Orbital con 32 Mechas (`247` draw calls), tablero Mix & Match (`Reino de Marfil vs Legión Ónix`) y duelo real `e4 d5 exd5` (`misplaced: []`, `0` errores de consola). Capturas revisadas en `qa-shots/phaseE-armory.png`, `phaseE-orbital-arena.png`, `phaseE-mixmatch.png` y `phaseE-mixmatch-duel.png`.
+- **No verificado:** prueba en móvil físico real con dos packs distintos cargados simultáneamente (12 GLB en memoria) y selector futuro de tono de combate (Épico vs Humorístico).
+- **Siguiente paso:** probar el producto base completo en tu dispositivo móvil/escritorio, decidir si crear el siguiente pack (p. ej. **Esqueletos en Llamas** o **Piedra Monumental**) o preparar despliegue/repositorio remoto.

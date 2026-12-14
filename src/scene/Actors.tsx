@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { AdditiveBlending, Color, type Group, type Mesh, type MeshStandardMaterial, type Sprite, type SpriteMaterial, type Texture } from 'three';
 import { gsap } from 'gsap';
@@ -17,7 +17,7 @@ import { BASE_Y, buildAppear, buildTravel, type TravelKind } from './motion';
 import { createGlowTexture } from './textures';
 import { audio } from '../audio/engine';
 import { sceneFx } from '../combat/vfx/BattleFx';
-import { ARCANE_LIGHT } from '../combat/families';
+import { factionOf } from '../packs/registry';
 import { currentBattles, isClassic, useSettings } from '../settings';
 import { currentTheme } from './useTheme';
 import { Vector3 } from 'three';
@@ -85,7 +85,7 @@ type ActorViewProps = {
 
 const CHECK_TINT = new Color('#c0262a');
 
-function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActionable, isLegalTarget, inCheck }: ActorViewProps) {
+function ActorViewBase({ actor, selected, change, lastPly, onSelect, onHover, isActionable, isLegalTarget, inCheck }: ActorViewProps) {
   const root = useRef<Group>(null);
   const lift = useRef<Group>(null);
   const body = useRef<Group>(null);
@@ -100,6 +100,8 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   inCheckRef.current = inCheck;
   /** Classic pieces (F12): a turned piece instead of the character, no clips. */
   const classic = useSettings(s => s.pieces) === 'classic';
+  /** Equipped modular ArmyPack for this piece's faction (CC-200/201 Mix & Match). */
+  const packId = useSettings(s => (actor.color === 'w' ? s.whiteArmy : s.blackArmy));
   useEffect(() => {
     if (!classic) return;
     animator.current = null;
@@ -115,12 +117,12 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
   const promotionPending = useRef(false);
   /** The next model to mount celebrates (the promoted piece's first gesture). */
   const celebrate = useRef(false);
-  const onAnimator = (a: CharacterAnimator | null) => {
+  const onAnimator = useCallback((a: CharacterAnimator | null) => {
     animator.current = a;
     if (handleRef.current) handleRef.current.anim = a ?? undefined;
     a?.setRest(inCheckRef.current ? 'Check' : 'Idle', 0);
     if (a && celebrate.current) { celebrate.current = false; a.play('Victory', { fade: 0.1 }); }
-  };
+  }, []);
   useEffect(() => {
     if (actor.type !== shownType && !promotionPending.current) setShownType(actor.type);
   }, [actor.type]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -164,11 +166,44 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     const ply = context.current.lastPly;
     const forward = context.current.change.kind === 'move' || context.current.change.kind === 'capture';
     const promoting = forward && !!ply?.promotion && ply.moverId === actor.id;
+    const portalJump = forward && ply?.moverId === actor.id ? ply.portal : undefined;
     promotionPending.current = promoting;
     // Walk with the figure on show (a promoting pawn is still a pawn until it arrives).
-    const tl = buildTravel(handle, basePosition(actor.square), {
-      type: promoting ? 'p' : actor.type, kind, reduced, endFacing: facingFor(actor),
-    });
+    const tl = portalJump
+      ? (() => {
+        const viaPos = basePosition(portalJump.via);
+        const destPos = basePosition(portalJump.to);
+        const seq = buildTravel(handle, viaPos, {
+          type: actor.type, kind: 'move', reduced, endFacing: facingFor(actor),
+        });
+        const departAt = seq.duration();
+        const b = handle.body;
+        if (reduced) {
+          seq.set(handle.root.position, { x: destPos[0], y: destPos[1], z: destPos[2] }, departAt)
+            .set(handle.root.rotation, { y: facingFor(actor) }, departAt);
+        } else {
+          seq.call(() => {
+            sceneFx.current?.pillar(new Vector3(viaPos[0], 0, viaPos[2]), '#a78bfa');
+            sceneFx.current?.motes(new Vector3(viaPos[0], 0.25, viaPos[2]), '#67e8f9');
+            audio.play('arcaneImpact', { color: actor.color, at: [viaPos[0], 0.5, viaPos[2]] });
+          }, [], departAt)
+            .to(b.scale, { x: 0.06, y: 1.4, z: 0.06, duration: 0.15, ease: 'power2.in' }, departAt)
+            .set(handle.root.position, { x: destPos[0], y: destPos[1], z: destPos[2] })
+            .set(handle.root.rotation, { y: facingFor(actor) })
+            .call(() => {
+              sceneFx.current?.pillar(new Vector3(destPos[0], 0, destPos[2]), '#67e8f9');
+              sceneFx.current?.flash(new Vector3(destPos[0], 0.65, destPos[2]), '#a78bfa', 1.4);
+              sceneFx.current?.motes(new Vector3(destPos[0], 0.25, destPos[2]), '#67e8f9');
+              audio.play('appear', { at: [destPos[0], 0.5, destPos[2]] });
+            })
+            .fromTo(b.scale, { x: 0.06, y: 1.4, z: 0.06 }, { x: 1, y: 1, z: 1, duration: 0.28, ease: 'back.out(2.1)' });
+        }
+        seq.data = { fullLock: true };
+        return seq;
+      })()
+      : buildTravel(handle, basePosition(actor.square), {
+        type: promoting ? 'p' : actor.type, kind, reduced, endFacing: facingFor(actor),
+      });
     if (delay) tl.delay(delay);
     const battles = currentBattles();
     if (promoting) {
@@ -178,7 +213,8 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
         promotionPending.current = false;
         const [x, , z] = basePosition(actorRef.current.square);
         const theme = currentTheme();
-        const light = isClassic() ? theme.classic[actor.color].accent.emissive ?? ARCANE_LIGHT[actor.color] : ARCANE_LIGHT[actor.color];
+        const packLight = factionOf(actor.color === 'w' ? useSettings.getState().whiteArmy : useSettings.getState().blackArmy, actor.color).arcaneLight;
+        const light = isClassic() ? theme.classic[actor.color].accent.emissive ?? packLight : packLight;
         // Classic wooden pieces (F12) are simply swapped, with a little pop; characters, and the
         // station's pieces (F13), get the pillar of light.
         const plain = isClassic() && theme.classicCapture !== 'derez';
@@ -197,13 +233,15 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
         setShownType(actorRef.current.type);
       }, [], tl.duration());
       tl.to({}, { duration: reduced ? 0.2 : isClassic() ? 0.35 : 0.8 });
+      tl.data = { fullLock: true };
     } else if ((kind === 'move' || kind === 'castle-rook') && ply?.rook && !reduced && battles !== 'off') {
       // Castling (F9): the king and his golem each salute as they reach their new squares.
       tl.call(() => {
         handle.anim?.play('Victory', { fade: 0.15 });
         if (kind === 'move') audio.play('triumph', { color: actor.color, at: [handle.root.position.x, 0.6, handle.root.position.z] });
       }, [], tl.duration());
-      tl.to({}, { duration: battles === 'full' ? 1.0 : 0.5 });
+      tl.to({}, { duration: battles === 'full' ? 0.8 : 0.45 });
+      tl.data = { fullLock: true };
     }
     travels.set(actor.id, tl);
     tl.eventCallback('onComplete', () => { if (travels.get(actor.id) === tl) travels.delete(actor.id); });
@@ -238,8 +276,8 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     const l = lift.current;
     if (!l) return;
     const t = clock.elapsedTime;
-    const target = selected ? 0.09 + 0.025 * Math.sin(t * 3.2) : 0;
-    l.position.y += (target - l.position.y) * Math.min(1, delta * 12);
+    const target = selected ? 0.1 + 0.022 * Math.sin(t * 3.4) : 0;
+    l.position.y += (target - l.position.y) * Math.min(1, delta * 18);
     // Procedural figures breathe here; Blender characters breathe in their Idle clip; classic pieces are wood.
     l.scale.y = animator.current || classic ? 1 : 1 + 0.012 * Math.sin(t * 2.1 + phase.current);
   });
@@ -264,12 +302,12 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     e.stopPropagation();
     const r = root.current;
     if (!r) return;
-    const { y, distance } = framingFor(actor.type);
+    const { y, distance } = framingFor(actor.type, packId);
     // Actors face -Z when rotation.y = 0 (asset contract): the front's azimuth is rotation.y + π.
     camera.focus([r.position.x, y, r.position.z], distance, r.rotation.y + Math.PI);
   };
 
-  const asset = classic ? null : characterAsset(shownType);
+  const asset = classic ? null : characterAsset(shownType, packId);
   const haloHeight = classic ? CLASSIC_HEIGHT[shownType] + 0.28 : asset ? asset.manifest.height * asset.scale + 0.28 : 1.62;
   const figure = classic ? <ClassicPiece type={shownType} color={actor.color} /> : <PieceFigure type={shownType} color={actor.color} />;
 
@@ -286,7 +324,7 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
           {asset ? (
             <CharacterErrorBoundary fallback={figure}>
               <Suspense fallback={figure}>
-                <CharacterModel key={`${shownType}-${actor.color}`} asset={asset} color={actor.color} onAnimator={onAnimator} />
+                <CharacterModel key={`${packId}-${shownType}-${actor.color}`} asset={asset} color={actor.color} packId={packId} onAnimator={onAnimator} />
               </Suspense>
             </CharacterErrorBoundary>
           ) : figure}
@@ -300,6 +338,19 @@ function ActorView({ actor, selected, change, lastPly, onSelect, onHover, isActi
     </group>
   );
 }
+
+const ActorView = memo(ActorViewBase, (a, b) =>
+  a.actor.id === b.actor.id
+  && a.actor.square === b.actor.square
+  && a.actor.type === b.actor.type
+  && a.actor.color === b.actor.color
+  && a.selected === b.selected
+  && a.inCheck === b.inCheck
+  && a.onSelect === b.onSelect
+  && a.onHover === b.onHover
+  && a.isActionable === b.isActionable
+  && a.isLegalTarget === b.isLegalTarget,
+);
 
 type ActorLayerProps = {
   snapshot: ActorSnapshot;
@@ -316,13 +367,17 @@ export function ActorLayer({ snapshot, selected, onSelect, onHover, isActionable
   const motion = useGameStore(s => s.motion);
 
   // Child layout effects (which build the travels) have run before this effect.
-  // Unlock input once every actor involved in the quiet move has landed.
+  // Unlock input as soon as the piece's feet touch down (`arriveAt`), while letting cosmetic turn-back
+  // finish smoothly in the background; special scenes (promotion, castling, portal warp) lock full duration.
   useEffect(() => {
     if (!motion) return;
     const ids = [snapshot.lastPly?.moverId, snapshot.lastPly?.rook?.id].filter(Boolean) as string[];
     const remaining = Math.max(0, ...ids.map(id => {
       const tl = travels.get(id);
-      return tl ? tl.totalDuration() + tl.delay() - tl.totalTime() : 0;
+      if (!tl) return 0;
+      const meta = tl.data as { arriveAt?: number; fullLock?: boolean } | undefined;
+      const target = !meta?.fullLock && meta?.arriveAt !== undefined ? meta.arriveAt : tl.totalDuration();
+      return target + tl.delay() - tl.totalTime();
     }));
     const call = gsap.delayedCall(remaining + 0.02, () => useGameStore.getState().completeMotion(motion.id));
     return () => { call.kill(); };

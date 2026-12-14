@@ -136,4 +136,26 @@ def clips() -> list[Clip]:
         24: pose(),
     }, offsets={0: hips(), 5: hips(dy=-0.025, dz=-0.035), 10: hips(dy=0.075, dz=-0.032), 13: hips(dy=0.068, dz=-0.028), 24: hips()})
 
-    return [idle, move, attack, hit, defeat, victory, bash]
+    # Phase B (CC-170): active shield block for 2-beat clash duels.
+    # Raises the shield high in a compact crouch, absorbs the clash blow with a short recoil, then steadies.
+    block = Clip('Block', markers={'impact': 7}, keys={
+        0: pose(),
+        4: pose(Spine=(-8, 0, 0), Chest=(-4, 0, -24), Head=(6, 0, 18),
+                UpperArm_L=(30, 14, 0), Forearm_L=(82, 0, -34), Shield_L=(-94, 0, 0),
+                UpperArm_R=(6, -18, 0), Forearm_R=(64, 0, 14), Weapon_R=(-48, 0, 0),
+                Thigh_L=(28, 0, 0), Shin_L=(-46, 0, 0), Foot_L=(18, 0, 0),
+                Thigh_R=(18, 0, 0), Shin_R=(-36, 0, 0), Foot_R=(18, 0, 0)),
+        7: pose(Spine=(10, 0, 0), Chest=(6, 0, -14), Head=(12, 0, 12),
+                UpperArm_L=(36, 22, 0), Forearm_L=(86, 0, -28), Shield_L=(-88, 0, 0),
+                UpperArm_R=(-4, -24, 0), Forearm_R=(54, 0, 10), Weapon_R=(-42, 0, 0),
+                Thigh_L=(22, 0, 0), Shin_L=(-36, 0, 0), Foot_L=(14, 0, 0),
+                Thigh_R=(26, 0, 0), Shin_R=(-46, 0, 0), Foot_R=(20, 0, 0)),
+        12: pose(Spine=(-6, 0, 0), Chest=(-2, 0, -20), Head=(4, 0, 16),
+                 UpperArm_L=(28, 16, 0), Forearm_L=(78, 0, -30), Shield_L=(-92, 0, 0),
+                 UpperArm_R=(10, -14, 0), Forearm_R=(60, 0, 12), Weapon_R=(-52, 0, 0),
+                 Thigh_L=(24, 0, 0), Shin_L=(-40, 0, 0), Foot_L=(16, 0, 0),
+                 Thigh_R=(20, 0, 0), Shin_R=(-38, 0, 0), Foot_R=(18, 0, 0)),
+        20: pose(),
+    }, offsets={0: hips(), 4: hips(dy=-0.01, dz=-0.028), 7: hips(dy=-0.042, dz=-0.02), 12: hips(dy=-0.02, dz=-0.024), 20: hips()})
+
+    return [idle, move, attack, hit, defeat, victory, bash, block]

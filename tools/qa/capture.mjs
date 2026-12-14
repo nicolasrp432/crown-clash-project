@@ -542,7 +542,9 @@ const scenarios = {
       console.log(`${label}:`, tr.map(x => `${x.name}@${impact !== undefined ? Math.round(x.at - impact) : '?'}`).join(' '), `· ${impactSound} vs impact cue: ${offset.toFixed(1)} ms`);
       if (!(Math.abs(offset) < 20)) problems.push(`${label}: ${impactSound} off the impact cue by ${offset} ms`);
       if (tr.some(x => !x.played)) problems.push(`${label}: dropped ${tr.filter(x => !x.played).map(x => x.name)}`);
-      for (const need of ['hurt', 'fall', 'dissolve', 'triumph']) if (!tr.some(x => x.name === need)) problems.push(`${label}: no ${need}`);
+      const v = JSON.parse(await evaluate('JSON.stringify(window.__ccVariant ?? {})'));
+      const needs = v.defeat === 'launch' || v.defeat === 'disintegrate' ? ['hurt', 'dissolve', 'triumph'] : ['hurt', 'fall', 'dissolve', 'triumph'];
+      for (const need of needs) if (!tr.some(x => x.name === need)) problems.push(`${label}: no ${need}`);
     };
     const play = async moves => { for (const [f, t] of moves) { await move(f, t); await waitIdle(8000); } };
     const fresh = async () => { await evaluate('window.__cc.store.getState().reset()'); await sleep(600); };
@@ -608,14 +610,23 @@ const scenarios = {
   },
   async phone() {
     // Phone layout (run with --mobile): the page never scrolls while playing, the board fills the
-    // screen and the panel opens as a sheet over it.
+    // screen, camera lock keeps the board centred after every capture, and the panel opens as a sheet over it.
     const scroll = () => evaluate('JSON.stringify({ y: window.scrollY, doc: document.documentElement.scrollHeight, inner: window.innerHeight, board: (() => { const r = document.querySelector(".board-area").getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })() })');
+    const cam = async () => JSON.parse(await evaluate('JSON.stringify(window.__cc.cameraInfo())'));
+    // Force mobile cameraLock on (emulated Chrome desktop pointer may not match pointer: coarse).
+    await evaluate('document.querySelector(".cam-lock")?.getAttribute("aria-pressed") !== "true" && document.querySelector(".cam-lock")?.click()');
+    await sleep(350);
+    const homeCam = await cam();
     await shot('phone-start');
     for (const [f, t] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5'], ['d8', 'd5'], ['b1', 'c3'], ['d5', 'e5']]) {
       await move(f, t); await waitIdle(9000);
       const s = JSON.parse(await scroll());
-      console.log(`after ${f}-${t}:`, JSON.stringify(s));
+      const c = await cam();
+      const posDrift = Math.hypot(c.position[0] - homeCam.position[0], c.position[1] - homeCam.position[1], c.position[2] - homeCam.position[2]);
+      const tgtDrift = Math.hypot(c.target[0] - homeCam.target[0], c.target[1] - homeCam.target[1], c.target[2] - homeCam.target[2]);
+      console.log(`after ${f}-${t}:`, JSON.stringify(s), `cam drift pos=${posDrift.toFixed(3)} tgt=${tgtDrift.toFixed(3)}`);
       if (s.y !== 0 || s.doc > s.inner + 1) throw new Error(`the page scrolled or overflows: ${JSON.stringify(s)}`);
+      if (posDrift > 0.08 || tgtDrift > 0.08) throw new Error(`camera drifted off-centre after ${f}-${t}: posDrift=${posDrift} tgtDrift=${tgtDrift}`);
     }
     await shot('phone-after-moves');
     await evaluate(`document.querySelector('.peek-toggle').click()`); await sleep(400);
@@ -874,6 +885,103 @@ const scenarios = {
     const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
     console.log('after promotion:', await evaluate('JSON.stringify(window.__cc.store.getState().history.slice(-1))'), 'clip', shown, 'misplaced', JSON.stringify(misplaced));
     if (misplaced.length) throw new Error('promotion left actors out of place');
+  },
+  async phaseD() {
+    // CC-190 / CC-191 / CC-192: Clocks, Portal Chess (3D portals + warp), Tactical Puzzles & Replay Bar.
+    await evaluate(`window.__cc.store.getState().newGame({ kind: 'local' }, { variant: 'portals', timeControl: 'blitz-3' })`);
+    await sleep(700);
+    await shot(mobile ? 'phaseD-mobile-clocks' : 'phaseD-portals-live');
+    if (mobile) {
+      const m = JSON.parse(await evaluate(`JSON.stringify({ y: window.scrollY, doc: document.documentElement.scrollHeight, inner: window.innerHeight, clocks: document.querySelectorAll('.clock-pill').length })`));
+      console.log('mobile clocks+portals:', JSON.stringify(m));
+      if (m.y !== 0 || m.doc > m.inner + 1 || m.clocks !== 2) throw new Error(`mobile clocks regression: ${JSON.stringify(m)}`);
+      return;
+    }
+    // Enter a portal on a clean position and inspect the glowing landing pads + jump banner.
+    const entered = JSON.parse(await evaluate(`JSON.stringify((() => {
+      const s = window.__cc.store;
+      const fen = '7k/8/8/8/8/8/Q3Q3/K6R w - - 0 1';
+      s.getState().newGame({ kind: 'local' }, { variant: 'portals', timeControl: 'blitz-3', startFen: fen });
+      const files = 'abcdefgh';
+      for (const from of ['a2', 'e2', 'h1']) {
+        for (let r = 3; r <= 6; r++) for (const f of files) {
+          const to = f + r;
+          s.getState().select(from); s.getState().select(to);
+          if (s.getState().phase === 'portaling') return { from, via: to, dest: s.getState().portal.destinations[0], count: s.getState().portal.destinations.length };
+          if (s.getState().history.length) s.getState().undo();
+        }
+      }
+      return null;
+    })())`));
+    console.log('portal entry:', JSON.stringify(entered));
+    if (!entered) throw new Error('failed to enter an active portal');
+    await sleep(600);
+    await shot('phaseD-portals-jump');
+    // Execute the warp and verify actors settle cleanly.
+    await evaluate(`window.__cc.store.getState().select(${JSON.stringify(entered.dest)})`);
+    await waitIdle(6000); await sleep(400);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after portal warp:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('portal warp left actors out of place');
+
+    // Tactical puzzles picker + live puzzle with hint + Mate-in-1 solve.
+    await evaluate(`window.__cc.ui.getState().setMenu(true)`); await sleep(350);
+    await evaluate(`Array.from(document.querySelectorAll('.menu-option')).find(b => b.textContent.includes('Desafíos'))?.click()`);
+    await sleep(400);
+    await shot('phaseD-puzzles-menu');
+    await evaluate(`document.querySelector('.puzzle-item')?.click()`);
+    await sleep(700);
+    await evaluate(`Array.from(document.querySelectorAll('.puzzle-banner button')).find(b => b.textContent.includes('Pista'))?.click()`);
+    await sleep(450);
+    await shot('phaseD-puzzle-live');
+    await evaluate(`(() => { const s = window.__cc.store.getState(); s.select('d1'); if (window.__cc.store.getState().selected !== 'd1') s.select('d1'); s.select('d8'); })()`);
+    await waitIdle(6000); await sleep(500);
+    const puzzleStatus = await evaluate(`window.__cc.store.getState().puzzle?.status`);
+    console.log('puzzle after Rd8#:', puzzleStatus);
+    if (puzzleStatus !== 'solved') throw new Error(`expected solved puzzle, got ${puzzleStatus}`);
+
+    // Finished-game Replay Bar scrubbing on the live 3D board.
+    await evaluate(`(() => { const s = window.__cc.store.getState(); s.loadGame(['f3', 'e5', 'g4', 'Qh4#'], { kind: 'local' }); s.setReplayPly(2); })()`);
+    await sleep(600);
+    await shot('phaseD-replay');
+  },
+  async phaseE() {
+    // CC-200 / CC-201 / CC-202: 3D Armory, Orbital Sci-Fi Mechs pack & Mix-and-Match duel.
+    await evaluate(`window.__cc.ui.getState().setMenu(true)`); await sleep(350);
+    await evaluate(`document.querySelector('.armory-entry')?.click()`);
+    await sleep(700);
+    // Switch White to Orbital Mechs inside the Armory to inspect the spinning 3D Sovereign Titan!
+    await evaluate(`Array.from(document.querySelectorAll('.armory-pack-pick')).find(b => b.textContent.includes('Mechas Orbitales'))?.click()`);
+    await sleep(1600);
+    await shot('phaseE-armory');
+
+    // Full Orbital Mechs vs Orbital Mechs on the Orbital Station!
+    await evaluate(`(() => {
+      window.__cc.settings.getState().set({ scene: 'orbital', pieces: 'heroes', whiteArmy: 'orbital', blackArmy: 'orbital' });
+      window.__cc.ui.getState().setMenu(false);
+    })()`);
+    await sleep(1800);
+    console.log('orbital mechs renderInfo:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await shot('phaseE-orbital-arena');
+
+    // Mix & Match: White = Reino de Marfil (Medieval), Black = Legión Ónix (Orbital Mechs) on Orbital Station!
+    await evaluate(`window.__cc.settings.getState().set({ whiteArmy: 'medieval', blackArmy: 'orbital' })`);
+    await sleep(1400);
+    await shot('phaseE-mixmatch');
+
+    // Play a live Mix & Match capture duel (Ivory Pawn vs Onyx Orbital Vanguard Droid!)
+    await move('e2', 'e4'); await waitIdle();
+    await move('d7', 'd5'); await waitIdle();
+    await move('e4', 'd5');
+    await sleep(1400);
+    await shot('phaseE-mixmatch-duel');
+    await waitIdle(8000); await sleep(400);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after mix-and-match duel:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('mix-and-match duel left actors out of place');
+
+    // Restore default medieval + reino settings cleanly.
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval' })`);
   },
 };
 

@@ -1,4 +1,5 @@
 import { Chess, type PieceSymbol } from 'chess.js';
+import { applyStep } from '../chess/portals';
 import { choreographyFor, type ChoreographyId } from './choreography';
 import type { CameraPlan } from './families';
 
@@ -8,6 +9,15 @@ import type { CameraPlan } from './families';
  * captures in a row rarely look the same. Pure data plus a deterministic picker (testable, no three).
  */
 export type Spell = 'bolt' | 'beam' | 'runes' | 'quake' | 'boulder';
+
+/**
+ * Beat-1 defensive struggle before the decisive blow (Phase B, CC-171):
+ * - parry: steel-on-shield / blade-on-blade clash with dual sparks;
+ * - ward: defender raises an arcane barrier dome that cracks under pressure;
+ * - brace: stone/heavy guard absorbs the first shockwave before breaking;
+ * - beam-lock: opposing bishop beams collide mid-air before one overpowers the other.
+ */
+export type ClashStyle = 'parry' | 'ward' | 'brace' | 'beam-lock';
 
 /** How the defender leaves the board. */
 export type DefeatStyle =
@@ -29,6 +39,8 @@ export type DuelVariant = {
   runUp?: number;
   /** Ranged attack, instead of the family's own (only the bishop's bolt by default). */
   spell?: Spell;
+  /** Beat-1 clash exchange before the finisher (undefined = single decisive blow / ambush). */
+  clash?: ClashStyle;
   /** At impact the attacker carries on through the defender's square by this much (board units). */
   through?: number;
   /** Height of a leap during the lunge. */
@@ -44,29 +56,36 @@ export type DuelVariant = {
   context?: 'en-passant';
   /** Its own attack clip (CC-116) instead of `Attack`; falls back to `Attack` if the model lacks it. */
   clip?: 'Bash' | 'Cleave' | 'Throw' | 'Cast';
-  /** Only these pieces of the family stage it (the shield bash needs a shield). */
+  /** Only these attacking pieces of the family stage it (the shield bash needs a shield). */
   pieces?: readonly PieceSymbol[];
+  /** Matchup-specific variant (CC-172): only eligible when the defender is one of these pieces. */
+  defenders?: readonly PieceSymbol[];
 };
 
 export const VARIANTS: readonly DuelVariant[] = [
-  { id: 'strike', family: 'light-melee', name: 'Estocada', defeat: 'fall' },
+  { id: 'strike', family: 'light-melee', name: 'Choque y estocada', clash: 'parry', defeat: 'fall' },
+  { id: 'duel-riposte', family: 'light-melee', name: 'Esgrima', clash: 'parry', camera: 'orbit', defeat: 'fall' },
   { id: 'leap', family: 'light-melee', name: 'Salto', standoff: 1.3, hop: 0.42, charge: 0.12, camera: 'low', defeat: 'launch' },
-  { id: 'shield-bash', family: 'light-melee', name: 'Embestida', clip: 'Bash', pieces: ['p'], camera: 'low', defeat: 'launch' },
-  { id: 'royal-cleave', family: 'light-melee', name: 'Tajo real', clip: 'Cleave', pieces: ['k'], charge: 0.15, camera: 'low', defeat: 'fall' },
+  { id: 'shield-bash', family: 'light-melee', name: 'Embestida', clip: 'Bash', clash: 'parry', pieces: ['p'], camera: 'low', defeat: 'launch' },
+  { id: 'royal-cleave', family: 'light-melee', name: 'Tajo real', clip: 'Cleave', clash: 'parry', pieces: ['k'], charge: 0.15, camera: 'low', defeat: 'fall' },
+  { id: 'giant-slayer', family: 'light-melee', name: 'Quiebre', clash: 'brace', defenders: ['r'], standoff: 1.25, hop: 0.36, camera: 'low', defeat: 'fall' },
   { id: 'ambush', family: 'light-melee', name: 'Al paso', camera: 'low', ambush: true, defeat: 'fall', context: 'en-passant' },
 
-  { id: 'bolt', family: 'arcane', name: 'Rayo arcano', spell: 'bolt', defeat: 'fall' },
+  { id: 'bolt', family: 'arcane', name: 'Rayo arcano', spell: 'bolt', clash: 'ward', defeat: 'fall' },
+  { id: 'spell-clash', family: 'arcane', name: 'Choque arcano', spell: 'bolt', clash: 'beam-lock', defenders: ['b'], charge: 0.25, camera: 'wide', defeat: 'disintegrate' },
   { id: 'beam', family: 'arcane', name: 'Haz de levitación', spell: 'beam', charge: 0.45, defeat: 'disintegrate' },
   { id: 'runes', family: 'arcane', name: 'Círculo rúnico', spell: 'runes', clip: 'Cast', charge: 0.4, standoff: 1.7, camera: 'wide', defeat: 'disintegrate' },
 
-  { id: 'charge', family: 'mounted-charge', name: 'Carga', defeat: 'fall' },
+  { id: 'charge', family: 'mounted-charge', name: 'Carga', clash: 'parry', defeat: 'fall' },
+  { id: 'joust', family: 'mounted-charge', name: 'Justa', clash: 'parry', defenders: ['n'], runUp: 0.78, camera: 'tracking', defeat: 'launch' },
   { id: 'ride-by', family: 'mounted-charge', name: 'Pasada', runUp: 0.95, through: 1.2, defeat: 'launch' },
 
-  { id: 'hammer', family: 'heavy-smash', name: 'Martillazo', defeat: 'fall' },
+  { id: 'hammer', family: 'heavy-smash', name: 'Martillazo', clash: 'brace', defeat: 'fall' },
   { id: 'boulder', family: 'heavy-smash', name: 'Roca', spell: 'boulder', clip: 'Throw', standoff: 2.4, camera: 'wide', charge: 0.6, defeat: 'launch' },
   { id: 'quake', family: 'heavy-smash', name: 'Terremoto', spell: 'quake', standoff: 2.2, camera: 'wide', charge: 0.3, defeat: 'launch' },
 
-  { id: 'combo', family: 'queen-finisher', name: 'Combinación', defeat: 'fall' },
+  { id: 'combo', family: 'queen-finisher', name: 'Combinación', clash: 'parry', defeat: 'fall' },
+  { id: 'arcane-sunder', family: 'queen-finisher', name: 'Filo real', clash: 'parry', camera: 'orbit', defeat: 'disintegrate' },
   { id: 'blade-dance', family: 'queen-finisher', name: 'Danza de acero', spin: 1, through: 0.55, camera: 'orbit', defeat: 'launch' },
 ];
 
@@ -76,9 +95,23 @@ export function variantById(id: string): DuelVariant {
   return v;
 }
 
-/** The variants a piece picks from at random (context-only ones excluded). */
-export function variantsOf(family: ChoreographyId, piece?: PieceSymbol): DuelVariant[] {
-  return VARIANTS.filter(v => v.family === family && !v.context && (!piece || !v.pieces || v.pieces.includes(piece)));
+/** Resolves the visual clash exchange style for this variant + defending piece (CC-171). */
+export function clashStyleFor(variant: DuelVariant, defender?: PieceSymbol): ClashStyle | undefined {
+  if (variant.ambush || !variant.clash) return undefined;
+  if (variant.clash === 'beam-lock') return 'beam-lock';
+  if (defender === 'b') return 'ward';
+  if (defender === 'r') return 'brace';
+  return variant.clash;
+}
+
+/** The variants a piece picks from at random (context-only excluded; matchup variants require `defender`). */
+export function variantsOf(family: ChoreographyId, piece?: PieceSymbol, defender?: PieceSymbol): DuelVariant[] {
+  return VARIANTS.filter(v =>
+    v.family === family
+    && !v.context
+    && (!piece || !v.pieces || v.pieces.includes(piece))
+    && (!v.defenders || (defender !== undefined && v.defenders.includes(defender))),
+  );
 }
 
 /** FNV-1a: a small stable hash, so the same capture always gets the same variant. */
@@ -95,13 +128,19 @@ export type CaptureFacts = {
   from: string;
   to: string;
   attacker: PieceSymbol;
+  /** Captured piece type, when known (enables matchup-specific choreography, CC-172). */
+  defender?: PieceSymbol;
   /** The captured piece stood elsewhere than `to`. */
   enPassant: boolean;
 };
 
 /** The variant a capture would get by its seed alone. */
 function seeded(c: CaptureFacts): DuelVariant {
-  const list = variantsOf(choreographyFor(c.attacker).id, c.attacker);
+  const list = variantsOf(choreographyFor(c.attacker).id, c.attacker, c.defender);
+  // Iconic matchup variants (e.g. Bishop vs Bishop beam-lock, Knight vs Knight joust) get priority
+  // whenever they match, unless the previous capture already used them.
+  const matchup = c.defender ? list.filter(v => v.defenders?.includes(c.defender!)) : [];
+  if (matchup.length) return matchup[hash(`${c.ply}:${c.from}${c.to}:${c.san}`) % matchup.length];
   return list[hash(`${c.ply}:${c.from}${c.to}:${c.san}`) % list.length];
 }
 
@@ -116,22 +155,51 @@ export function pickVariant(capture: CaptureFacts, earlier: readonly CaptureFact
   // Never the same staging twice running for the same kind of piece.
   const previous = [...earlier].reverse().find(c => c.ply < capture.ply && !c.enPassant && c.attacker === capture.attacker);
   if (!previous || pickVariant(previous, earlier).id !== pick.id) return pick;
-  const list = variantsOf(family, capture.attacker);
+  const list = variantsOf(family, capture.attacker, capture.defender);
   return list[(list.indexOf(pick) + 1) % list.length];
 }
 
-/** A capture that checks or mates is played in slow motion around the impact. */
-export function slowMotionFor(san: string): number {
-  return san.endsWith('#') ? 0.28 : san.endsWith('+') ? 0.45 : 1;
+/**
+ * A capture that mates, checks, or slays the enemy Queen plays in cinematic slow motion around
+ * the lethal blow (CC-195).
+ */
+export function slowMotionFor(san: string, defender?: PieceSymbol): number {
+  if (san.endsWith('#')) return 0.24;
+  if (san.endsWith('+') || defender === 'q') return 0.38;
+  return 1;
 }
 
-/** Every capture of a game (in SAN), as the variant picker sees them. */
-export function capturesIn(history: readonly string[]): CaptureFacts[] {
-  const game = new Chess();
+const HEAVY_FINISHERS = new Set(['spell-clash', 'joust', 'blade-dance', 'royal-cleave', 'giant-slayer', 'boulder', 'quake', 'hammer']);
+
+export type ImpactDrama = {
+  /** Full slow-motion ramp factor (< 1 for mate / check / Queen capture). */
+  slow: number;
+  /** Freeze-frame hit-stop in ms on standard/heavy contact. */
+  hitStopMs: number;
+  /** Optional short post-hit-stop slow follow-through (gives heavy swings real momentum). */
+  followSlow?: number;
+  /** Brief lens FOV tighten in degrees (negative = punch in on impact). */
+  fovPunch: number;
+};
+
+/** Calibrates slow-mo, hit-stop and camera FOV punch to the dramatic stakes of a capture (CC-195). */
+export function impactDramaFor(san: string, defender?: PieceSymbol, variantId?: string): ImpactDrama {
+  const slow = slowMotionFor(san, defender);
+  if (san.endsWith('#')) return { slow, hitStopMs: 0, fovPunch: -4.5 };
+  if (slow < 1) return { slow, hitStopMs: 0, fovPunch: -3.5 };
+  if (variantId && HEAVY_FINISHERS.has(variantId)) {
+    return { slow: 1, hitStopMs: 72, followSlow: 0.56, fovPunch: -2.8 };
+  }
+  return { slow: 1, hitStopMs: 55, fovPunch: -1.6 };
+}
+
+/** Every capture of a game (in SAN / Portal steps), as the variant picker sees them. */
+export function capturesIn(history: readonly string[], startFen?: string | null): CaptureFacts[] {
+  const game = startFen ? new Chess(startFen) : new Chess();
   const out: CaptureFacts[] = [];
-  history.forEach((san, ply) => {
-    const m = game.move(san);
-    if (m.captured) out.push({ ply, san: m.san, from: m.from, to: m.to, attacker: m.piece, enPassant: m.isEnPassant() });
+  history.forEach((step, ply) => {
+    const { move: m } = applyStep(game, step);
+    if (m.captured) out.push({ ply, san: m.san, from: m.from, to: m.to, attacker: m.piece, defender: m.captured, enPassant: m.isEnPassant() });
   });
   return out;
 }

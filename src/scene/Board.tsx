@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { AdditiveBlending, type Group, type Mesh, type MeshBasicMaterial, type Texture } from 'three';
+import { AdditiveBlending, Object3D, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, type Texture } from 'three';
 import { gsap } from 'gsap';
 import type { Square } from 'chess.js';
 import { squareToWorld } from '../chess/coords';
@@ -20,6 +20,12 @@ type BoardProps = {
   legalTargets: LegalTarget[];
   lastMove: { from: Square; to: Square } | null;
   checkSquare: Square | null;
+  /** Active shifting portal squares in Portal Chess (CC-191). */
+  portals?: readonly Square[];
+  /** Portal square just entered, awaiting teleport target choice. */
+  portalOrigin?: Square | null;
+  /** Safe empty landing squares available for the active portal jump. */
+  portalTargets?: readonly Square[];
   onSquare: (square: Square) => void;
   onHover: (square: Square | null) => void;
   /** The player's army: coordinates read upright from its end of the board. */
@@ -130,7 +136,7 @@ function SelectionMarker({ square, glow, ring }: { square: Square; glow: Texture
   const [x, , z] = squareToWorld(square);
   useLayoutEffect(() => {
     if (!group.current) return;
-    const tween = gsap.fromTo(group.current.scale, { x: 0.6, y: 0.6, z: 0.6 }, { x: 1, y: 1, z: 1, duration: 0.28, ease: 'back.out(2.4)' });
+    const tween = gsap.fromTo(group.current.scale, { x: 0.78, y: 0.78, z: 0.78 }, { x: 1, y: 1, z: 1, duration: 0.2, ease: 'back.out(2)' });
     return () => { tween.kill(); };
   }, [square]);
   useFrame(({ clock }) => {
@@ -164,8 +170,8 @@ function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | nu
     const tweens = refs.current.slice(0, targets.length).map((g, i) => {
       if (!g) return null;
       const [x, , z] = squareToWorld(targets[i].square);
-      const delay = reduced ? 0 : Math.hypot(x - sx, z - sz) * 0.035;
-      return gsap.fromTo(g.scale, { x: 0.001, y: 0.001, z: 0.001 }, { x: 1, y: 1, z: 1, duration: reduced ? 0.01 : 0.32, delay, ease: 'back.out(2.6)' });
+      const delay = reduced ? 0 : Math.min(0.11, Math.hypot(x - sx, z - sz) * 0.016);
+      return gsap.fromTo(g.scale, { x: 0.68, y: 0.68, z: 0.68 }, { x: 1, y: 1, z: 1, duration: reduced ? 0.01 : 0.18, delay, ease: 'back.out(1.7)' });
     });
     return () => tweens.forEach(t => t?.kill());
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -220,7 +226,87 @@ function CheckMarker({ square, glow }: { square: Square; glow: Texture }) {
   );
 }
 
-export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare, onHover, side = 'w' }: BoardProps) {
+/** Shifting arcane vortex on an empty board square (Portal Chess, CC-191). */
+function PortalVortex({ square, index, active, glow, ring }: { square: Square; index: number; active: boolean; glow: Texture; ring: Texture }) {
+  const group = useRef<Group>(null);
+  const outer = useRef<Mesh>(null);
+  const halo = useRef<Mesh>(null);
+  const [x, , z] = squareToWorld(square);
+  const primary = index === 0 ? '#a78bfa' : '#38bdf8';
+  const core = index === 0 ? '#67e8f9' : '#c4b5fd';
+
+  useLayoutEffect(() => {
+    if (!group.current || prefersReducedMotion()) return;
+    const tween = gsap.fromTo(group.current.scale, { x: 0.72, y: 0.72, z: 0.72 }, { x: 1, y: 1, z: 1, duration: 0.32, ease: 'back.out(1.9)' });
+    return () => { tween.kill(); };
+  }, [square]);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime + index * 2.1;
+    if (outer.current) {
+      outer.current.rotation.z = t * (active ? 2.4 : 1.15) * (index === 0 ? 1 : -1);
+      (outer.current.material as MeshBasicMaterial).opacity = (active ? 0.92 : 0.72) + 0.18 * Math.sin(t * 4.2);
+    }
+    if (halo.current) {
+      halo.current.position.y = SURFACE_Y + 0.16 + 0.045 * Math.sin(t * 2.8);
+      halo.current.rotation.z = -t * (active ? 1.8 : 0.85);
+      const s = (active ? 1.1 : 0.96) + 0.06 * Math.sin(t * 3.5);
+      halo.current.scale.setScalar(s);
+    }
+  });
+
+  return (
+    <group ref={group} position={[x, 0, z]}>
+      <Glow texture={glow} color={primary} size={active ? 1.45 : 1.2} opacity={active ? 0.65 : 0.42} y={SURFACE_Y + 0.005} />
+      <Glow texture={glow} color={core} size={0.55} opacity={0.85} y={SURFACE_Y + 0.008} />
+      <mesh ref={outer} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.009, 0]} raycast={noRaycast} renderOrder={3}>
+        <planeGeometry args={[0.96, 0.96]} />
+        <meshBasicMaterial map={ring} color={primary} transparent opacity={0.8} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <mesh ref={halo} rotation={[Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.16, 0]} raycast={noRaycast} renderOrder={4}>
+        <torusGeometry args={[0.34, 0.024, 8, 28]} />
+        <meshBasicMaterial color={core} transparent opacity={active ? 0.95 : 0.7} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Single-draw-call instanced landing pads for every safe teleport destination (CC-191). */
+function PortalTargetPads({ targets, glow }: { targets: readonly Square[]; glow: Texture }) {
+  const ref = useRef<InstancedMesh>(null);
+  const matRef = useRef<MeshBasicMaterial>(null);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dummy = new Object3D();
+    targets.forEach((sq, i) => {
+      const [x, , z] = squareToWorld(sq);
+      dummy.position.set(x, SURFACE_Y + 0.007, z);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.count = targets.length;
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [targets]);
+
+  useFrame(({ clock }) => {
+    if (!matRef.current) return;
+    matRef.current.opacity = 0.56 + 0.24 * Math.sin(clock.elapsedTime * 5.2);
+  });
+
+  if (targets.length === 0) return null;
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, targets.length)]} raycast={noRaycast} renderOrder={3}>
+      <planeGeometry args={[0.74, 0.74]} />
+      <meshBasicMaterial ref={matRef} map={glow} color="#67e8f9" transparent opacity={0.72} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+    </instancedMesh>
+  );
+}
+
+export function Board({ selected, legalTargets, lastMove, checkSquare, portals = [], portalOrigin = null, portalTargets = [], onSquare, onHover, side = 'w' }: BoardProps) {
   const coordinates = useSettings(s => s.coordinates);
   const theme = useTheme();
   const look = theme.board;
@@ -296,6 +382,8 @@ export function Board({ selected, legalTargets, lastMove, checkSquare, onSquare,
       </>}
       {theme.pulse && lastMove && <Pulse key={`${lastMove.from}${lastMove.to}`} square={lastMove.to} color={theme.pulse} ring={tex.ring} />}
       {checkSquare && <CheckMarker square={checkSquare} glow={tex.glow} />}
+      {portals.map((sq, i) => <PortalVortex key={`${i}-${sq}`} square={sq} index={i} active={portalOrigin === sq} glow={tex.glow} ring={tex.ring} />)}
+      {portalTargets.length > 0 && <PortalTargetPads targets={portalTargets} glow={tex.glow} />}
       {selected && <SelectionMarker square={selected} glow={tex.glow} ring={tex.ring} />}
       <LegalMarkers selected={selected} targets={legalTargets} glow={tex.glow} ring={tex.ring} />
     </group>

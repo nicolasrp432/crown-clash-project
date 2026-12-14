@@ -6,6 +6,8 @@ export type Outcome =
   | { kind: 'checkmate'; winner: Color }
   /** One side laid down its crown (CC-123). */
   | { kind: 'resign'; winner: Color }
+  /** One side ran out of time (CC-190). */
+  | { kind: 'timeout'; winner: Color }
   | { kind: 'draw'; reason: DrawReason };
 
 export function outcomeOf(game: Chess): Outcome | null {

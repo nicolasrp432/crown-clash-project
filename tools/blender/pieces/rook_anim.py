@@ -165,4 +165,18 @@ def clips() -> list[Clip]:
         34: at(),
     }, markers={'grab': 8, 'release': 19})
 
-    return [idle, move, attack, hit, defeat, victory, throw]
+    # Phase B (CC-170): stone fortress brace for 2-beat clash duels.
+    # Hunches behind both massive forearms raised across chest/parapet, absorbs shock, then opens.
+    brace_arms = dict(UpperArm_R=(74, -22, 28), Forearm_R=(76, 0, 46), Hand_R=(14, 0, -24),
+                      UpperArm_L=(74, 22, -28), Forearm_L=(76, 0, -46), Hand_L=(14, 0, 24))
+    block = keyed('Block', {
+        0: at(),
+        4: at(0, -0.01, -0.016, left=0.04, right=-0.04, Spine=(-10, 0, 0), Chest=(-6, 0, 0), Head=(6, 0, 0), **brace_arms),
+        7: at(0, -0.036, -0.012, left=0.03, right=-0.06, Spine=(6, 0, 0), Chest=(2, 0, 0), Head=(12, 0, 0),
+              UpperArm_R=(82, -28, 22), Forearm_R=(82, 0, 42), Hand_R=(18, 0, -20),
+              UpperArm_L=(82, 28, -22), Forearm_L=(82, 0, -42), Hand_L=(18, 0, 20)),
+        13: at(0, -0.014, -0.014, left=0.04, right=-0.04, Spine=(-8, 0, 0), Chest=(-4, 0, 0), Head=(6, 0, 0), **brace_arms),
+        20: at(),
+    }, markers={'impact': 7})
+
+    return [idle, move, attack, hit, defeat, victory, throw, block]

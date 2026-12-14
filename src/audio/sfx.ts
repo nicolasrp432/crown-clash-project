@@ -184,6 +184,21 @@ export const SFX = {
     tone(v, t, { freq: [[0, 175], [0.1, 88]], gain: 0.36, decay: 0.1 });
     return metal(v, t, { f0, ratios: [1, 1.414, 2.13, 2.87, 3.73, 4.86, 6.1], decay: 0.5 * w, gain: 0.19, tilt: 0.6 });
   } },
+  /** Beat-1 steel/shield parry (Phase B, CC-171): crisp high-pitched blade lock and metallic shimmer. */
+  parry: { wet: 0.2, play(v, t, p) {
+    const w = p.weight ?? 1;
+    const f0 = (1620 / Math.sqrt(w)) * jitter(v, 0.04);
+    noise(v, t, { filter: 'highpass', freq: 4400, gain: 0.28, decay: 0.022 });
+    tone(v, t, { freq: [[0, 260 / w], [0.06, 130 / w]], gain: 0.22, decay: 0.07 });
+    return metal(v, t, { f0, ratios: [1, 1.49, 2.28, 3.31, 4.7], decay: 0.36, gain: 0.17, tilt: 0.8 });
+  } },
+  /** Beat-1 arcane ward catch (Phase B, CC-171): crystalline barrier flare that cracks under impact. */
+  ward: { wet: 0.34, play(v, t, p) {
+    const f = p.color === 'b' ? note(22) : note(19);
+    noise(v, t, { filter: 'highpass', freq: 3400, gain: 0.18, decay: 0.1 });
+    tone(v, t, { freq: [[0, f * 0.5], [0.16, f * 0.75]], gain: 0.12, decay: 0.18 });
+    return glass(v, t, { freq: f, gain: 0.16, decay: 0.42, attack: 0.004 });
+  } },
   /** The lance strikes home: a heavy crunch, wood cracking, a clank of iron. */
   lanceHit: { wet: 0.2, play(v, t) {
     tone(v, t, { freq: [[0, 112], [0.22, 48]], gain: 0.52, decay: 0.25 });

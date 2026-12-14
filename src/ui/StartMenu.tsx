@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Color } from 'chess.js';
 import { LEVELS } from '../ai/search';
+import { TIME_CONTROLS, timeControlById, type TimeControlId } from '../chess/clock';
 import { loadSaved, resumable } from '../chess/persist';
+import type { GameVariant } from '../chess/portals';
 import { useGameStore, type GameMode } from '../chess/store';
+import { PUZZLES, PUZZLE_CATEGORY_LABEL, usePuzzleProgress, type PuzzleCategory } from '../modes/puzzles';
 import { useUiStore } from './uiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Credits, HowToPlay } from './MenuPages';
@@ -10,23 +13,38 @@ import { replayGame } from '../chess/store';
 import { activeProfile, useProfiles } from '../profiles';
 import { CrestBadge, recordLine } from './ProfileScreen';
 import { navigate } from './router';
+import { BrandWordmark } from './BrandLogo';
+import { ArmoryPage } from './ArmoryModal';
+import { factionOf } from '../packs/registry';
+import { useSettings } from '../settings';
+import { SCENE_IDS, SCENES } from '../scene/themes';
 
 export const FACTION_NAME: Record<Color, string> = { w: 'Reino de Marfil', b: 'Orden Arcana' };
 
-export function modeLabel(mode: GameMode): string {
-  return mode.kind === 'local' ? 'Dos jugadores · este dispositivo' : `Contra la máquina · ${LEVELS[mode.level].name}`;
+export function modeLabel(mode: GameMode, variant?: GameVariant, timeControl?: TimeControlId): string {
+  const base = mode.kind === 'local' ? 'Dos jugadores · este dispositivo' : `Contra la máquina · ${LEVELS[mode.level].name}`;
+  const extras: string[] = [];
+  if (variant === 'portals') extras.push('✦ Portales');
+  if (timeControl && timeControl !== 'none') extras.push(`⏱ ${timeControlById(timeControl).short}`);
+  return extras.length ? `${base} · ${extras.join(' · ')}` : base;
 }
 
-/** The start menu (CC-020): continue, two players at this device, against the CPU, online (planned). */
+const PUZZLE_CATEGORIES: readonly PuzzleCategory[] = ['mate-1', 'mate-2', 'tactic'];
+
+/** The start menu (CC-020, CC-190..192): continue, local, CPU, Portal Chess, clocks & tactical puzzles. */
 export function StartMenu() {
   const setMenu = useUiStore(s => s.setMenu);
   const newGame = useGameStore(s => s.newGame);
   const loadGame = useGameStore(s => s.loadGame);
+  const startPuzzle = useGameStore(s => s.startPuzzle);
   const current = useGameStore(s => s.history.length);
   const currentMode = useGameStore(s => s.mode);
+  const currentVariant = useGameStore(s => s.variant);
+  const currentTc = useGameStore(s => s.timeControl);
+  const currentPuzzle = useGameStore(s => s.puzzle);
   const saved = useMemo(() => loadSaved(), []);
-  const canResume = resumable(saved) && current === 0;
-  const [page, setPage] = useState<'main' | 'cpu' | 'help' | 'credits'>('main');
+  const canResume = resumable(saved) && current === 0 && !currentPuzzle;
+  const [page, setPage] = useState<'main' | 'cpu' | 'puzzles' | 'armory' | 'help' | 'credits'>('main');
   const cpu = page === 'cpu';
   const setCpu = (open: boolean) => setPage(open ? 'cpu' : 'main');
   /** A new game would replace one still being played: ask first (CC-123). */
@@ -34,24 +52,38 @@ export function StartMenu() {
   const concluded = useGameStore(s => s.concluded);
   const [side, setSide] = useState<Color | 'random'>(currentMode.kind === 'cpu' ? currentMode.human : 'w');
   const [level, setLevel] = useState(currentMode.kind === 'cpu' ? currentMode.level : 2);
+  const [variant, setVariant] = useState<GameVariant>(currentVariant);
+  const [timeControl, setTimeControl] = useState<TimeControlId>(currentTc);
+  const solvedIds = usePuzzleProgress(s => s.solved);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, [page]);
 
-  const begin = (mode: GameMode) => { newGame(mode); setMenu(false); };
+  const begin = (mode: GameMode) => { newGame(mode, { variant, timeControl }); setMenu(false); };
   const start = (mode: GameMode) => {
-    const live = current > 0 && !concluded && !replayGame(useGameStore.getState().history).isGameOver();
+    const s = useGameStore.getState();
+    const live = !s.puzzle && current > 0 && !concluded && !replayGame(s.history, s.startFen).isGameOver();
     if (live) setPending(mode); else begin(mode);
   };
   const startCpu = () => start({ kind: 'cpu', human: side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side, level });
-  const inGame = current > 0;
+  const inGame = current > 0 || !!currentPuzzle;
   const me = useProfiles(activeProfile);
+  const scene = useSettings(s => s.scene);
+  const pieces = useSettings(s => s.pieces);
+  const whiteArmy = useSettings(s => s.whiteArmy);
+  const blackArmy = useSettings(s => s.blackArmy);
+  const setSettings = useSettings(s => s.set);
+  const whiteFaction = factionOf(whiteArmy, 'w');
+  const blackFaction = factionOf(blackArmy, 'b');
 
   return <div className="menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title"
     onKeyDown={e => { if (e.key === 'Escape' && !pending) { if (page !== 'main') setPage('main'); else if (inGame) setMenu(false); } }}>
     <div className="menu-card">
       {inGame && <button className="menu-close" onClick={() => setMenu(false)} aria-label="Volver a la partida">×</button>}
-      <span className="eyebrow">AJEDREZ DE FANTASÍA</span>
-      <h2 id="menu-title">CROWN <span>&</span> CLASH</h2>
+      <div className="menu-brand">
+        <span className="eyebrow">AJEDREZ DE FANTASÍA</span>
+        <h2 id="menu-title" className="sr-only">Crown &amp; Clash</h2>
+        <BrandWordmark variant="hero" />
+      </div>
       {page === 'main' && <div className="profile-chip">
         {me ? <CrestBadge crest={me.crest} color={me.color} size={36} /> : <span className="crest crest-guest" aria-hidden="true">?</span>}
         <span className="profile-chip-text"><strong>{me ? me.name : 'Invitado'}</strong><small>{me ? recordLine(me) : 'Crea un perfil para guardar tu historial'}</small></span>
@@ -64,25 +96,104 @@ export function StartMenu() {
         <div className="menu-actions">
           <button ref={first} className="menu-back" onClick={() => setPage('main')}>← Atrás</button>
         </div>
+      </> : page === 'armory' ? <>
+        <p className="menu-lead">Armería 3D · combina ejércitos y escenarios a tu gusto</p>
+        <ArmoryPage onBack={() => setPage('main')} />
+      </> : page === 'puzzles' ? <>
+        <p className="menu-lead">Desafíos tácticos · {solvedIds.length} / {PUZZLES.length} resueltos</p>
+        <div className="puzzle-list">
+          {PUZZLE_CATEGORIES.map(cat => (
+            <div key={cat} className="puzzle-group">
+              <h3>{PUZZLE_CATEGORY_LABEL[cat]}</h3>
+              <div className="puzzle-grid">
+                {PUZZLES.filter(p => p.category === cat).map((p, idx) => {
+                  const done = solvedIds.includes(p.id);
+                  return (
+                    <button key={p.id} ref={cat === 'mate-1' && idx === 0 ? first : undefined}
+                      className={`puzzle-item${done ? ' solved' : ''}`}
+                      onClick={() => { startPuzzle(p.id); setMenu(false); }}>
+                      <span className="puzzle-check" aria-hidden="true">{done ? '✓' : '◆'}</span>
+                      <span><strong>{p.title}</strong><small>{'★'.repeat(p.difficulty)}{'☆'.repeat(3 - p.difficulty)}</small></span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="menu-actions">
+          <button className="menu-back" onClick={() => setPage('main')}>← Atrás</button>
+        </div>
       </> : !cpu ? <>
         <p className="menu-lead">Cada captura es un duelo. Elige cómo quieres jugar.</p>
         <div className="menu-options">
-          {canResume && saved && <button ref={first} className="menu-option menu-resume" onClick={() => { loadGame(saved.history, saved.mode, saved.gameId); setMenu(false); }}>
+          {canResume && saved && <button ref={first} className="menu-option menu-resume" onClick={() => { loadGame(saved.history, saved.mode, saved.gameId, { variant: saved.variant, timeControl: saved.timeControl }); setMenu(false); }}>
             <strong>Continuar partida</strong>
-            <small>{modeLabel(saved.mode)} · {saved.history.length} jugadas</small>
+            <small>{modeLabel(saved.mode, saved.variant, saved.timeControl)} · {saved.history.length} jugadas</small>
           </button>}
           <button ref={canResume ? undefined : first} className="menu-option" onClick={() => start({ kind: 'local' })}>
             <strong>Dos jugadores</strong>
-            <small>En este dispositivo, por turnos</small>
+            <small>{variant === 'portals' ? '✦ Ajedrez de Portales · en este dispositivo' : 'En este dispositivo, por turnos'}</small>
           </button>
           <button className="menu-option" onClick={() => setCpu(true)}>
             <strong>Contra la máquina</strong>
-            <small>Cinco niveles, de Escudero a Gran Maestre</small>
+            <small>{variant === 'portals' ? '✦ Portales contra la IA · cinco niveles' : 'Cinco niveles, de Escudero a Gran Maestre'}</small>
           </button>
-          <button className="menu-option" disabled aria-describedby="online-note">
-            <strong>En línea</strong>
-            <small id="online-note">Próximamente: partidas con otra persona por enlace o con perfil</small>
+          <button className="menu-option menu-puzzles" onClick={() => setPage('puzzles')}>
+            <strong>Desafíos tácticos</strong>
+            <small>{PUZZLES.length} retos de mate y táctica · {solvedIds.length}/{PUZZLES.length} resueltos</small>
           </button>
+        </div>
+        <div className="menu-setup-bar" aria-label="Reglas y reloj">
+          <div className="menu-style-group">
+            <span className="menu-style-label">REGLAS</span>
+            <div className="segmented">
+              <button aria-pressed={variant === 'standard'} onClick={() => setVariant('standard')}>Clásico</button>
+              <button aria-pressed={variant === 'portals'} onClick={() => setVariant('portals')}>✦ Portales</button>
+            </div>
+            {variant === 'portals' && <small className="menu-setup-note">Dos portales rotan por el centro: entra en uno y salta a cualquier casilla segura.</small>}
+          </div>
+          <div className="menu-style-group">
+            <span className="menu-style-label">RELOJ · {timeControlById(timeControl).label.toUpperCase()}</span>
+            <div className="tc-pills" role="group" aria-label="Control de tiempo">
+              {TIME_CONTROLS.map(tc => (
+                <button key={tc.id} aria-pressed={timeControl === tc.id} onClick={() => setTimeControl(tc.id)} title={tc.label}>
+                  {tc.short}
+                </button>
+              ))}
+            </div>
+            {timeControl !== 'none' && <small className="menu-setup-note">El reloj se pausa automáticamente durante cada duelo 3D.</small>}
+          </div>
+        </div>
+        <div className="menu-style-bar" aria-label="Escenario y estilo visual">
+          <button className="armory-entry" onClick={() => setPage('armory')}>
+            <span className="armory-swatches" aria-hidden="true">
+              <i style={{ background: whiteFaction.swatch }} />
+              <i style={{ background: blackFaction.swatch }} />
+            </span>
+            <span className="armory-entry-text">
+              <strong>⚔ Armería 3D · Ejércitos</strong>
+              <small>{whiteFaction.shortName} vs {blackFaction.shortName} · {SCENES[scene].name}</small>
+            </span>
+            <span className="armory-entry-go" aria-hidden="true">Elegir →</span>
+          </button>
+          <div className="menu-style-group">
+            <span className="menu-style-label">ESCENARIO</span>
+            <div className="segmented">
+              {SCENE_IDS.map(id => (
+                <button key={id} aria-pressed={scene === id} onClick={() => setSettings({ scene: id })}>
+                  <i className={`swatch swatch-${id}`} aria-hidden="true" />{SCENES[id].name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="menu-style-group">
+            <span className="menu-style-label">PIEZAS</span>
+            <div className="segmented">
+              <button aria-pressed={pieces === 'heroes'} onClick={() => setSettings({ pieces: 'heroes' })}>Personajes 3D</button>
+              <button aria-pressed={pieces === 'classic'} onClick={() => setSettings({ pieces: 'classic' })}>Clásicas</button>
+            </div>
+          </div>
         </div>
         <div className="menu-links">
           <button onClick={() => setPage('help')}>Cómo se juega</button>
@@ -94,7 +205,7 @@ export function StartMenu() {
           <legend>Juegas con</legend>
           <div className="segmented">
             {(['w', 'b', 'random'] as const).map(c => <button key={c} ref={c === 'w' ? first : undefined} aria-pressed={side === c} onClick={() => setSide(c)}>
-              {c === 'random' ? 'Al azar' : FACTION_NAME[c]}{c === 'w' ? ' · empiezas' : ''}
+              {c === 'random' ? 'Al azar' : c === 'w' ? whiteFaction.name : blackFaction.name}{c === 'w' ? ' · empiezas' : ''}
             </button>)}
           </div>
         </fieldset>

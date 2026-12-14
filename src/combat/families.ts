@@ -115,36 +115,37 @@ function planLevelShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): Planne
   const [sx, sz] = g.stand, [tx, tz] = g.defender, [dx, dz] = g.dir;
   const nx = -dz * g.side, nz = dx * g.side;          // side vector
   const mx = (sx + tx) / 2, mz = (sz + tz) / 2;       // midpoint
-  const first = Math.min(0.9, Math.max(0.55, t.approach + 0.2));
-  const battle = (position: Vec3, target: Vec3, path?: 'arc' | 'orbit'): CameraShot => ({ kind: 'battle', position, target, ...(path ? { path } : {}) });
+  const first = Math.min(0.72, Math.max(0.46, t.approach + 0.14));
+  const battle = (position: Vec3, target: Vec3, path?: 'arc' | 'orbit', ease?: 'out' | 'inOut'): CameraShot =>
+    ({ kind: 'battle', position, target, ...(path ? { path } : {}), ...(ease ? { ease } : {}) });
   switch (plan) {
     case 'wide':
       // Both duellists in frame across the gap; push in along the bolt as it flies.
       return [
-        { at: 0, duration: first, shot: battle(v3(mx + nx * 3.9 - dx * 0.3, 1.6, mz + nz * 3.9 - dz * 0.3), v3(mx, 0.6, mz)) },
-        { at: t.attack, duration: t.impact - t.attack + 0.2, shot: battle(v3(mx + nx * 3.1 + dx * 0.3, 1.2, mz + nz * 3.1 + dz * 0.3), v3(mx + dx * 0.35, 0.55, mz + dz * 0.35)) },
+        { at: 0, duration: first, shot: battle(v3(mx + nx * 3.9 - dx * 0.3, 1.6, mz + nz * 3.9 - dz * 0.3), v3(mx, 0.6, mz), 'arc', 'out') },
+        { at: t.attack, duration: t.impact - t.attack + 0.2, shot: battle(v3(mx + nx * 3.1 + dx * 0.3, 1.2, mz + nz * 3.1 + dz * 0.3), v3(mx + dx * 0.35, 0.55, mz + dz * 0.35), 'arc', 'inOut') },
       ];
     case 'tracking':
       // Low beside the horse as it rears, then racing alongside the charge into the target.
       return [
-        { at: 0, duration: first, shot: battle(v3(sx + nx * 2.4 - dx * 0.5, 0.95, sz + nz * 2.4 - dz * 0.5), v3(sx + dx * 0.5, 0.6, sz + dz * 0.5)) },
-        { at: t.lungeStart, duration: t.impact - t.lungeStart + 0.12, shot: battle(v3(tx + nx * 2.3 - dx * 0.55, 0.85, tz + nz * 2.3 - dz * 0.55), v3(tx - dx * 0.25, 0.55, tz - dz * 0.25)) },
+        { at: 0, duration: first, shot: battle(v3(sx + nx * 2.4 - dx * 0.5, 0.95, sz + nz * 2.4 - dz * 0.5), v3(sx + dx * 0.5, 0.6, sz + dz * 0.5), 'arc', 'out') },
+        { at: t.lungeStart, duration: t.impact - t.lungeStart + 0.12, shot: battle(v3(tx + nx * 2.3 - dx * 0.55, 0.85, tz + nz * 2.3 - dz * 0.55), v3(tx - dx * 0.25, 0.55, tz - dz * 0.25), 'arc', 'inOut') },
       ];
     case 'low':
       // From the defender's side, low, looking up at the golem raising both fists.
       return [
-        { at: 0, duration: first, shot: battle(v3(mx + nx * 2.6 + dx * 0.7, 0.62, mz + nz * 2.6 + dz * 0.7), v3(sx + dx * 0.2, 0.72, sz + dz * 0.2)) },
-        { at: t.impact - 0.05, duration: 0.6, shot: battle(v3(mx + nx * 2.9 + dx * 0.5, 0.8, mz + nz * 2.9 + dz * 0.5), v3(mx, 0.5, mz)) },
+        { at: 0, duration: first, shot: battle(v3(mx + nx * 2.6 + dx * 0.7, 0.62, mz + nz * 2.6 + dz * 0.7), v3(sx + dx * 0.2, 0.72, sz + dz * 0.2), 'arc', 'out') },
+        { at: t.impact - 0.05, duration: 0.55, shot: battle(v3(mx + nx * 2.9 + dx * 0.5, 0.8, mz + nz * 2.9 + dz * 0.5), v3(mx, 0.5, mz), 'arc', 'out') },
       ];
     case 'orbit':
       // Over her shoulder, then circling round to a low side view through the combo (never past the
       // defender: the far side is the enemy ranks).
       return [
-        { at: 0, duration: first, shot: battle(v3(mx + nx * 3.0 - dx * 1.2, 1.7, mz + nz * 3.0 - dz * 1.2), v3(mx + dx * 0.1, 0.55, mz + dz * 0.1)) },
-        { at: t.attack, duration: t.impact - t.attack + 0.1, shot: battle(v3(mx + nx * 2.8 + dx * 0.25, 1.2, mz + nz * 2.8 + dz * 0.25), v3(mx, 0.55, mz), 'orbit') },
+        { at: 0, duration: first, shot: battle(v3(mx + nx * 3.0 - dx * 1.2, 1.7, mz + nz * 3.0 - dz * 1.2), v3(mx + dx * 0.1, 0.55, mz + dz * 0.1), 'arc', 'out') },
+        { at: t.attack, duration: t.impact - t.attack + 0.1, shot: battle(v3(mx + nx * 2.8 + dx * 0.25, 1.2, mz + nz * 2.8 + dz * 0.25), v3(mx, 0.55, mz), 'orbit', 'inOut') },
       ];
     case 'shoulder':
     default:
-      return [{ at: 0, duration: first, shot: battle(v3(mx + nx * 3.3 - dx * 1.3, 1.9, mz + nz * 3.3 - dz * 1.3), v3(mx + dx * 0.1, 0.55, mz + dz * 0.1)) }];
+      return [{ at: 0, duration: first, shot: battle(v3(mx + nx * 3.3 - dx * 1.3, 1.9, mz + nz * 3.3 - dz * 1.3), v3(mx + dx * 0.1, 0.55, mz + dz * 0.1), 'arc', 'out') }];
   }
 }

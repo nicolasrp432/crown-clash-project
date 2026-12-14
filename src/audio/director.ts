@@ -21,17 +21,20 @@ export function startAudioDirector(): () => void {
 
     if (s.selected !== prev.selected) {
       if (s.selected) {
-        const piece = replayGame(s.history).get(s.selected);
+        const piece = replayGame(s.history, s.startFen).get(s.selected);
         audio.play('select', { color: piece?.color, at: at(s.selected) });
-      } else if (prev.selected && s.history === prev.history && !s.duel && !s.promotion && s.change === prev.change) {
+      } else if (prev.selected && s.history === prev.history && !s.duel && !s.promotion && !s.portal && s.change === prev.change) {
         audio.play('deselect', { at: at(prev.selected) });
       }
     }
 
+    // Portal prompt opened: crystalline arcane chime.
+    if (s.portal && !prev.portal) audio.play('arcaneCharge', { color: s.portal.color, duration: 0.25, at: at(s.portal.via) });
+
     // Check lands when the move has finished playing; checkmate has its own ceremony.
     const settled = s.phase === 'idle' && prev.phase !== 'idle' && prev.phase !== 'selecting';
     if (settled && (s.change.kind === 'move' || s.change.kind === 'capture')) {
-      const game = replayGame(s.history);
+      const game = replayGame(s.history, s.startFen);
       if (game.inCheck() && !game.isCheckmate()) {
         const king = game.board().flat().find(p => p?.type === 'k' && p.color === game.turn());
         audio.play('check', { at: king ? at(king.square) : undefined });

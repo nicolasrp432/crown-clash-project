@@ -45,18 +45,18 @@ const bob = (height: number, count: (d: number) => number) =>
   (t: number, dist: number) => height * Math.abs(Math.sin(Math.PI * count(dist) * t));
 
 const PROFILES: Record<PieceSymbol, Profile> = {
-  // Recluta: quick nervous little steps.
-  p: { duration: d => 0.34 + 0.1 * d, ease: 'power1.inOut', arc: bob(0.075, steps(2.2)), steps: steps(2.2), lean: -0.14, sway: 0.05, pre: 0.06, post: 0.12 },
-  // Jinete: crouch, leap in an arc, squash on landing.
-  n: { duration: d => 0.46 + 0.05 * d, ease: 'power2.inOut', arc: (t, d) => (0.5 + 0.12 * d) * Math.sin(Math.PI * t), steps: () => 1, lean: -0.22, sway: 0, pre: 0.12, post: 0.2 },
-  // Arcanista: rises, glides, descends.
-  b: { duration: d => 0.46 + 0.08 * d, ease: 'sine.inOut', arc: t => 0.24 * Math.min(1, Math.sin(Math.PI * t) * 2.2), steps: () => 1, lean: -0.06, sway: 0.07, pre: 0.08, post: 0.14 },
-  // Guardián: slow, heavy footfalls that shake the board.
-  r: { duration: d => 0.5 + 0.15 * d, ease: 'power1.inOut', arc: bob(0.055, steps(1.4)), steps: steps(1.4), lean: -0.05, sway: 0.08, pre: 0.08, post: 0.16 },
-  // Soberana: lean back, then a sharp dash.
-  q: { duration: d => 0.3 + 0.04 * d, ease: 'expo.inOut', arc: t => 0.13 * Math.sin(Math.PI * t), steps: () => 1, lean: -0.26, sway: 0, pre: 0.12, post: 0.16 },
-  // Monarca: pompous measured walk.
-  k: { duration: d => 0.46 + 0.13 * d, ease: 'power1.inOut', arc: bob(0.05, steps(2)), steps: steps(2), lean: -0.04, sway: 0.06, pre: 0.06, post: 0.14 },
+  // Recluta: brisk, decisive steps.
+  p: { duration: d => 0.24 + 0.075 * d, ease: 'power2.inOut', arc: bob(0.075, steps(2.2)), steps: steps(2.2), lean: -0.14, sway: 0.05, pre: 0.04, post: 0.1 },
+  // Jinete: tight crouch, explosive arc leap, squash on landing.
+  n: { duration: d => 0.34 + 0.04 * d, ease: 'power2.inOut', arc: (t, d) => (0.52 + 0.11 * d) * Math.sin(Math.PI * t), steps: () => 1, lean: -0.22, sway: 0, pre: 0.08, post: 0.15 },
+  // Arcanista: silky levitation glide.
+  b: { duration: d => 0.32 + 0.06 * d, ease: 'power2.inOut', arc: t => 0.24 * Math.min(1, Math.sin(Math.PI * t) * 2.2), steps: () => 1, lean: -0.06, sway: 0.07, pre: 0.05, post: 0.11 },
+  // Guardián: heavy stomps that shake the board without dragging across long files.
+  r: { duration: d => 0.36 + 0.105 * d, ease: 'power2.inOut', arc: bob(0.055, steps(1.4)), steps: steps(1.4), lean: -0.05, sway: 0.08, pre: 0.06, post: 0.13 },
+  // Soberana: razor-sharp royal dash.
+  q: { duration: d => 0.22 + 0.032 * d, ease: 'expo.inOut', arc: t => 0.14 * Math.sin(Math.PI * t), steps: () => 1, lean: -0.26, sway: 0, pre: 0.07, post: 0.12 },
+  // Monarca: composed, weighty stride.
+  k: { duration: d => 0.34 + 0.09 * d, ease: 'power2.inOut', arc: bob(0.05, steps(2)), steps: steps(2), lean: -0.04, sway: 0.06, pre: 0.04, post: 0.11 },
 };
 
 /**
@@ -87,9 +87,10 @@ function classicTravel(handle: ActorHandle, to: [number, number, number], option
   const dx = to[0] - from.x, dz = to[2] - from.z;
   const dist = Math.hypot(dx, dz);
   const knight = options.type === 'n';
-  const duration = knight ? 0.42 + 0.04 * dist : 0.26 + 0.07 * Math.min(dist, 6);
-  const lift = knight ? 0.42 : 0.1 + 0.015 * Math.min(dist, 6);
+  const duration = knight ? 0.32 + 0.03 * dist : 0.2 + 0.05 * Math.min(dist, 6);
+  const lift = knight ? 0.44 : 0.1 + 0.015 * Math.min(dist, 6);
   const tl = gsap.timeline();
+  tl.data = { arriveAt: duration };
   const ease = gsap.parseEase('power2.inOut');
   const proxy = { t: 0 };
   tl.to(proxy, {
@@ -130,17 +131,19 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   // attacker past it, it walks back with its own gait instead of sliding.
   const simple = options.reduced || options.kind === 'restore' || (options.kind === 'settle' && dist < 0.6);
   if (simple) {
-    const duration = options.reduced ? 0.22 : options.kind === 'settle' ? 0.3 : 0.34;
-    const lift = options.reduced || options.kind === 'settle' ? 0 : 0.16;
+    const duration = options.reduced ? 0.16 : options.kind === 'settle' ? 0.22 : 0.24;
+    const lift = options.reduced || options.kind === 'settle' ? 0 : 0.14;
+    const moveEase = options.kind === 'restore' ? 'power3.out' : 'power2.inOut';
     const proxy = { t: 0 };
     tl.to(proxy, {
-      t: 1, duration, ease: 'power2.inOut',
+      t: 1, duration, ease: moveEase,
       onUpdate: () => {
         root.position.set(from.x + dx * proxy.t, to[1] + (from.y - to[1]) * (1 - proxy.t) + lift * Math.sin(Math.PI * proxy.t), from.z + dz * proxy.t);
       },
     }, 0);
-    if (finalFacing !== undefined) tl.to(root.rotation, { y: nearestAngle(root.rotation.y, finalFacing), duration, ease: 'power2.inOut' }, 0);
+    if (finalFacing !== undefined) tl.to(root.rotation, { y: nearestAngle(root.rotation.y, finalFacing), duration, ease: moveEase }, 0);
     neutralBody(handle, tl, 0, duration);
+    tl.data = { arriveAt: duration };
     // Undo/reset travel silently (the rewind sound covers it); a settle or a reduced move just lands.
     if (options.kind !== 'restore' && dist > 0.05) {
       const name = options.type === 'r' ? 'stepHeavy' : options.kind === 'settle' || options.type === 'b' || options.type === 'q' ? 'land' : 'step';
@@ -202,14 +205,22 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   for (const sound of travelSounds(options.type, handle.actor.color, { anticipation, travel, footfalls })) {
     tl.call(once(() => audio.play(sound.name, { ...sound.params, at: [root.position.x, 0.3, root.position.z] })), [], sound.at);
   }
-  if (clips) tl.call(() => { if (clips.current === 'Move') clips.play(clips.rest, { fade: 0.25 }); }, [], arrive);
-  if (options.type === 'n' && !options.reduced) tl.call(once(() => camera.shake(0.06, 0.18)), [], arrive - 0.02);
-  if (heavy && !options.reduced) tl.call(once(() => camera.shake(0.08, 0.22)), [], arrive);
+  if (clips) tl.call(() => { if (clips.current === 'Move') clips.play(clips.rest, { fade: 0.2 }); }, [], arrive);
+  if (options.type === 'n' && !options.reduced) tl.call(once(() => camera.shake(0.06, 0.16)), [], arrive - 0.02);
+  if (heavy && !options.reduced) tl.call(once(() => camera.shake(0.08, 0.2)), [], arrive);
 
-  // 3. Recovery and turning back to face the enemy.
-  neutralBody(handle, tl, arrive, p.post + 0.06);
+  // Subtle physical grounding squash on landing for tactile weight (knight already squashes harder above).
+  if (options.type !== 'n' && !options.reduced && dist > 0.4) {
+    const squash = heavy ? 0.91 : 0.95;
+    const widen = heavy ? 1.05 : 1.025;
+    tl.to(body.scale, { x: widen, y: squash, z: widen, duration: 0.055, ease: 'power2.out' }, arrive);
+  }
+
+  // 3. Recovery and turning back to face the enemy (unlocks input right on arrival for snappy play).
+  tl.data = { arriveAt: arrive };
+  neutralBody(handle, tl, options.type !== 'n' && !options.reduced && dist > 0.4 ? arrive + 0.055 : arrive, p.post + 0.05);
   if (finalFacing !== undefined) {
-    tl.to(root.rotation, { y: nearestAngle(heading, finalFacing), duration: p.post + 0.1, ease: 'power2.inOut' }, arrive + 0.02);
+    tl.to(root.rotation, { y: nearestAngle(heading, finalFacing), duration: p.post + 0.08, ease: 'power3.out' }, arrive + 0.02);
   }
   return tl;
 }
@@ -266,10 +277,10 @@ export function derez(handle: ActorHandle, materials: { material: { opacity: num
   return tl;
 }
 
-/** Pop an actor back into existence (undo of a capture). */
+/** Pop an actor back into existence (undo of a capture). Never starts from literal scale(0). */
 export function buildAppear(handle: ActorHandle, reduced: boolean): gsap.core.Timeline {
   const tl = gsap.timeline();
-  handle.body.scale.setScalar(0.001);
-  tl.to(handle.body.scale, { x: 1, y: 1, z: 1, duration: reduced ? 0.15 : 0.38, ease: reduced ? 'none' : 'back.out(2.2)' });
+  handle.body.scale.setScalar(reduced ? 0.92 : 0.72);
+  tl.to(handle.body.scale, { x: 1, y: 1, z: 1, duration: reduced ? 0.12 : 0.28, ease: reduced ? 'power2.out' : 'back.out(2)' });
   return tl;
 }

@@ -185,4 +185,20 @@ def clips() -> list[Clip]:
         30: hover(),
     }, markers={'impact': 15})
 
-    return [idle, move, attack, hit, defeat, victory, cast_clip]
+    # Phase B (CC-170): arcane ward block for 2-beat clash duels.
+    # Levels palm and staff forward to raise a runic barrier, jolts back on clash, then steadies.
+    block = keyed('Block', {
+        0: hover(),
+        4: hover(PUSH_L, dz=0.02, dy=-0.01, orb=(0, 0, 0.035),
+                 Spine=(-6, 0, 0), Chest=(-4, 0, -12), Head=(6, 0, 10),
+                 UpperArm_R=(58, -12, -10), Forearm_R=(62, 0, 32), Hand_R=(-22, 0, -24), Staff_R=(-18, 8, -8)),
+        7: hover(PUSH_L, dz=0.028, dy=-0.04, orb=(0, 0, 0.05),
+                 Spine=(10, 0, 0), Chest=(6, 0, -8), Head=(12, 0, 6),
+                 UpperArm_R=(68, -22, -12), Forearm_R=(68, 0, 28), Hand_R=(-26, 0, -24), Staff_R=(-10, 12, -12)),
+        13: hover(PUSH_L, dz=0.016, dy=-0.018, orb=(0, 0, 0.02),
+                  Spine=(-4, 0, 0), Chest=(-2, 0, -10), Head=(5, 0, 8),
+                  UpperArm_R=(52, -14, -8), Forearm_R=(56, 0, 34), Hand_R=(-24, 0, -26), Staff_R=(-14, 6, -6)),
+        20: hover(),
+    }, markers={'impact': 7})
+
+    return [idle, move, attack, hit, defeat, victory, cast_clip, block]

@@ -37,11 +37,13 @@ export type Vec3 = [number, number, number];
  */
 export type CameraShot =
   | { kind: 'strategic' }
-  | { kind: 'battle'; position: Vec3; target: Vec3; path?: 'arc' | 'orbit' };
+  | { kind: 'battle'; position: Vec3; target: Vec3; path?: 'arc' | 'orbit'; ease?: 'out' | 'inOut' };
 
 type CameraApi = {
   setShot: (shot: CameraShot, duration?: number) => void;
   shake: (intensity: number, duration?: number) => void;
+  /** Brief cinematic FOV pulse (negative = tighten into impact), auto-recovers to CAMERA_FOV. */
+  fovPunch: (deltaDeg: number, holdSec?: number, recoverSec?: number) => void;
   /**
    * Player view: fly to look at a point from close. `front` (azimuth the subject faces, around +Y
    * with 0 = +Z) turns the lens to a three-quarter front view; otherwise the bearing is kept.
@@ -59,6 +61,7 @@ export const camera = {
   bind(api: CameraApi | null) { cameraApi = api; },
   setShot(shot: CameraShot, duration?: number) { cameraApi?.setShot(shot, duration); },
   shake(intensity: number, duration?: number) { cameraApi?.shake(intensity, duration); },
+  fovPunch(deltaDeg: number, holdSec?: number, recoverSec?: number) { cameraApi?.fovPunch(deltaDeg, holdSec, recoverSec); },
   focus(point: Vec3, distance?: number, front?: number) { cameraApi?.focus(point, distance, front); },
   home() { cameraApi?.home(); },
   zoom(factor: number) { cameraApi?.zoom(factor); },

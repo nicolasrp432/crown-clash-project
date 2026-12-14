@@ -1,5 +1,6 @@
 import type { Square } from 'chess.js';
 import { isCpuTurn, replayGame, useGameStore } from '../chess/store';
+import { activePortals, applyStep, pickCpuPortalDestination } from '../chess/portals';
 import { LocalEngine, type ChessAIEngine } from './ChessAIEngine';
 
 const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -24,9 +25,9 @@ export function startCpuController(engine: ChessAIEngine = new LocalEngine()): (
     const started = performance.now();
     s.setThinking(true);
     // Positions already played, so the CPU knows when it would repeat itself.
-    const replay = replayGame([]);
+    const replay = replayGame([], s.startFen);
     const seen = [replay.fen()];
-    for (const san of history) { replay.move(san); seen.push(replay.fen()); }
+    for (const step of history) { applyStep(replay, step); seen.push(replay.fen()); }
     const fen = seen.pop()!;
     try {
       const uci = await engine.chooseMove({ fen, history: seen }, { level: s.mode.level, signal: abort.signal });
@@ -35,11 +36,18 @@ export function startCpuController(engine: ChessAIEngine = new LocalEngine()): (
       if (abort.signal.aborted || stale(history)) return;
       const from = uci.slice(0, 2) as Square, to = uci.slice(2, 4) as Square;
       const promotion = (uci[4] as 'q' | 'r' | 'b' | 'n' | undefined) ?? undefined;
+      let cpuWarpTo: Square | null | undefined;
+      if (s.variant === 'portals' && activePortals(history, s.startFen ?? undefined).includes(to)) {
+        const after = replayGame(history, s.startFen);
+        const moverColor = after.turn();
+        const m = after.move({ from, to, promotion: promotion ?? 'q' });
+        if (m && !m.captured) cpuWarpTo = pickCpuPortalDestination(after, to, moverColor);
+      }
       useGameStore.getState().setThinking(false);
       useGameStore.getState().cpuSelect(from);
       await delay(420);
       if (abort.signal.aborted || stale(history)) return;
-      useGameStore.getState().cpuPlay(from, to, promotion);
+      useGameStore.getState().cpuPlay(from, to, promotion, cpuWarpTo);
     } catch {
       // Aborted or failed: the next settle starts a fresh search.
     } finally {
@@ -52,8 +60,8 @@ export function startCpuController(engine: ChessAIEngine = new LocalEngine()): (
     const s = useGameStore.getState();
     if (job && stale(job.history)) { job.abort.abort(); job = null; s.setThinking(false); }
     if (job) return;
-    const ready = s.mode.kind === 'cpu' && s.phase === 'idle' && !s.duel && !s.promotion && !s.motion && !s.ending && !s.concluded
-      && isCpuTurn(s.mode, s.history) && !replayGame(s.history).isGameOver();
+    const ready = s.mode.kind === 'cpu' && s.phase === 'idle' && !s.duel && !s.promotion && !s.portal && !s.motion && !s.ending && !s.concluded && s.replayPly === null
+      && isCpuTurn(s.mode, s.history, s.startFen) && !replayGame(s.history, s.startFen).isGameOver();
     if (!ready) return;
     const abort = new AbortController();
     job = { history: s.history, abort };

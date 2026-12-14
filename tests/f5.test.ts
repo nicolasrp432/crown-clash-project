@@ -75,9 +75,12 @@ describe('settings and captures (CC-020)', () => {
     expect(parseSettings(null)).toEqual(defaultSettings(false));
     expect(parseSettings('{"battles":"quick","quality":"low"}')).toEqual({ ...defaultSettings(false), battles: 'quick', quality: 'low' });
     // F10 toggles: booleans only, older saves get the defaults.
-    expect(parseSettings('{"hints":false,"rotate":true,"haptics":"yes"}')).toMatchObject({ hints: false, rotate: true, haptics: true, coordinates: true });
+    expect(parseSettings('{"hints":false,"rotate":true,"haptics":"yes"}')).toMatchObject({ hints: false, rotate: true, haptics: true, coordinates: true, cameraLock: false });
+    expect(parseSettings('{"cameraLock":true}')).toMatchObject({ cameraLock: true });
     expect(parseSettings('{"battles":"fast","quality":"ultra"}')).toEqual(defaultSettings(false));
     expect(defaultSettings(true).quality).toBe('balanced');
+    expect(defaultSettings(true).cameraLock).toBe(true);
+    expect(defaultSettings(false).cameraLock).toBe(false);
   });
 
   it('lists what each side has taken, most valuable first', () => {

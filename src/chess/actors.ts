@@ -1,4 +1,5 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js';
+import { applyStep } from './portals';
 
 /**
  * Stable identity for every visual actor, independent of the square it stands on.
@@ -27,6 +28,8 @@ export type PlyEffect = {
   capturedSquare?: Square;
   rook?: { id: ActorId; from: Square; to: Square };
   promotion?: PieceSymbol;
+  /** Portal Chess (CC-191): the mover stepped into `via` and teleported out at `to`. */
+  portal?: { via: Square; to: Square };
 };
 
 export type ActorSnapshot = {
@@ -50,26 +53,27 @@ function initialActors(game: Chess): Map<ActorId, Actor> {
   return actors;
 }
 
-export function deriveActors(history: readonly string[]): ActorSnapshot {
-  const game = new Chess();
+export function deriveActors(history: readonly string[], startFen?: string | null): ActorSnapshot {
+  const game = startFen ? new Chess(startFen) : new Chess();
   const alive = initialActors(game);
   const bySquare = new Map<Square, ActorId>();
   for (const actor of alive.values()) bySquare.set(actor.square, actor.id);
   const captured: Actor[] = [];
   let lastPly: PlyEffect | null = null;
 
-  history.forEach((san, index) => {
-    const move = game.move(san);
+  history.forEach((step, index) => {
+    const { move, warpTo } = applyStep(game, step);
     const moverId = bySquare.get(move.from);
-    if (!moverId) throw new Error(`No actor on ${move.from} for ${san}`);
-    const effect: PlyEffect = { ply: index + 1, san: move.san, moverId, from: move.from, to: move.to };
+    if (!moverId) throw new Error(`No actor on ${move.from} for ${step}`);
+    const finalSquare = warpTo ?? move.to;
+    const effect: PlyEffect = { ply: index + 1, san: step, moverId, from: move.from, to: finalSquare };
 
     const capturedSquare = move.isEnPassant()
       ? (`${move.to[0]}${move.from[1]}` as Square)
       : move.captured ? move.to : undefined;
     if (capturedSquare) {
       const victimId = bySquare.get(capturedSquare);
-      if (!victimId) throw new Error(`No actor to capture on ${capturedSquare} for ${san}`);
+      if (!victimId) throw new Error(`No actor to capture on ${capturedSquare} for ${step}`);
       const victim = alive.get(victimId)!;
       alive.delete(victimId);
       bySquare.delete(capturedSquare);
@@ -81,16 +85,17 @@ export function deriveActors(history: readonly string[]): ActorSnapshot {
     const mover = alive.get(moverId)!;
     bySquare.delete(move.from);
     const promotion = move.isPromotion() ? move.promotion : undefined;
-    alive.set(moverId, { ...mover, square: move.to, type: promotion ?? mover.type });
-    bySquare.set(move.to, moverId);
+    alive.set(moverId, { ...mover, square: finalSquare, type: promotion ?? mover.type });
+    bySquare.set(finalSquare, moverId);
     if (promotion) effect.promotion = promotion;
+    if (warpTo && warpTo !== move.to) effect.portal = { via: move.to, to: warpTo };
 
     if (move.isKingsideCastle() || move.isQueensideCastle()) {
       const rank = move.from[1];
       const rookFrom = `${move.isKingsideCastle() ? 'h' : 'a'}${rank}` as Square;
       const rookTo = `${move.isKingsideCastle() ? 'f' : 'd'}${rank}` as Square;
       const rookId = bySquare.get(rookFrom);
-      if (!rookId) throw new Error(`No rook on ${rookFrom} for ${san}`);
+      if (!rookId) throw new Error(`No rook on ${rookFrom} for ${step}`);
       alive.set(rookId, { ...alive.get(rookId)!, square: rookTo });
       bySquare.delete(rookFrom);
       bySquare.set(rookTo, rookId);

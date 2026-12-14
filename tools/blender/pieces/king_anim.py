@@ -187,4 +187,20 @@ def clips() -> list[Clip]:
         30: at(),
     }, markers={'impact': 13})
 
-    return [idle, move, attack, hit, defeat, victory, check, cleave]
+    # Phase B (CC-170): royal cross-guard parry for 2-beat clash duels.
+    parry_r = dict(UpperArm_R=(84, -8, 0), Forearm_R=(64, 0, 48), Weapon_R=(-62, -24, -42))
+    parry_l = dict(UpperArm_L=(44, 24, 0), Forearm_L=(58, 0, -34))
+    block = keyed('Block', {
+        0: at(),
+        4: at(0, -0.015, -0.02, R_FREE, L_FREE, left=0.05, right=-0.04,
+              Spine=(-6, 0, 0), Chest=(-4, 0, 16), Head=(4, 0, -12), Crown=(-2, 0, 0), Cape=(-8, 0, 0), **parry_r, **parry_l),
+        7: at(0, -0.045, -0.012, R_FREE, L_FREE, left=0.04, right=-0.06,
+              Spine=(10, 0, 0), Chest=(6, 0, 22), Head=(12, 0, -14), Crown=(8, 4, 0), Cape=(6, 0, 0),
+              UpperArm_R=(96, -16, 0), Forearm_R=(70, 0, 42), Weapon_R=(-54, -20, -36),
+              UpperArm_L=(52, 30, 0), Forearm_L=(52, 0, -28)),
+        13: at(0, -0.02, -0.016, R_FREE, L_FREE, left=0.05, right=-0.04,
+               Spine=(-4, 0, 0), Chest=(-2, 0, 14), Head=(4, 0, -10), Crown=(0, 0, 0), Cape=(-6, 0, 0), **parry_r, **parry_l),
+        20: at(),
+    }, markers={'impact': 7})
+
+    return [idle, move, attack, hit, defeat, victory, check, cleave, block]
