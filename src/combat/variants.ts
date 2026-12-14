@@ -19,6 +19,15 @@ export type Spell = 'bolt' | 'beam' | 'runes' | 'quake' | 'boulder';
  */
 export type ClashStyle = 'parry' | 'ward' | 'brace' | 'beam-lock';
 
+/**
+ * Multi-beat back-and-forth fighting style (CC-210):
+ * - clash: single Beat-1 parry/ward before finisher;
+ * - counter: true 3-beat fight — attacker strikes (defender blocks), defender counter-attacks (attacker blocks!), then lethal finisher;
+ * - flank: defender counter-swings while attacker dashes sideways around their guard and strikes the flank;
+ * - vault: defender swings low while attacker leaps overhead and slams down.
+ */
+export type ExchangeStyle = 'clash' | 'counter' | 'flank' | 'vault';
+
 /** How the defender leaves the board. */
 export type DefeatStyle =
   /** Hit, then the Defeat clip (or a procedural topple), then a fade. */
@@ -41,6 +50,8 @@ export type DuelVariant = {
   spell?: Spell;
   /** Beat-1 clash exchange before the finisher (undefined = single decisive blow / ambush). */
   clash?: ClashStyle;
+  /** Back-and-forth exchange choreography (CC-210). */
+  exchange?: ExchangeStyle;
   /** At impact the attacker carries on through the defender's square by this much (board units). */
   through?: number;
   /** Height of a leap during the lunge. */
@@ -63,30 +74,43 @@ export type DuelVariant = {
 };
 
 export const VARIANTS: readonly DuelVariant[] = [
-  { id: 'strike', family: 'light-melee', name: 'Choque y estocada', clash: 'parry', defeat: 'fall' },
-  { id: 'duel-riposte', family: 'light-melee', name: 'Esgrima', clash: 'parry', camera: 'orbit', defeat: 'fall' },
-  { id: 'leap', family: 'light-melee', name: 'Salto', standoff: 1.3, hop: 0.42, charge: 0.12, camera: 'low', defeat: 'launch' },
-  { id: 'shield-bash', family: 'light-melee', name: 'Embestida', clip: 'Bash', clash: 'parry', pieces: ['p'], camera: 'low', defeat: 'launch' },
-  { id: 'royal-cleave', family: 'light-melee', name: 'Tajo real', clip: 'Cleave', clash: 'parry', pieces: ['k'], charge: 0.15, camera: 'low', defeat: 'fall' },
-  { id: 'giant-slayer', family: 'light-melee', name: 'Quiebre', clash: 'brace', defenders: ['r'], standoff: 1.25, hop: 0.36, camera: 'low', defeat: 'fall' },
+  // —— Peón y Rey (light-melee) ——
+  { id: 'strike', family: 'light-melee', name: 'Duelo de acero', clash: 'parry', exchange: 'counter', defeat: 'fall' },
+  { id: 'duel-riposte', family: 'light-melee', name: 'Finta y estocada', clash: 'parry', exchange: 'flank', camera: 'orbit', defeat: 'fall' },
+  { id: 'pawn-vault', family: 'light-melee', name: 'Salto acrobático', pieces: ['p'], clash: 'parry', exchange: 'vault', hop: 0.52, camera: 'low', defeat: 'launch' },
+  { id: 'shield-bash', family: 'light-melee', name: 'Embestida', clip: 'Bash', clash: 'parry', exchange: 'counter', pieces: ['p'], camera: 'low', defeat: 'launch' },
+  { id: 'royal-clash', family: 'light-melee', name: 'Duelo real', pieces: ['k'], clash: 'parry', exchange: 'counter', camera: 'orbit', defeat: 'fall' },
+  { id: 'royal-cleave', family: 'light-melee', name: 'Tajo real', clip: 'Cleave', clash: 'parry', exchange: 'counter', pieces: ['k'], charge: 0.12, camera: 'low', defeat: 'fall' },
+  { id: 'royal-shockwave', family: 'light-melee', name: 'Furia del trono', clip: 'Cleave', spell: 'quake', pieces: ['k'], standoff: 1.75, charge: 0.25, camera: 'wide', defeat: 'launch' },
+  { id: 'leap', family: 'light-melee', name: 'Asalto aéreo', standoff: 1.3, hop: 0.42, charge: 0.12, camera: 'low', defeat: 'launch' },
+  { id: 'giant-slayer', family: 'light-melee', name: 'Quiebre', clash: 'brace', exchange: 'flank', defenders: ['r'], standoff: 1.25, hop: 0.36, camera: 'low', defeat: 'fall' },
   { id: 'ambush', family: 'light-melee', name: 'Al paso', camera: 'low', ambush: true, defeat: 'fall', context: 'en-passant' },
 
-  { id: 'bolt', family: 'arcane', name: 'Rayo arcano', spell: 'bolt', clash: 'ward', defeat: 'fall' },
-  { id: 'spell-clash', family: 'arcane', name: 'Choque arcano', spell: 'bolt', clash: 'beam-lock', defenders: ['b'], charge: 0.25, camera: 'wide', defeat: 'disintegrate' },
+  // —— Alfil (arcane) ——
+  { id: 'bolt', family: 'arcane', name: 'Rayo arcano', spell: 'bolt', clash: 'ward', exchange: 'clash', defeat: 'fall' },
+  { id: 'spell-clash', family: 'arcane', name: 'Choque arcano', spell: 'bolt', clash: 'beam-lock', exchange: 'clash', defenders: ['b'], charge: 0.25, camera: 'wide', defeat: 'disintegrate' },
   { id: 'beam', family: 'arcane', name: 'Haz de levitación', spell: 'beam', charge: 0.45, defeat: 'disintegrate' },
   { id: 'runes', family: 'arcane', name: 'Círculo rúnico', spell: 'runes', clip: 'Cast', charge: 0.4, standoff: 1.7, camera: 'wide', defeat: 'disintegrate' },
 
-  { id: 'charge', family: 'mounted-charge', name: 'Carga', clash: 'parry', defeat: 'fall' },
-  { id: 'joust', family: 'mounted-charge', name: 'Justa', clash: 'parry', defenders: ['n'], runUp: 0.78, camera: 'tracking', defeat: 'launch' },
+  // —— Caballo (mounted-charge) ——
+  { id: 'charge', family: 'mounted-charge', name: 'Carga y choque', clash: 'parry', exchange: 'counter', defeat: 'fall' },
+  { id: 'knight-feint', family: 'mounted-charge', name: 'Rodeo táctico', clash: 'parry', exchange: 'flank', runUp: 0.65, camera: 'orbit', defeat: 'fall' },
+  { id: 'knight-vault', family: 'mounted-charge', name: 'Salto de guerra', clash: 'parry', exchange: 'vault', hop: 0.6, runUp: 0.55, camera: 'low', defeat: 'launch' },
+  { id: 'joust', family: 'mounted-charge', name: 'Justa', clash: 'parry', exchange: 'counter', defenders: ['n'], runUp: 0.78, camera: 'tracking', defeat: 'launch' },
   { id: 'ride-by', family: 'mounted-charge', name: 'Pasada', runUp: 0.95, through: 1.2, defeat: 'launch' },
 
-  { id: 'hammer', family: 'heavy-smash', name: 'Martillazo', clash: 'brace', defeat: 'fall' },
+  // —— Torre (heavy-smash) ——
+  { id: 'hammer', family: 'heavy-smash', name: 'Martillazo', clash: 'brace', exchange: 'counter', defeat: 'fall' },
   { id: 'boulder', family: 'heavy-smash', name: 'Roca', spell: 'boulder', clip: 'Throw', standoff: 2.4, camera: 'wide', charge: 0.6, defeat: 'launch' },
   { id: 'quake', family: 'heavy-smash', name: 'Terremoto', spell: 'quake', standoff: 2.2, camera: 'wide', charge: 0.3, defeat: 'launch' },
 
-  { id: 'combo', family: 'queen-finisher', name: 'Combinación', clash: 'parry', defeat: 'fall' },
-  { id: 'arcane-sunder', family: 'queen-finisher', name: 'Filo real', clash: 'parry', camera: 'orbit', defeat: 'disintegrate' },
+  // —— Dama (queen-finisher) ——
+  { id: 'combo', family: 'queen-finisher', name: 'Duelo de espadas', clash: 'parry', exchange: 'counter', defeat: 'fall' },
+  { id: 'queen-phantom', family: 'queen-finisher', name: 'Paso fantasma', clash: 'parry', exchange: 'flank', camera: 'orbit', defeat: 'fall' },
+  { id: 'queen-vault', family: 'queen-finisher', name: 'Vuelo letal', clash: 'parry', exchange: 'vault', hop: 0.56, spin: 1, camera: 'low', defeat: 'launch' },
+  { id: 'arcane-sunder', family: 'queen-finisher', name: 'Filo real', clash: 'parry', exchange: 'counter', camera: 'orbit', defeat: 'disintegrate' },
   { id: 'blade-dance', family: 'queen-finisher', name: 'Danza de acero', spin: 1, through: 0.55, camera: 'orbit', defeat: 'launch' },
+  { id: 'queen-nova', family: 'queen-finisher', name: 'Nova soberana', spell: 'runes', clash: 'ward', exchange: 'clash', charge: 0.35, standoff: 1.55, camera: 'wide', defeat: 'disintegrate' },
 ];
 
 export function variantById(id: string): DuelVariant {
@@ -169,7 +193,7 @@ export function slowMotionFor(san: string, defender?: PieceSymbol): number {
   return 1;
 }
 
-const HEAVY_FINISHERS = new Set(['spell-clash', 'joust', 'blade-dance', 'royal-cleave', 'giant-slayer', 'boulder', 'quake', 'hammer']);
+const HEAVY_FINISHERS = new Set(['spell-clash', 'joust', 'blade-dance', 'royal-cleave', 'royal-shockwave', 'queen-vault', 'knight-vault', 'giant-slayer', 'boulder', 'quake', 'hammer']);
 
 export type ImpactDrama = {
   /** Full slow-motion ramp factor (< 1 for mate / check / Queen capture). */

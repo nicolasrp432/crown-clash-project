@@ -983,6 +983,53 @@ const scenarios = {
     // Restore default medieval + reino settings cleanly.
     await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval' })`);
   },
+  async phaseF() {
+    // CC-210..CC-213: Icon-first 3-tab hub, Cripta Volcánica + Infernal Skeletons,
+    // Santuario de Mármol + Monumental Stone Statues, 4-army Armory & live Mix & Match 2-way duel.
+    await evaluate(`window.__cc.ui.getState().setMenu(true, 'main')`);
+    await sleep(450);
+    await shot('phaseF-menu-hub');
+
+    // Open Armory tab & inspect Legión Infernal on turntable.
+    await evaluate(`window.__cc.ui.getState().setMenu(true, 'armory')`);
+    await sleep(550);
+    await evaluate(`Array.from(document.querySelectorAll('.armory-pack-pick')).find(b => b.textContent.includes('Legión Infernal'))?.click()`);
+    await sleep(1600);
+    await shot('phaseF-armory4');
+
+    // Arena 3: Cripta Volcánica + Full Legión Infernal!
+    await evaluate(`(() => {
+      window.__cc.settings.getState().set({ scene: 'cripta', pieces: 'heroes', whiteArmy: 'infernal', blackArmy: 'infernal' });
+      window.__cc.ui.getState().setMenu(false);
+    })()`);
+    await sleep(1900);
+    console.log('cripta + infernal renderInfo:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await shot('phaseF-cripta-infernal');
+
+    // Arena 4: Santuario de Mármol + Full Piedra Monumental!
+    await evaluate(`(() => {
+      window.__cc.settings.getState().set({ scene: 'santuario', pieces: 'heroes', whiteArmy: 'monumental', blackArmy: 'monumental' });
+    })()`);
+    await sleep(1900);
+    console.log('santuario + monumental renderInfo:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await shot('phaseF-santuario-monumental');
+
+    // Live Mix & Match 2-way counter-clash duel: Infernal Pawn (Brasa) vs Monumental Pawn (Basalto) in Cripta!
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'cripta', whiteArmy: 'infernal', blackArmy: 'monumental' })`);
+    await sleep(1400);
+    await move('e2', 'e4'); await waitIdle();
+    await move('d7', 'd5'); await waitIdle();
+    await move('e4', 'd5');
+    await sleep(1600);
+    await shot('phaseF-duel');
+    await waitIdle(9000); await sleep(400);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after phaseF duel:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('phaseF duel left actors out of place');
+
+    // Restore default medieval + reino settings cleanly.
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval' })`);
+  },
 };
 
 try {

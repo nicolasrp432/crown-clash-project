@@ -112,8 +112,8 @@ function HoloRings() {
   </>;
 }
 
-/** Drifting warm golden embers rising around the Kingdom diorama (1 draw call, Phase C CC-181). */
-function EmberField({ count = 140 }: { count?: number }) {
+/** Drifting warm golden or volcanic crimson embers rising around the arena (1 draw call). */
+function EmberField({ count = 140, volcanic = false }: { count?: number; volcanic?: boolean }) {
   const material = useRef<ShaderMaterial>(null);
   const geometry = useMemo(() => {
     const g = new BufferGeometry();
@@ -135,7 +135,7 @@ function EmberField({ count = 140 }: { count?: number }) {
   useFrame(({ clock }) => { if (material.current) material.current.uniforms.time.value = clock.elapsedTime; });
   return <points geometry={geometry} raycast={noRaycast} frustumCulled={false} renderOrder={2}>
     <shaderMaterial ref={material} transparent depthWrite={false} blending={AdditiveBlending}
-      uniforms={{ time: { value: 0 }, still: { value: prefersReducedMotion() ? 1 : 0 } }}
+      uniforms={{ time: { value: 0 }, still: { value: prefersReducedMotion() ? 1 : 0 }, volcanic: { value: volcanic ? 1 : 0 } }}
       vertexShader={`attribute float seed; varying float vAlpha; varying float vWarm; uniform float time; uniform float still;
         void main() {
           float t = time * (0.28 + fract(seed * 3.1) * 0.25) * (1.0 - still);
@@ -150,11 +150,13 @@ function EmberField({ count = 140 }: { count?: number }) {
           gl_Position = projectionMatrix * mv;
           gl_PointSize = (2.4 + fract(seed * 5.7) * 2.6) * (14.0 / max(4.0, -mv.z));
         }`}
-      fragmentShader={`varying float vAlpha; varying float vWarm;
+      fragmentShader={`varying float vAlpha; varying float vWarm; uniform float volcanic;
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          vec3 col = mix(vec3(1.0, 0.54, 0.18), vec3(1.0, 0.86, 0.48), vWarm);
+          vec3 gold = mix(vec3(1.0, 0.54, 0.18), vec3(1.0, 0.86, 0.48), vWarm);
+          vec3 lava = mix(vec3(1.0, 0.22, 0.08), vec3(1.0, 0.62, 0.18), vWarm);
+          vec3 col = mix(gold, lava, volcanic);
           float core = smoothstep(0.5, 0.0, d);
           gl_FragColor = vec4(col, core * core * vAlpha * 0.85);
         }`} />
@@ -248,9 +250,128 @@ function KingdomDiorama({ low }: { low: boolean }) {
   </group>;
 }
 
-/** The scenery around the board for each scene (Kingdom sanctum diorama or Orbital Station). */
+/** Volcanic Obsidian Crypt diorama: basalt obelisks, magma glow chasm, blazing braziers & ember storm (CC-211). */
+function VolcanicDiorama({ low }: { low: boolean }) {
+  const flames = useRef<(Group | null)[]>([]);
+  const glow = useMemo(() => createGlowTexture(64), []);
+  useEffect(() => () => glow.dispose(), [glow]);
+  useFrame(({ clock }) => {
+    if (prefersReducedMotion()) return;
+    const t = clock.elapsedTime;
+    flames.current.forEach((f, i) => {
+      if (!f) return;
+      const flick = 0.92 + 0.18 * Math.sin(t * 11.2 + i * 1.9) + 0.09 * Math.sin(t * 19.3 + i * 3.1);
+      f.scale.set(0.95 + 0.07 * Math.sin(t * 12 + i), flick, 0.95 + 0.07 * Math.cos(t * 11 + i));
+    });
+  });
+  return <group>
+    {/* Molten lava glow under the obsidian plinth */}
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]} raycast={noRaycast}>
+      <planeGeometry args={[18, 18]} />
+      <meshBasicMaterial map={glow} color="#ff4214" transparent opacity={0.55} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </mesh>
+    {BRAZIERS.map(([x, y, z], i) => (
+      <group key={`vbrazier-${i}`} position={[x, y, z]}>
+        <mesh position={[0, 0.35, 0]} raycast={noRaycast}>
+          <cylinderGeometry args={[0.38, 0.56, 0.72, 6]} />
+          <meshStandardMaterial color="#1d1416" roughness={0.82} metalness={0.22} />
+        </mesh>
+        <mesh position={[0, 0.74, 0]} raycast={noRaycast}>
+          <cylinderGeometry args={[0.42, 0.36, 0.1, 6]} />
+          <meshBasicMaterial color="#ff4a18" toneMapped={false} />
+        </mesh>
+        <group ref={el => { flames.current[i] = el; }} position={[0, 0.84, 0]}>
+          <sprite position={[0, 0.32, 0]} scale={[1.6, 1.8, 1]} raycast={noRaycast}>
+            <spriteMaterial map={glow} color="#ff3b14" transparent opacity={0.68} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+          </sprite>
+          <sprite position={[0, 0.24, 0]} scale={[0.9, 1.12, 1]} raycast={noRaycast}>
+            <spriteMaterial map={glow} color="#ff962e" transparent opacity={0.9} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+          </sprite>
+          <sprite position={[0, 0.15, 0]} scale={[0.46, 0.54, 1]} raycast={noRaycast}>
+            <spriteMaterial map={glow} color="#fff2c2" transparent opacity={0.95} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+          </sprite>
+        </group>
+      </group>
+    ))}
+    {!low && PILLARS.map(([x, y, z], i) => (
+      <group key={`spire-${i}`} position={[x, y, z]}>
+        <mesh position={[0, 2.8, 0]} raycast={noRaycast}>
+          <cylinderGeometry args={[0.25, 0.85, 6.0, 6]} />
+          <meshStandardMaterial color="#181012" roughness={0.88} metalness={0.18} />
+        </mesh>
+        <mesh position={[0, 1.4, 0]} raycast={noRaycast}>
+          <boxGeometry args={[0.16, 2.6, 1.1]} />
+          <meshBasicMaterial color="#ff4d1a" transparent opacity={0.55} toneMapped={false} />
+        </mesh>
+      </group>
+    ))}
+    <EmberField count={low ? 75 : 210} volcanic />
+  </group>;
+}
+
+const CANDLES: readonly [number, number, number][] = Array.from({ length: 16 }, (_, i) => {
+  // Arc across left, back and right flanks so floating candles frame the hall without ever blocking the camera sightline.
+  const a = Math.PI * 0.92 + (i / 15) * (Math.PI * 1.16);
+  const r = 6.2 + (i % 3) * 0.95;
+  const h = 1.85 + ((i * 7) % 5) * 0.55;
+  return [Math.cos(a) * r, h, Math.sin(a) * r] as const;
+});
+
+/** Moonlit Gothic Marble Sanctuary diorama with marble columns & floating enchanted candles (CC-211). */
+function SanctuaryDiorama({ low }: { low: boolean }) {
+  const candles = useRef<(Group | null)[]>([]);
+  const glow = useMemo(() => createGlowTexture(64), []);
+  useEffect(() => () => glow.dispose(), [glow]);
+  useFrame(({ clock }) => {
+    if (prefersReducedMotion()) return;
+    const t = clock.elapsedTime;
+    candles.current.forEach((g, i) => {
+      if (!g) return;
+      g.position.y = CANDLES[i][1] + Math.sin(t * 1.4 + i * 1.3) * 0.14;
+    });
+  });
+  return <group>
+    {/* Floating enchanted candles hovering around the marble sanctuary */}
+    {(low ? CANDLES.slice(0, 10) : CANDLES).map(([x, y, z], i) => (
+      <group key={`candle-${i}`} ref={el => { candles.current[i] = el; }} position={[x, y, z]}>
+        <mesh raycast={noRaycast}>
+          <cylinderGeometry args={[0.055, 0.06, 0.42, 8]} />
+          <meshStandardMaterial color="#efe8d5" roughness={0.65} emissive="#ffcf7a" emissiveIntensity={0.18} />
+        </mesh>
+        <sprite position={[0, 0.34, 0]} scale={[0.62, 0.72, 1]} raycast={noRaycast}>
+          <spriteMaterial map={glow} color="#ffcf6e" transparent opacity={0.85} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </sprite>
+        <sprite position={[0, 0.28, 0]} scale={[0.24, 0.32, 1]} raycast={noRaycast}>
+          <spriteMaterial map={glow} color="#fff9e2" transparent opacity={0.95} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </sprite>
+      </group>
+    ))}
+    {/* Fluted moonlit marble colonnade pillars with antique gold capitals */}
+    {!low && PILLARS.map(([x, y, z], i) => (
+      <group key={`mpillar-${i}`} position={[x, y, z]}>
+        <mesh position={[0, 0.35, 0]} raycast={noRaycast}>
+          <boxGeometry args={[1.38, 0.7, 1.38]} />
+          <meshStandardMaterial color="#273936" roughness={0.72} metalness={0.1} />
+        </mesh>
+        <mesh position={[0, 3.1, 0]} raycast={noRaycast}>
+          <cylinderGeometry args={[0.52, 0.56, 5.2, 12]} />
+          <meshStandardMaterial color="#c8d4ce" roughness={0.55} metalness={0.05} />
+        </mesh>
+        <mesh position={[0, 5.75, 0]} raycast={noRaycast}>
+          <boxGeometry args={[1.34, 0.34, 1.34]} />
+          <meshStandardMaterial color="#b48f4c" roughness={0.38} metalness={0.78} />
+        </mesh>
+      </group>
+    ))}
+    <EmberField count={low ? 40 : 95} />
+  </group>;
+}
+
+/** The scenery around the board for each scene (4 playable 3D arenas). */
 export function Decor({ scene, low }: { scene: SceneId; low: boolean }) {
   if (scene === 'reino') return <KingdomDiorama low={low} />;
+  if (scene === 'cripta') return <VolcanicDiorama low={low} />;
+  if (scene === 'santuario') return <SanctuaryDiorama low={low} />;
   return <>
     <Starfield count={low ? 700 : 1600} />
     <Planet />

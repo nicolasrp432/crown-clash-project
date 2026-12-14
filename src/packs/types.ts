@@ -33,7 +33,7 @@ export type MaterialLook = {
  */
 export type ShaderProfile = 'standard-pbr' | 'orbital-tech' | 'cel-anime' | 'emissive-fire' | 'monumental-stone';
 
-export type ArmyPackId = 'medieval' | 'orbital';
+export type ArmyPackId = 'medieval' | 'orbital' | 'infernal' | 'monumental';
 
 export type FactionVisual = {
   /** Full faction display name (e.g. "Reino de Marfil", "Vanguardia Solar"). */

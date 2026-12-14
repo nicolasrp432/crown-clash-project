@@ -16,8 +16,8 @@ export const WOOD_PALETTE: ClassicPalette = {
   b: { body: { color: '#2a2f39', roughness: 0.3, metalness: 0.05, clearcoat: 0.7 }, accent: { color: '#58c4cb', roughness: 0.3, metalness: 0.6, clearcoat: 0, emissive: '#1d6a70', emissiveIntensity: 0.35 } },
 };
 
-export type SceneId = 'reino' | 'orbital';
-export const SCENE_IDS: readonly SceneId[] = ['reino', 'orbital'];
+export type SceneId = 'reino' | 'orbital' | 'cripta' | 'santuario';
+export const SCENE_IDS: readonly SceneId[] = ['reino', 'orbital', 'cripta', 'santuario'];
 
 type Light = { color: string; intensity: number; position: [number, number, number] };
 type Former = { form: 'rect' | 'ring'; color: string; intensity: number; position: [number, number, number]; scale: number | [number, number, number] };
@@ -39,7 +39,7 @@ export type SceneTheme = {
   /** Off-screen lights: braziers flicker like fire, beacons breathe slowly. */
   accents: { kind: 'fire' | 'beacon'; color: string; base: number; position: [number, number, number] }[];
   board: {
-    kind: 'stone' | 'deck';
+    kind: 'stone' | 'deck' | 'volcanic' | 'marble';
     roughness: number; metalness: number; emissive: number;
     frame: { roughness: number; metalness: number; emissive: number };
     sides: string; lip: { color: string; metalness: number; roughness: number; emissive?: string }; plinth: string;
@@ -124,4 +124,76 @@ const ORBITAL: SceneTheme = {
   pulse: '#3fe0ff',
 };
 
-export const SCENES: Readonly<Record<SceneId, SceneTheme>> = { reino: REINO, orbital: ORBITAL };
+const CRIPTA: SceneTheme = {
+  id: 'cripta',
+  name: 'Cripta volcánica',
+  tagline: 'Obsidiana y lava ardiente bajo columnas de basalto',
+  boardTitle: 'LA CRIPTA VOLCÁNICA',
+  background: '#11080a',
+  formers: [
+    { form: 'rect', intensity: 2.6, color: '#ff8a4c', position: [-4, 4, 4], scale: [6, 3, 1] },
+    { form: 'rect', intensity: 1.8, color: '#ff3b2f', position: [5, 2.5, -5], scale: [6, 2.5, 1] },
+    { form: 'rect', intensity: 0.9, color: '#d4a694', position: [0, 7, 1], scale: [10, 6, 1] },
+    { form: 'ring', intensity: 1.8, color: '#ff6224', position: [0, 5.5, 0], scale: 4.2 },
+  ],
+  hemisphere: ['#e0a68a', '#260b0a', 0.52],
+  ambient: ['#c96f55', 0.2],
+  key: { color: '#ffbe94', intensity: 2.5, position: [-3.5, 11, 6.5] },
+  rim: { color: '#ff4b2b', intensity: 1.45, position: [4, 4.5, -9] },
+  accents: [
+    { kind: 'fire', color: '#ff521b', base: 11, position: [-6.2, 2.2, 2.5] },
+    { kind: 'fire', color: '#ff7b24', base: 11, position: [6.2, 2.2, -2.5] },
+  ],
+  board: {
+    kind: 'volcanic', roughness: 0.56, metalness: 0.14, emissive: 0.9,
+    frame: { roughness: 0.65, metalness: 0.25, emissive: 0 },
+    sides: '#1d1112', lip: { color: '#ff5a1f', metalness: 0.35, roughness: 0.35, emissive: '#ff4d1a' }, plinth: '#140b0c',
+    floor: { kind: 'grid', color: '#ff4818', opacity: 0.28 },
+  },
+  markers: { select: '#ff9442', selectRing: '#ffd08a', legal: '#ff7a33', legalCore: '#ffe6bd', capture: '#ff2b4a', captureRing: '#ff7a8a', hover: '#ffb266', last: '#e85e24', check: '#ff2626' },
+  classic: {
+    w: { body: { color: '#dfd2c0', roughness: 0.34, metalness: 0.08, clearcoat: 0.5 }, accent: { color: '#ff7b29', roughness: 0.28, metalness: 0.65, clearcoat: 0, emissive: '#e84d18', emissiveIntensity: 0.9 } },
+    b: { body: { color: '#21171a', roughness: 0.28, metalness: 0.25, clearcoat: 0.7 }, accent: { color: '#ff3b2f', roughness: 0.28, metalness: 0.55, clearcoat: 0, emissive: '#d92626', emissiveIntensity: 0.85 } },
+  },
+  sounds: { place: 'place', taken: 'topple' },
+  classicCapture: 'topple',
+  pulse: '#ff6a26',
+};
+
+const SANTUARIO: SceneTheme = {
+  id: 'santuario',
+  name: 'Santuario mármol',
+  tagline: 'Salón gótico iluminado por velas flotantes y luna',
+  boardTitle: 'EL SANTUARIO DE MÁRMOL',
+  background: '#081112',
+  formers: [
+    { form: 'rect', intensity: 2.3, color: '#e6f5ef', position: [-4, 5.5, 4], scale: [6, 3, 1] },
+    { form: 'rect', intensity: 1.4, color: '#34d399', position: [5, 3, -5], scale: [5, 2, 1] },
+    { form: 'rect', intensity: 1.2, color: '#ffe8b8', position: [0, 7, 1], scale: [10, 6, 1] },
+    { form: 'ring', intensity: 1.3, color: '#ffd98a', position: [0, 6, 0], scale: 4 },
+  ],
+  hemisphere: ['#d9eee6', '#102220', 0.62],
+  ambient: ['#9dc7bc', 0.22],
+  key: { color: '#f3f9f5', intensity: 2.55, position: [-3.5, 11, 6.5] },
+  rim: { color: '#34d399', intensity: 1.15, position: [4, 5, -9] },
+  accents: [
+    { kind: 'fire', color: '#ffd078', base: 8.5, position: [-6.0, 2.8, 2.2] },
+    { kind: 'fire', color: '#ffd078', base: 8.5, position: [6.0, 2.8, -2.2] },
+  ],
+  board: {
+    kind: 'marble', roughness: 0.42, metalness: 0.08, emissive: 0,
+    frame: { roughness: 0.52, metalness: 0.22, emissive: 0 },
+    sides: '#172725', lip: { color: '#c49d56', metalness: 0.82, roughness: 0.28 }, plinth: '#101d1c',
+    floor: { kind: 'stone', color: '#0c1716' },
+  },
+  markers: { select: '#34d399', selectRing: '#a7f3d0', legal: '#52e0aa', legalCore: '#e6fff4', capture: '#e04f4f', captureRing: '#ff9494', hover: '#7eeec0', last: '#2ea87e', check: '#f03e3e' },
+  classic: {
+    w: { body: { color: '#eef2ee', roughness: 0.28, metalness: 0.04, clearcoat: 0.7 }, accent: { color: '#d4af64', roughness: 0.26, metalness: 0.88, clearcoat: 0 } },
+    b: { body: { color: '#1b3430', roughness: 0.26, metalness: 0.12, clearcoat: 0.72 }, accent: { color: '#45dba4', roughness: 0.3, metalness: 0.55, clearcoat: 0, emissive: '#1e8a64', emissiveIntensity: 0.5 } },
+  },
+  sounds: { place: 'place', taken: 'topple' },
+  classicCapture: 'topple',
+  pulse: null,
+};
+
+export const SCENES: Readonly<Record<SceneId, SceneTheme>> = { reino: REINO, orbital: ORBITAL, cripta: CRIPTA, santuario: SANTUARIO };

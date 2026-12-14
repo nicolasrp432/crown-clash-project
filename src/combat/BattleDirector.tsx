@@ -273,9 +273,10 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       attacker: duel.attacker.type, defender: duel.defender.type, enPassant: duel.capturedSquare !== duel.to,
     }, capturesIn(history, startFen));
     useUiStore.getState().setDuelTitle(variant.name);
-    // Phase B (CC-171): 2-beat clash exchange (defensive Block/Parry/Ward/Beam-Lock) before the finisher.
+    // Phase B + CC-210: real back-and-forth combat exchanges (clash, 3-beat counter, flank dodge, vault-over).
     const clashStyle = reduced ? undefined : clashStyleFor(variant, duel.defender.type);
-    const clashLead = clashStyle ? 0.52 : 0;
+    const exchange = clashStyle ? (variant.exchange ?? 'clash') : undefined;
+    const clashLead = !clashStyle ? 0 : exchange === 'counter' ? 0.96 : exchange === 'flank' || exchange === 'vault' ? 0.62 : 0.52;
     const charge = (variant.charge ?? 0) + clashLead;
     const spec = {
       ...family,
@@ -329,12 +330,14 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     // The moment the attacker's blow lands: on the defender, on the stone for the quake, or the
     // boulder leaving the golem's fist.
     const strikeAt = spell === 'quake' ? at.impact - FISSURE_TIME : spell === 'boulder' ? at.impact - BOULDER_FLIGHT : at.impact;
-    const clashAt = clashStyle ? at.attack + 0.28 : undefined;
+    const clashAt = clashStyle ? at.attack + 0.24 : undefined;
+    const counterAt = clashStyle && exchange === 'counter' && clashAt !== undefined ? clashAt + 0.44 : undefined;
+    const exchangeEnd = counterAt ?? clashAt;
     // The variant's own attack clip (shield bash, cleave, throw, cast) if this model has it.
     const clipName = variant.clip && A.anim?.has(variant.clip) ? variant.clip : 'Attack';
     const lungeStart = staging.lungeLead === null
-      ? (clashAt !== undefined ? Math.max(clashAt + 0.14, at.attack) : at.attack)
-      : Math.max(clashAt !== undefined ? clashAt + 0.1 : at.attack, strikeAt - staging.lungeLead);
+      ? (exchangeEnd !== undefined ? Math.max(exchangeEnd + 0.14, at.attack) : at.attack)
+      : Math.max(exchangeEnd !== undefined ? exchangeEnd + 0.1 : at.attack, strikeAt - staging.lungeLead);
 
     // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
     const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number], reach };
@@ -434,61 +437,117 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const defenderLight = defenderPack.factions[defenderColor].arcaneLight;
     const trailColor = attackerPack.factions[attackerColor].trailColor;
 
-    // Phase B (CC-171): Beat-1 defensive struggle (Block/Parry/Ward/Beam-Lock) before Beat-2 finisher.
+    // Phase B + CC-210: Back-and-forth exchange choreography so both pieces truly fight!
     if (clashStyle && clashAt !== undefined) {
-      const blockImpact = clipMarker(duel.defender.type, 'Block', 'impact', defenderPack.id) ?? 0.29;
-      if (D.anim?.has('Block')) {
-        tl.call(() => D.anim?.play('Block', { fade: 0.08, timeScale: speed }), [], Math.max(0, clashAt - blockImpact));
-      } else {
-        tl.to(D.body.rotation, { x: -0.18, duration: 0.14, ease: 'power2.out' }, Math.max(0, clashAt - 0.16))
-          .to(D.body.rotation, { x: 0.16, duration: 0.12, ease: 'power2.out' }, clashAt)
-          .to(D.body.rotation, { x: 0, duration: 0.18, ease: 'power2.inOut' }, clashAt + 0.14);
-      }
-      if (!spell) {
-        // Opening melee clash: quick probing strike + steel pushback before winding up the finisher.
-        if (attackClips) {
-          const probeImpact = impactTime(duel.attacker.type, attackerPack.id) ?? 0.37;
-          const probeStart = Math.max(at.windup, clashAt - probeImpact / 1.28);
-          tl.call(() => attackClips.play('Attack', { fade: 0.07, timeScale: speed * 1.28 }), [], probeStart);
-        }
-        tl.to(A.root.position, { x: sx + dirX * 0.16, z: sz + dirZ * 0.16, duration: 0.14, ease: 'power2.in' }, Math.max(at.windup, clashAt - 0.14))
-          .to(A.root.position, { x: sx, z: sz, duration: 0.18, ease: 'power2.out' }, clashAt + 0.02);
-      }
-      // Defender braces and slides slightly back under the clash impact, then re-anchors before Beat 2.
-      tl.to(D.root.position, { x: tx + dirX * 0.07, z: tz + dirZ * 0.07, duration: 0.1, ease: 'power2.out' }, clashAt)
-        .to(D.root.position, { x: tx, z: tz, duration: 0.18, ease: 'power2.inOut' }, clashAt + 0.14);
-      // Clash VFX at midpoint: bicromatic sparks, ward dome or opposing beam-lock.
+      const blockImpactD = clipMarker(duel.defender.type, 'Block', 'impact', defenderPack.id) ?? 0.29;
+      const blockImpactA = clipMarker(duel.attacker.type, 'Block', 'impact', attackerPack.id) ?? 0.29;
+      const defAttackImpact = impactTime(duel.defender.type, defenderPack.id) ?? 0.37;
       const clashSpot = new Vector3((sx + tx) * 0.5, 0.66, (sz + tz) * 0.5);
-      if (clashStyle === 'beam-lock') {
-        const defOrb = () => {
-          const orb = D.body.getObjectByName('Orb');
-          const fb = new Vector3();
-          return () => orb ? orb.getWorldPosition(fb) : fb.set(tx - dirX * 0.25, 0.96, tz - dirZ * 0.25);
-        };
+
+      if (exchange === 'flank' || exchange === 'vault') {
+        // Defender takes the initiative and swings aggressively; attacker evades sideways or vaults right over!
+        if (D.anim?.has('Attack')) {
+          tl.call(() => D.anim?.play('Attack', { fade: 0.07, timeScale: speed * 1.2 }), [], Math.max(0, clashAt - defAttackImpact / 1.2));
+        } else {
+          tl.to(D.body.rotation, { x: -0.34, duration: 0.16, ease: 'power2.in' }, Math.max(0, clashAt - 0.16))
+            .to(D.body.rotation, { x: 0, duration: 0.2, ease: 'power2.out' }, clashAt + 0.04);
+        }
+        tl.to(D.root.position, { x: tx - dirX * 0.2, z: tz - dirZ * 0.2, duration: 0.15, ease: 'power2.in' }, Math.max(0, clashAt - 0.15))
+          .to(D.root.position, { x: tx, z: tz, duration: 0.22, ease: 'power2.out' }, clashAt + 0.06);
+
+        if (exchange === 'flank') {
+          // Sidestep arc around the defender's swing, then whip back in for the lethal flank strike!
+          const sideSign = framing.side;
+          const nx = -dirZ * sideSign, nz = dirX * sideSign;
+          const flankX = sx + nx * 0.54 + dirX * 0.18, flankZ = sz + nz * 0.54 + dirZ * 0.18;
+          tl.to(A.root.position, { x: flankX, z: flankZ, duration: 0.22, ease: 'power2.out' }, Math.max(0, clashAt - 0.06))
+            .to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(tx - flankX, tz - flankZ)), duration: 0.18, ease: 'power2.out' }, clashAt)
+            .to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(dirX, dirZ)), duration: 0.14, ease: 'power2.out' }, lungeStart);
+          tl.call(once(() => {
+            fx.current?.dust(new Vector3(sx, 0, sz));
+            fx.current?.motes(new Vector3(flankX, 0.25, flankZ), light);
+          }), [], clashAt);
+        } else {
+          // Vault: crouch and launch high over the defender's slash; lunge carries the landing strike down!
+          tl.to(A.root.position, { y: BASE_Y + 0.56, duration: 0.18, ease: 'power2.out' }, Math.max(0, clashAt - 0.06))
+            .to(A.root.position, { y: BASE_Y + 0.22, duration: 0.14, ease: 'sine.inOut' }, clashAt + 0.12);
+          tl.call(once(() => fx.current?.dust(new Vector3(sx, 0, sz))), [], Math.max(0, clashAt - 0.05));
+        }
+      } else {
+        // Beat 1: Attacker probes -> Defender raises Block / Ward / Beam-Lock!
+        if (D.anim?.has('Block')) {
+          tl.call(() => D.anim?.play('Block', { fade: 0.08, timeScale: speed }), [], Math.max(0, clashAt - blockImpactD));
+        } else {
+          tl.to(D.body.rotation, { x: -0.18, duration: 0.14, ease: 'power2.out' }, Math.max(0, clashAt - 0.16))
+            .to(D.body.rotation, { x: 0.16, duration: 0.12, ease: 'power2.out' }, clashAt)
+            .to(D.body.rotation, { x: 0, duration: 0.18, ease: 'power2.inOut' }, clashAt + 0.14);
+        }
+        if (!spell) {
+          if (attackClips) {
+            const probeImpact = impactTime(duel.attacker.type, attackerPack.id) ?? 0.37;
+            const probeStart = Math.max(at.windup, clashAt - probeImpact / 1.28);
+            tl.call(() => attackClips.play('Attack', { fade: 0.07, timeScale: speed * 1.28 }), [], probeStart);
+          }
+          tl.to(A.root.position, { x: sx + dirX * 0.18, z: sz + dirZ * 0.18, duration: 0.14, ease: 'power2.in' }, Math.max(at.windup, clashAt - 0.14))
+            .to(A.root.position, { x: sx, z: sz, duration: 0.18, ease: 'power2.out' }, clashAt + 0.02);
+        }
+        tl.to(D.root.position, { x: tx + dirX * 0.08, z: tz + dirZ * 0.08, duration: 0.1, ease: 'power2.out' }, clashAt)
+          .to(D.root.position, { x: tx, z: tz, duration: 0.16, ease: 'power2.inOut' }, clashAt + 0.12);
+
+        if (clashStyle === 'beam-lock') {
+          const defOrb = () => {
+            const orb = D.body.getObjectByName('Orb');
+            const fb = new Vector3();
+            return () => orb ? orb.getWorldPosition(fb) : fb.set(tx - dirX * 0.25, 0.96, tz - dirZ * 0.25);
+          };
+          tl.call(once(() => {
+            fx.current?.ray(defOrb(), () => clashSpot.clone(), defenderLight, 0.28 / speed);
+            fx.current?.ward(new Vector3(tx, 0.58, tz), defenderLight, 0.36 / speed);
+          }), [], Math.max(0, clashAt - 0.12));
+        } else if (clashStyle === 'ward') {
+          tl.call(once(() => fx.current?.ward(new Vector3(tx, 0.56, tz), defenderLight, 0.46 / speed)), [], Math.max(0, clashAt - 0.1));
+        }
         tl.call(once(() => {
-          fx.current?.ray(defOrb(), () => clashSpot.clone(), defenderLight, 0.28 / speed);
-          fx.current?.ward(new Vector3(tx, 0.58, tz), defenderLight, 0.36 / speed);
-        }), [], Math.max(0, clashAt - 0.12));
-      } else if (clashStyle === 'ward') {
-        tl.call(once(() => fx.current?.ward(new Vector3(tx, 0.56, tz), defenderLight, 0.46 / speed)), [], Math.max(0, clashAt - 0.1));
+          fx.current?.flash(clashSpot, '#ffe6ad', 1.15);
+          fx.current?.clashBurst(clashSpot, light, defenderLight);
+          if (clashStyle === 'brace') fx.current?.dust(new Vector3(tx, 0, tz));
+          camera.shake(0.24, 0.14);
+          buzz('impact');
+        }), [], clashAt);
+
+        // Beat 2 (CC-210): Defender COUNTER-ATTACKS and Attacker parries with their own Block!
+        if (counterAt !== undefined) {
+          if (D.anim?.has('Attack')) {
+            tl.call(() => D.anim?.play('Attack', { fade: 0.07, timeScale: speed * 1.25 }), [], Math.max(clashAt + 0.06, counterAt - defAttackImpact / 1.25));
+          } else {
+            tl.to(D.body.rotation, { x: -0.35, duration: 0.14, ease: 'power2.in' }, Math.max(clashAt + 0.06, counterAt - 0.14))
+              .to(D.body.rotation, { x: 0, duration: 0.18, ease: 'power2.out' }, counterAt + 0.02);
+          }
+          if (A.anim?.has('Block')) {
+            tl.call(() => A.anim?.play('Block', { fade: 0.07, timeScale: speed * 1.1 }), [], Math.max(clashAt + 0.06, counterAt - blockImpactA / 1.1));
+          }
+          tl.to(D.root.position, { x: tx - dirX * 0.22, z: tz - dirZ * 0.22, duration: 0.15, ease: 'power2.in' }, Math.max(clashAt + 0.08, counterAt - 0.15))
+            .to(D.root.position, { x: tx, z: tz, duration: 0.18, ease: 'power2.out' }, counterAt + 0.03);
+          tl.to(A.root.position, { x: sx - dirX * 0.11, z: sz - dirZ * 0.11, duration: 0.1, ease: 'power2.out' }, counterAt)
+            .to(A.root.position, { x: sx, z: sz, duration: 0.14, ease: 'power2.inOut' }, counterAt + 0.1);
+          tl.call(once(() => {
+            fx.current?.flash(clashSpot, defenderLight, 1.2);
+            fx.current?.clashBurst(clashSpot, defenderLight, light);
+            camera.shake(0.28, 0.15);
+            buzz('impact');
+          }), [], counterAt);
+        }
       }
-      tl.call(once(() => {
-        fx.current?.flash(clashSpot, '#ffe6ad', 1.15);
-        fx.current?.clashBurst(clashSpot, light, defenderLight);
-        if (clashStyle === 'brace') fx.current?.dust(new Vector3(tx, 0, tz));
-        camera.shake(0.24, 0.14);
-        buzz('impact');
-      }), [], clashAt);
     }
 
-    let clipStart = clashAt !== undefined ? clashAt + 0.12 : at.attack;
+    let clipStart = exchangeEnd !== undefined ? exchangeEnd + 0.12 : at.attack;
     if (attackClips) {
       // Start the clip so its authored contact (or release) frame lands exactly on the blow.
       const contact = (clipName === 'Attack'
         ? impactTime(duel.attacker.type, attackerPack.id)
         : clipMarker(duel.attacker.type, clipName, spell === 'boulder' ? 'release' : 'impact', attackerPack.id))
         ?? attackClips.duration(clipName) * 0.4;
-      clipStart = Math.max(clashAt !== undefined ? clashAt + 0.08 : at.windup, strikeAt - contact);
+      clipStart = Math.max(exchangeEnd !== undefined ? exchangeEnd + 0.08 : at.windup, strikeAt - contact);
       tl.call(() => attackClips.play(clipName, { fade: 0.1, timeScale: speed }), [], clipStart);
     } else {
       tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
@@ -684,7 +743,8 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       fadeStart, despawn: at.despawn,
       strike: strikeAt,
       clash: clashAt,
-    }, { spell, clash: clashStyle, hop: !!variant.hop, through: !!variant.through, spin: !!variant.spin, defeat });
+      counter: counterAt,
+    }, { spell, clash: clashStyle, exchange, hop: !!variant.hop, through: !!variant.through, spin: !!variant.spin, defeat });
     for (const s of plan) {
       const params = s.params?.duration ? { ...s.params, duration: s.params.duration / speed } : s.params;
       tl.call(once(() => sound.play(s.name, { ...params, gain: s.gain, at: where[s.from]() })), [], Math.max(0, s.at));
@@ -705,11 +765,17 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       tl.timeScale(speed * k);
       for (const h of [A, D]) if (h.anim) h.anim.mixer.timeScale = k;
     };
-    if (!reduced && battles === 'full' && clashStyle && clashAt !== undefined && drama.slow >= 1) {
+    if (!reduced && battles === 'full' && clashStyle && clashAt !== undefined && drama.slow >= 1 && exchange !== 'flank' && exchange !== 'vault') {
       tl.call(once(() => {
         setTime(0.18);
         clashStop = gsap.delayedCall(0.028, () => setTime(1));
       }), [], clashAt);
+      if (counterAt !== undefined) {
+        tl.call(once(() => {
+          setTime(0.16);
+          clashStop = gsap.delayedCall(0.032, () => setTime(1));
+        }), [], counterAt);
+      }
     }
     if (drama.slow < 1) {
       tl.call(once(() => {

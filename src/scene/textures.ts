@@ -16,8 +16,24 @@ function canvas(size: number) {
   return [c, c.getContext('2d')!] as const;
 }
 
-const LIGHT = { base: [222, 208, 180], tone: [198, 182, 150], vein: [150, 128, 98] };
-const DARK = { base: [70, 82, 96], tone: [52, 62, 76], vein: [128, 146, 160] };
+type StoneStyle = 'stone' | 'volcanic' | 'marble';
+const STONE_PALETTES: Record<StoneStyle, { light: { base: number[]; tone: number[]; vein: number[] }; dark: { base: number[]; tone: number[]; vein: number[] }; joint: string }> = {
+  stone: {
+    light: { base: [222, 208, 180], tone: [198, 182, 150], vein: [150, 128, 98] },
+    dark: { base: [70, 82, 96], tone: [52, 62, 76], vein: [128, 146, 160] },
+    joint: 'rgba(18,14,12,0.7)',
+  },
+  volcanic: {
+    light: { base: [138, 114, 102], tone: [104, 82, 74], vein: [224, 96, 38] },
+    dark: { base: [38, 28, 32], tone: [24, 18, 22], vein: [236, 84, 32] },
+    joint: 'rgba(255,94,30,0.65)',
+  },
+  marble: {
+    light: { base: [236, 238, 232], tone: [212, 216, 208], vein: [148, 164, 156] },
+    dark: { base: [38, 74, 68], tone: [24, 52, 48], vein: [212, 178, 106] },
+    joint: 'rgba(14,24,22,0.75)',
+  },
+};
 const rgb = (c: number[], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 function drawVein(ctx: CanvasRenderingContext2D, rand: () => number, x0: number, y0: number, size: number, color: number[], width: number, alpha: number) {
@@ -45,10 +61,11 @@ function drawVein(ctx: CanvasRenderingContext2D, rand: () => number, x0: number,
  * Canvas orientation: rank 8 at the top, file a on the left (CanvasTexture flips Y so
  * the top row lands on the far side of the board, matching squareToWorld).
  */
-export function createBoardTextures(size = 1024): { map: Texture; bump: Texture } {
+export function createBoardTextures(size = 1024, style: StoneStyle = 'stone'): { map: Texture; bump: Texture; emissive: Texture | null } {
   const [colorCanvas, ctx] = canvas(size);
   const [bumpCanvas, bctx] = canvas(size);
-  const rand = mulberry32(1988);
+  const palSet = STONE_PALETTES[style];
+  const rand = mulberry32(style === 'volcanic' ? 2026 : style === 'marble' ? 1997 : 1988);
   const cell = size / 8;
 
   bctx.fillStyle = '#808080';
@@ -58,7 +75,7 @@ export function createBoardTextures(size = 1024): { map: Texture; bump: Texture 
     for (let file = 0; file < 8; file++) {
       const rank = 8 - row;
       const light = (file + rank) % 2 === 0;
-      const pal = light ? LIGHT : DARK;
+      const pal = light ? palSet.light : palSet.dark;
       const x = file * cell, y = row * cell;
       ctx.save();
       ctx.beginPath(); ctx.rect(x, y, cell, cell); ctx.clip();
@@ -113,10 +130,10 @@ export function createBoardTextures(size = 1024): { map: Texture; bump: Texture 
     }
   }
 
-  // Joints between slabs: dark groove with a thin highlight (bevel illusion).
+  // Joints between slabs: dark groove (or molten magma seam in Volcanic Crypt).
   for (let i = 0; i <= 8; i++) {
     const p = Math.round(i * cell);
-    ctx.fillStyle = 'rgba(18,14,12,0.7)';
+    ctx.fillStyle = palSet.joint;
     ctx.fillRect(p - 1.5, 0, 3, size); ctx.fillRect(0, p - 1.5, size, 3);
     ctx.fillStyle = 'rgba(255,240,210,0.12)';
     ctx.fillRect(p + 1.5, 0, 1, size); ctx.fillRect(0, p + 1.5, size, 1);
@@ -139,7 +156,23 @@ export function createBoardTextures(size = 1024): { map: Texture; bump: Texture 
   map.anisotropy = 8;
   const bumpMap = new CanvasTexture(bumpCanvas);
   bumpMap.colorSpace = NoColorSpace;
-  return { map, bump: bumpMap };
+
+  let emissive: Texture | null = null;
+  if (style === 'volcanic') {
+    const [emCanvas, ectx] = canvas(size);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, size, size);
+    ectx.strokeStyle = '#ff4b18';
+    ectx.lineWidth = 2.6;
+    for (let i = 0; i <= 8; i++) {
+      const p = Math.round(i * cell);
+      ectx.beginPath(); ectx.moveTo(p, 0); ectx.lineTo(p, size); ectx.stroke();
+      ectx.beginPath(); ectx.moveTo(0, p); ectx.lineTo(size, p); ectx.stroke();
+    }
+    emissive = new CanvasTexture(emCanvas);
+    emissive.colorSpace = SRGBColorSpace;
+  }
+  return { map, bump: bumpMap, emissive };
 }
 
 /**

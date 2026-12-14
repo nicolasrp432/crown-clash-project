@@ -17,9 +17,25 @@ import orbitalBishopManifest from '../scene/characters/orbital/bishop.manifest.j
 import orbitalKnightManifest from '../scene/characters/orbital/knight.manifest.json';
 import orbitalRookManifest from '../scene/characters/orbital/rook.manifest.json';
 
+// Infernal Flaming Skeletons pack manifests (CC-212, GLBs loaded on demand from /models/infernal/*.glb).
+import infernalPawnManifest from '../scene/characters/infernal/pawn.manifest.json';
+import infernalKingManifest from '../scene/characters/infernal/king.manifest.json';
+import infernalQueenManifest from '../scene/characters/infernal/queen.manifest.json';
+import infernalBishopManifest from '../scene/characters/infernal/bishop.manifest.json';
+import infernalKnightManifest from '../scene/characters/infernal/knight.manifest.json';
+import infernalRookManifest from '../scene/characters/infernal/rook.manifest.json';
+
+// Monumental Stone Statues pack manifests (CC-212, Wizard's Chess inspired, /models/monumental/*.glb).
+import monumentalPawnManifest from '../scene/characters/monumental/pawn.manifest.json';
+import monumentalKingManifest from '../scene/characters/monumental/king.manifest.json';
+import monumentalQueenManifest from '../scene/characters/monumental/queen.manifest.json';
+import monumentalBishopManifest from '../scene/characters/monumental/bishop.manifest.json';
+import monumentalKnightManifest from '../scene/characters/monumental/knight.manifest.json';
+import monumentalRookManifest from '../scene/characters/monumental/rook.manifest.json';
+
 export const BOARD_SCALE = 1.12;
 
-export const ARMY_PACK_IDS: readonly ArmyPackId[] = ['medieval', 'orbital'];
+export const ARMY_PACK_IDS: readonly ArmyPackId[] = ['medieval', 'orbital', 'infernal', 'monumental'];
 
 const MEDIEVAL_PACK: ArmyPack = {
   id: 'medieval',
@@ -125,17 +141,122 @@ const ORBITAL_PACK: ArmyPack = {
   },
 };
 
+const INFERNAL_PACK: ArmyPack = {
+  id: 'infernal',
+  name: 'Legión Infernal',
+  tagline: 'Esqueletos en llamas, acero forjado y fuego espectral',
+  styleTag: 'Oscuro',
+  shaderProfile: 'emissive-fire',
+  vfxProfile: { sparkTone: 'fire', dissolveMode: 'motes' },
+  sfxProfile: 'medieval',
+  factions: {
+    w: {
+      name: 'Legión Brasa',
+      shortName: 'Brasa',
+      swatch: '#ff6e24',
+      arcaneLight: '#ff7326',
+      trailColor: '#ffaa55',
+      palette: {
+        CC_Armor: { color: '#dfd2bc', metalness: 0.06, roughness: 0.66 },
+        CC_Trim: { color: '#9c6230', metalness: 0.85, roughness: 0.42 },
+        CC_Cloth: { color: '#741612', roughness: 0.86 },
+        CC_Dark: { color: '#1b161a', metalness: 0.58, roughness: 0.5 },
+        CC_Steel: { color: '#7e767c', metalness: 0.92, roughness: 0.34 },
+        CC_Base: { color: '#181416', metalness: 0.16, roughness: 0.82 },
+        CC_Glow: { color: '#ff6e1f', roughness: 0.2, emissive: '#ff5d12', emissiveIntensity: 2.35 },
+      },
+    },
+    b: {
+      name: 'Horda Espectral',
+      shortName: 'Espectro',
+      swatch: '#38e8ff',
+      arcaneLight: '#38e8ff',
+      trailColor: '#8df4ff',
+      palette: {
+        CC_Armor: { color: '#8a92a4', metalness: 0.12, roughness: 0.64 },
+        CC_Trim: { color: '#4c5f78', metalness: 0.86, roughness: 0.38 },
+        CC_Cloth: { color: '#133246', roughness: 0.86 },
+        CC_Dark: { color: '#10141d', metalness: 0.62, roughness: 0.48 },
+        CC_Steel: { color: '#617084', metalness: 0.92, roughness: 0.32 },
+        CC_Base: { color: '#10141c', metalness: 0.18, roughness: 0.8 },
+        CC_Glow: { color: '#38e8ff', roughness: 0.2, emissive: '#22d8f8', emissiveIntensity: 2.35 },
+      },
+    },
+  },
+  assets: {
+    p: { url: '/models/infernal/pawn.glb', manifest: infernalPawnManifest as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/infernal/king.glb', manifest: infernalKingManifest as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/infernal/queen.glb', manifest: infernalQueenManifest as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/infernal/bishop.glb', manifest: infernalBishopManifest as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/infernal/knight.glb', manifest: infernalKnightManifest as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/infernal/rook.glb', manifest: infernalRookManifest as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
+
+const MONUMENTAL_PACK: ArmyPack = {
+  id: 'monumental',
+  name: 'Piedra Monumental',
+  tagline: 'Estatuas góticas esculpidas en mármol y basalto encantado',
+  styleTag: 'Épico',
+  shaderProfile: 'monumental-stone',
+  vfxProfile: { sparkTone: 'stone', dissolveMode: 'motes' },
+  sfxProfile: 'medieval',
+  factions: {
+    w: {
+      name: 'Mármol Blanco',
+      shortName: 'Mármol',
+      swatch: '#e8dfc8',
+      arcaneLight: '#ffd978',
+      trailColor: '#fff1c2',
+      palette: {
+        CC_Armor: { color: '#e4ddd0', metalness: 0.04, roughness: 0.6 },
+        CC_Trim: { color: '#c69e52', metalness: 0.82, roughness: 0.36 },
+        CC_Cloth: { color: '#cbc2b2', roughness: 0.74 },
+        CC_Dark: { color: '#6e685f', metalness: 0.1, roughness: 0.7 },
+        CC_Steel: { color: '#bab4aa', metalness: 0.26, roughness: 0.46 },
+        CC_Base: { color: '#454038', metalness: 0.06, roughness: 0.78 },
+        CC_Glow: { color: '#ffd978', roughness: 0.26, emissive: '#ffca54', emissiveIntensity: 1.55 },
+      },
+    },
+    b: {
+      name: 'Basalto Negro',
+      shortName: 'Basalto',
+      swatch: '#34d399',
+      arcaneLight: '#34d399',
+      trailColor: '#8ef5cb',
+      palette: {
+        CC_Armor: { color: '#39404a', metalness: 0.08, roughness: 0.58 },
+        CC_Trim: { color: '#9ca8b8', metalness: 0.84, roughness: 0.34 },
+        CC_Cloth: { color: '#262c34', roughness: 0.74 },
+        CC_Dark: { color: '#171b21', metalness: 0.14, roughness: 0.68 },
+        CC_Steel: { color: '#586170', metalness: 0.32, roughness: 0.44 },
+        CC_Base: { color: '#15191f', metalness: 0.08, roughness: 0.78 },
+        CC_Glow: { color: '#34d399', roughness: 0.24, emissive: '#22c58b', emissiveIntensity: 1.75 },
+      },
+    },
+  },
+  assets: {
+    p: { url: '/models/monumental/pawn.glb', manifest: monumentalPawnManifest as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/monumental/king.glb', manifest: monumentalKingManifest as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/monumental/queen.glb', manifest: monumentalQueenManifest as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/monumental/bishop.glb', manifest: monumentalBishopManifest as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/monumental/knight.glb', manifest: monumentalKnightManifest as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/monumental/rook.glb', manifest: monumentalRookManifest as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
+
 export const ARMY_PACKS: Readonly<Record<ArmyPackId, ArmyPack>> = {
   medieval: MEDIEVAL_PACK,
   orbital: ORBITAL_PACK,
+  infernal: INFERNAL_PACK,
+  monumental: MONUMENTAL_PACK,
 };
 
 /** Roadmap slots previewed in the Armory modal — ready to plug into this registry (CC-203). */
 export const UPCOMING_PACKS: readonly UpcomingPack[] = [
-  { id: 'infernal-skeletons', name: 'Esqueletos en Llamas', styleTag: 'Oscuro', tagline: 'Cráneos ardientes, acero oxidado y fuego infernal', swatch: ['#ff7a29', '#4a1c14'] },
-  { id: 'wizards-stone', name: 'Piedra Monumental', styleTag: 'Épico', tagline: 'Estatuas colosales que se fragmentan en piedra al caer', swatch: ['#d8cfc0', '#3d4552'] },
-  { id: 'anime-dojo', name: 'Guerreros Anime', styleTag: 'Cel-Shade', tagline: 'Katanas de relámpago, siluetas estilizadas y trazos dinámicos', swatch: ['#ff5e7e', '#38bdf8'] },
-  { id: 'vanguard-heroes', name: 'Héroes Cómic', styleTag: 'Original', tagline: 'Arquetipos heroicos originales con capas y energía cinética', swatch: ['#f59e0b', '#6366f1'] },
+  { id: 'anime-dojo', name: 'Guerreros Anime', styleTag: 'Cel-Shade', tagline: 'Katanas de relámpago y trazos dinámicos', swatch: ['#ff5e7e', '#38bdf8'] },
+  { id: 'vanguard-heroes', name: 'Héroes Cómic', styleTag: 'Original', tagline: 'Arquetipos heroicos con capas y energía cinética', swatch: ['#f59e0b', '#6366f1'] },
+  { id: 'mutant-zombies', name: 'Horda Zombi', styleTag: 'Terror', tagline: 'Supervivientes y no-muertos con niebla tóxica', swatch: ['#84cc16', '#3f3f46'] },
 ];
 
 export function armyPack(id: ArmyPackId = 'medieval'): ArmyPack {

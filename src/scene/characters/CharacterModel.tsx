@@ -9,6 +9,7 @@ import type { CharacterAsset } from './registry';
 import { armyPack } from '../../packs/registry';
 import type { ArmyPackId } from '../../packs/types';
 import { useSettings } from '../../settings';
+import { prefersReducedMotion } from '../sceneBus';
 
 const noRaycast = () => null;
 
@@ -25,9 +26,10 @@ function factionMaterial(source: Material, faction: Color, packId: ArmyPackId): 
     if (look.emissiveIntensity !== undefined) material.emissiveIntensity = look.emissiveIntensity;
   }
   const tech = pack.shaderProfile === 'orbital-tech';
+  const stone = pack.shaderProfile === 'monumental-stone';
   // Crisp miniature catchlights on armor, gold/silver trim, steel blades and gems (Phase C CC-182).
   if (source.name === 'CC_Armor' || source.name === 'CC_Trim' || source.name === 'CC_Steel' || source.name === 'CC_Gem') {
-    material.envMapIntensity = tech ? 1.55 : 1.38;
+    material.envMapIntensity = tech ? 1.55 : stone ? (source.name === 'CC_Trim' ? 1.42 : 0.96) : 1.38;
   }
   // Faces sit in the helmet brim's shadow: a touch of emission fakes subsurface light.
   if (source.name === 'CC_Skin') material.emissive = material.color.clone().multiplyScalar(0.16);
@@ -52,8 +54,10 @@ type CharacterModelProps = {
 /** A Blender character instance: own skeleton, own materials, own mixer. Suspends while loading. */
 export const CharacterModel = memo(function CharacterModel({ asset, color, packId = 'medieval', onAnimator }: CharacterModelProps) {
   const gltf = useGLTF(asset.url, false);
-  const model = useMemo(() => {
+  const { model, fireGlows } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
+    const glows: { mat: MeshStandardMaterial; base: number }[] = [];
+    const fire = armyPack(packId).shaderProfile === 'emissive-fire';
     // SkeletonUtils.clone gives every primitive (one per material) its own Skeleton over the
     // same bones. Share one: 1 bone texture and 1 matrix update per character instead of 9.
     let shared: Skeleton | undefined;
@@ -66,9 +70,12 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
     model.traverse(obj => {
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
-      mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map(m => factionMaterial(m, color, packId))
-        : factionMaterial(mesh.material, color, packId);
+      const mapMat = (m: Material) => {
+        const cloned = factionMaterial(m, color, packId) as MeshStandardMaterial;
+        if (fire && m.name === 'CC_Glow') glows.push({ mat: cloned, base: cloned.emissiveIntensity });
+        return cloned;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mapMat) : mapMat(mesh.material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       // Picking uses the actor's cheap hit proxy, never per-vertex skinned raycasts.
@@ -76,8 +83,9 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
       // Clips swing the sword/shield beyond the bind-pose bounds.
       mesh.frustumCulled = false;
     });
-    return model;
+    return { model, fireGlows: glows };
   }, [gltf, color, packId]);
+  const flickerSeed = useMemo(() => Math.random() * Math.PI * 2, []);
 
   // The mixer lives exactly as long as the mount: created in the effect, disposed in its cleanup.
   // (Creating it in useMemo broke when StrictMode or a remount ran cleanup and setup again:
@@ -102,7 +110,14 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
     });
   }, [model]);
 
-  useFrame((_, delta) => animator.current?.update(Math.min(delta, 0.1)));
+  useFrame((state, delta) => {
+    animator.current?.update(Math.min(delta, 0.1));
+    if (fireGlows.length > 0 && !prefersReducedMotion()) {
+      const t = state.clock.elapsedTime;
+      const pulse = 0.86 + 0.16 * Math.sin(t * 7.2 + flickerSeed) + 0.08 * Math.sin(t * 15.4 + flickerSeed * 1.9);
+      for (const g of fireGlows) g.mat.emissiveIntensity = g.base * pulse;
+    }
+  });
 
   return <primitive object={model} scale={asset.scale} />;
 });

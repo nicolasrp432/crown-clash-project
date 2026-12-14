@@ -459,3 +459,110 @@ button:active:not(:disabled){transform:scale(0.97)!important}
 .armory-upcoming-item em{font-style:normal;font-size:9.5px;color:#8fa1b2;margin-left:4px;text-transform:uppercase;letter-spacing:.08em}
 .armory-upcoming-item small{display:block;font-size:10.5px;color:#7e90a2;line-height:1.3}
 @media(max-width:520px){.armory-pack-grid,.armory-row,.armory-upcoming-grid{grid-template-columns:1fr}}
+
+/* —— Phase F (CC-211 + CC-213): Cripta & Santuario themes + Icon-First Hub UI —— */
+.swatch-cripta{background:radial-gradient(circle at 35% 35%,#ffae42,#c82818);box-shadow:0 0 6px #ff5a1f99}
+.swatch-santuario{background:radial-gradient(circle at 35% 35%,#78f0c0,#1b7a5e);box-shadow:0 0 6px #34d39990}
+
+/* Cripta Volcánica theme palette */
+.app-shell[data-theme="cripta"] .eyebrow,.app-shell[data-theme="cripta"] .menu-style-label,.app-shell[data-theme="cripta"] .menu-group legend{color:#f59862}
+.app-shell[data-theme="cripta"] .board-header span+span{color:#ff8f52}
+.app-shell[data-theme="cripta"] .battle-badge{border-color:#ff6e24;color:#ffc49c;background:#26120eed}
+.app-shell[data-theme="cripta"] .camera-tools .cam-lock[aria-pressed=true]{border-color:#ff6e24;color:#ffc49c;background:#2e150ee6}
+.app-shell[data-theme="cripta"] .menu-card{border-color:#ff6e2480;box-shadow:0 30px 90px #000c,0 0 50px #ff551822}
+.app-shell[data-theme="cripta"] .segmented button[aria-pressed=true],.app-shell[data-theme="cripta"] .tc-pills button[aria-pressed=true],.app-shell[data-theme="cripta"] .move.last,.app-shell[data-theme="cripta"] .arena-chip[aria-pressed=true],.app-shell[data-theme="cripta"] .menu-tabs button[aria-pressed=true]{border-color:#ff6e24;background:#3a1912;color:#ffd0b0}
+.app-shell[data-theme="cripta"] .button-row button:first-child,.app-shell[data-theme="cripta"] .menu-start{background:#e85d1a;border-color:#ff8444;color:#140805}
+.app-shell[data-theme="cripta"] .armory-pack-card.selected,.app-shell[data-theme="cripta"] .armory-entry{border-color:#ff6e24;background:linear-gradient(155deg,#331610,#1a141c)}
+.app-shell[data-theme="cripta"] .armory-tag,.app-shell[data-theme="cripta"] .armory-entry-go{color:#ff9e66}
+.app-shell[data-theme="cripta"] .clock-box.clock-active,.app-shell[data-theme="cripta"] .clock-pill.clock-active{border-color:#ff6e24;background:#331610;color:#ffd0b0}
+.app-shell[data-theme="cripta"] .peek-toggle{border-color:#ff6e2488;color:#ffc49c;background:#2a130e}
+.app-shell[data-theme="cripta"] .loading-bar i{background:linear-gradient(90deg,#c82e12,#ff8f42)}
+
+/* Santuario de Mármol theme palette */
+.app-shell[data-theme="santuario"] .eyebrow,.app-shell[data-theme="santuario"] .menu-style-label,.app-shell[data-theme="santuario"] .menu-group legend{color:#7ee5be}
+.app-shell[data-theme="santuario"] .board-header span+span{color:#6ee7b7}
+.app-shell[data-theme="santuario"] .battle-badge{border-color:#34d399;color:#b8fae0;background:#0e251fed}
+.app-shell[data-theme="santuario"] .camera-tools .cam-lock[aria-pressed=true]{border-color:#34d399;color:#b8fae0;background:#102b24e6}
+.app-shell[data-theme="santuario"] .menu-card{border-color:#34d39980;box-shadow:0 30px 90px #000b,0 0 50px #34d3991e}
+.app-shell[data-theme="santuario"] .segmented button[aria-pressed=true],.app-shell[data-theme="santuario"] .tc-pills button[aria-pressed=true],.app-shell[data-theme="santuario"] .move.last,.app-shell[data-theme="santuario"] .arena-chip[aria-pressed=true],.app-shell[data-theme="santuario"] .menu-tabs button[aria-pressed=true]{border-color:#34d399;background:#113029;color:#c2fce5}
+.app-shell[data-theme="santuario"] .button-row button:first-child,.app-shell[data-theme="santuario"] .menu-start{background:#22b583;border-color:#52e5b0;color:#051a14}
+.app-shell[data-theme="santuario"] .armory-pack-card.selected,.app-shell[data-theme="santuario"] .armory-entry{border-color:#34d399;background:linear-gradient(155deg,#102b25,#15202d)}
+.app-shell[data-theme="santuario"] .armory-tag,.app-shell[data-theme="santuario"] .armory-entry-go{color:#6ee7b7}
+.app-shell[data-theme="santuario"] .clock-box.clock-active,.app-shell[data-theme="santuario"] .clock-pill.clock-active{border-color:#34d399;background:#102b25;color:#c2fce5}
+.app-shell[data-theme="santuario"] .peek-toggle{border-color:#34d39988;color:#b8fae0;background:#0e2721}
+.app-shell[data-theme="santuario"] .loading-bar i{background:linear-gradient(90deg,#1d8a68,#6ee7b7)}
+
+/* Topbar icon buttons */
+.topbar-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.topbar-icon-btn,.topbar-menu{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border-radius:10px;border:1px solid #4d5c73;background:#1a2335;color:#ece0cb;font-weight:700;font-size:12px;letter-spacing:.05em}
+.topbar-menu{margin-left:0}
+.topbar-icon-btn{border-color:#d4a46375;color:#f3d79e;background:#26231d}
+.topbar-icon-btn:hover,.topbar-menu:hover{border-color:#f0ce8c}
+.app-shell[data-theme="orbital"] .topbar-icon-btn{border-color:#3fe0ff80;color:#9ff6ff;background:#0e2534}
+.app-shell[data-theme="cripta"] .topbar-icon-btn{border-color:#ff6e2485;color:#ffc49c;background:#2d140e}
+.app-shell[data-theme="santuario"] .topbar-icon-btn{border-color:#34d39980;color:#b8fae0;background:#0f2a23}
+
+/* Icon-first 3-tab Hub Menu */
+.menu-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:2px 0 14px;padding:4px;border-radius:12px;background:#111927;border:1px solid #2e3b50}
+.menu-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;border-radius:9px;border:1px solid transparent;background:transparent;color:#9eb0c2;font-weight:700;font-size:12.5px}
+.menu-tabs button:hover{color:#f3ead7;background:#ffffff08}
+.menu-tabs button[aria-pressed=true]{border-color:#d4a463;background:#332b1d;color:#f6d99a}
+.app-shell[data-theme="orbital"] .menu-tabs button[aria-pressed=true]{border-color:#3fe0ff;background:#102b3d;color:#aef7ff}
+.tab-badge{font-style:normal;font-size:10px;padding:1px 6px;border-radius:999px;background:#ffffff14;color:inherit;font-variant-numeric:tabular-nums}
+
+/* 2-Column Visual Play Mode Cards */
+.mode-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode-card{align-items:center!important;text-align:center!important;padding:16px 12px!important;gap:6px!important}
+.opt-icon{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:#ffffff0d;border:1px solid #ffffff1a;color:#f0ce8c;flex:none}
+.app-shell[data-theme="orbital"] .opt-icon{color:#7af0ff}
+.app-shell[data-theme="cripta"] .opt-icon{color:#ff9e66}
+.app-shell[data-theme="santuario"] .opt-icon{color:#6ee7b7}
+.menu-resume{flex-direction:row!important;align-items:center!important;gap:12px!important;margin-bottom:10px;width:100%}
+.opt-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+/* Compact Rules + Clock Strip */
+.setup-inline{display:flex;align-items:center;gap:8px}
+.compact-seg{flex:1}
+.compact-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px}
+.tc-row{display:flex;align-items:center;gap:8px}
+.tc-icon{color:#8fa1b2;display:grid;place-items:center;flex:none;width:22px}
+.tc-row .tc-pills{flex:1}
+
+/* 4-Arena Visual Grid & Armory Quick Bar */
+.menu-style-bar{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #ffffff16}
+.arena-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.arena-chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:6px 6px;border-radius:9px;border:1px solid #3c4a61;background:#161f2e;color:#cfd8e2;font-size:11.5px;font-weight:700}
+.arena-chip:hover{border-color:#d4a463;color:#f3ead7}
+.arena-chip[aria-pressed=true]{border-color:#d4a463;background:#332b1d;color:#f6d99a}
+.app-shell[data-theme="orbital"] .arena-chip[aria-pressed=true]{border-color:#3fe0ff;background:#102b3d;color:#aef7ff}
+.armory-quick-row{display:flex;align-items:stretch;gap:7px}
+.armory-quick-row .armory-entry{flex:1;padding:9px 12px;min-height:44px}
+.armory-entry-go{display:inline-flex;align-items:center;gap:5px}
+.pieces-pill{flex:none;min-width:64px;border-radius:11px;border:1px solid #46536a;background:#172133;color:#cfd8e2;font-size:11.5px;font-weight:700;padding:0 11px}
+.pieces-pill[aria-pressed=true]{border-color:#d4a463;background:#332b1d;color:#f6d99a}
+.armory-arenas{display:flex;flex-direction:column;gap:8px}
+.armory-tag{display:inline-flex;align-items:center;gap:4px}
+.armory-upcoming-item{align-items:center}
+
+/* Unified icon + text alignment across buttons & banners */
+.button-row button,.conclude-row button,.ending-actions button,.menu-actions button,.menu-links button,.puzzle-banner-actions button,.replay-trigger,.skip,.battle-badge{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.portal-banner-text{display:inline-flex;align-items:center;gap:10px;color:#ddd6fe}
+.panel-head{margin-bottom:12px}
+.panel-head h2{margin:6px 0 0;font-size:21px}
+.panel .turn-status{margin-bottom:12px;padding:12px 13px}
+.panel .button-row{margin-top:10px}
+.panel .menu-links{margin-top:10px}
+.menu-links{margin-top:12px}
+.menu-links button{text-decoration:none;font-size:12px;color:#93a4b4}
+.menu-links button:hover{color:#f3d79e;background:#ffffff08}
+.peek-action{display:inline-grid;place-items:center}
+.armory-page,.puzzle-list,.menu-page,.moves{scrollbar-width:thin;scrollbar-color:#46536a transparent}
+.armory-page::-webkit-scrollbar,.puzzle-list::-webkit-scrollbar,.menu-page::-webkit-scrollbar,.moves::-webkit-scrollbar{width:6px}
+.armory-page::-webkit-scrollbar-track,.puzzle-list::-webkit-scrollbar-track,.menu-page::-webkit-scrollbar-track,.moves::-webkit-scrollbar-track{background:transparent}
+.armory-page::-webkit-scrollbar-thumb,.puzzle-list::-webkit-scrollbar-thumb,.menu-page::-webkit-scrollbar-thumb,.moves::-webkit-scrollbar-thumb{background:#46536a88;border-radius:999px}
+
+@media(max-width:520px){
+  .arena-chips{grid-template-columns:repeat(2,1fr)}
+  .topbar-icon-btn span,.topbar-menu span{display:none}
+  .topbar-icon-btn,.topbar-menu{width:42px;height:42px;padding:0}
+}

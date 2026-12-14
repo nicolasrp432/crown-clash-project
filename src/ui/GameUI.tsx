@@ -8,13 +8,13 @@ import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
 import { battleModeOf, useSettings, type BattleMode, type PieceStyle, type Quality } from '../settings';
-import { ARMY_PACK_IDS, ARMY_PACKS, factionOf } from '../packs/registry';
+import { ARMY_PACK_IDS, factionOf } from '../packs/registry';
 import type { ArmyPackId } from '../packs/types';
 import { preloadPack } from '../scene/characters/CharacterModel';
 import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
 import { useTheme } from '../scene/useTheme';
 import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
-import { FACTION_NAME, modeLabel, StartMenu } from './StartMenu';
+import { modeLabel, StartMenu } from './StartMenu';
 import { useUiStore } from './uiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { hasWebGL, LoadingScreen, NoWebGL, SceneBoundary } from './LoadingScreen';
@@ -24,14 +24,45 @@ import { ProfileScreen } from './ProfileScreen';
 import { navigate, useRoute } from './router';
 import { BrandCrest, BrandWordmark } from './BrandLogo';
 import { ReplayBar } from './ReplayBar';
+import {
+  IconCheck,
+  IconFlag,
+  IconHandshake,
+  IconHome,
+  IconLightbulb,
+  IconMenu,
+  IconPlay,
+  IconPortal,
+  IconReset,
+  IconShield,
+  IconSkip,
+  IconSwords,
+  IconUndo,
+  IconZoomIn,
+  IconZoomOut,
+} from './Icons';
 
 const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const CAMERA_HINT = TOUCH
-  ? 'UN DEDO: GIRAR · DOS DEDOS: ZOOM Y MOVER · DOBLE TOQUE: ACERCARSE'
-  : 'ARRASTRA: GIRAR · RUEDA: ZOOM · CLIC DERECHO: MOVER · DOBLE CLIC: ACERCARSE';
+  ? '1 DEDO: GIRAR · 2 DEDOS: ZOOM'
+  : 'ARRASTRAR: GIRAR · RUEDA: ZOOM · R: CENTRAR';
 
-const FACTION = { w: { subject: 'el Reino de Marfil', of: 'del Reino de Marfil' }, b: { subject: 'la Orden Arcana', of: 'de la Orden Arcana' } } as const;
-const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de los 50 movimientos', agreement: 'Tablas acordadas' } as const;
+const FACTION = { w: { subject: 'el bando blanco', of: 'de Blancas' }, b: { subject: 'el bando negro', of: 'de Negras' } } as const;
+const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de 50 jugadas', agreement: 'Tablas acordadas' } as const;
+
+const SCENE_SHORT: Record<SceneId, string> = {
+  reino: 'Reino',
+  orbital: 'Orbital',
+  cripta: 'Cripta',
+  santuario: 'Mármol',
+};
+
+const ARMY_SHORT: Record<ArmyPackId, string> = {
+  medieval: 'Medieval',
+  orbital: 'Orbital',
+  infernal: 'Infernal',
+  monumental: 'Piedra',
+};
 
 /** The result screen (CC-044, CC-123, CC-190, CC-192): shown once the closing cinematic has played. */
 function EndingDialog({ ending, mode, canReplay, onNewGame, onUndo, onReplay, onMenu, onClose }: { ending: Ending; mode: GameMode; canReplay: boolean; onNewGame: () => void; onUndo: () => void; onReplay: () => void; onMenu: () => void; onClose: () => void }) {
@@ -43,31 +74,22 @@ function EndingDialog({ ending, mode, canReplay, onNewGame, onUndo, onReplay, on
   if (ending.kind === 'draw') {
     eyebrow = 'TABLAS'; tone = 'ending-draw';
     title = DRAW_TITLE[ending.reason];
-    text = ending.reason === 'agreement'
-      ? `Ambos ejércitos envainan las armas tras ${ending.plies} jugadas.`
-      : `Ningún ejército puede reclamar el trono. ${ending.plies} jugadas; última: ${ending.lastMove}.`;
+    text = `${ending.plies} jugadas${ending.lastMove ? ` · última: ${ending.lastMove}` : ''}.`;
   } else {
-    const loser = ending.winner === 'w' ? 'b' : 'w';
     won = vsCpu && ending.winner === mode.human;
     tone = `ending-${ending.winner}`;
     if (ending.kind === 'resign') {
       eyebrow = 'ABANDONO';
       title = vsCpu ? 'Te has rendido' : `Victoria ${FACTION[ending.winner].of}`;
-      text = vsCpu
-        ? `El ${cpuName} gana por abandono tras ${ending.plies} jugadas.`
-        : `${FACTION[loser].subject[0].toUpperCase()}${FACTION[loser].subject.slice(1)} depone la corona tras ${ending.plies} jugadas.`;
+      text = vsCpu ? `${cpuName} gana tras ${ending.plies} jugadas.` : `${ending.plies} jugadas.`;
     } else if (ending.kind === 'timeout') {
       eyebrow = 'TIEMPO AGOTADO';
-      title = vsCpu ? (won ? '¡Victoria por tiempo!' : 'Se acabó tu tiempo') : `Victoria ${FACTION[ending.winner].of}`;
-      text = vsCpu
-        ? `${won ? `El reloj del ${cpuName} llegó a cero` : `Tu reloj llegó a cero frente al ${cpuName}`} tras ${ending.plies} jugadas.`
-        : `El reloj ${FACTION[loser].of} llegó a cero tras ${ending.plies} jugadas.`;
+      title = vsCpu ? (won ? '¡Victoria por tiempo!' : 'Tiempo agotado') : `Victoria ${FACTION[ending.winner].of}`;
+      text = `${ending.plies} jugadas.`;
     } else {
       eyebrow = 'JAQUE MATE';
-      title = vsCpu ? (won ? '¡Victoria!' : 'La máquina gana') : `Victoria ${FACTION[ending.winner].of}`;
-      text = vsCpu
-        ? `${won ? `Has derrotado al ${cpuName}` : `El ${cpuName} te ha vencido`} con ${FACTION[ending.winner].subject} tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`
-        : `El rey ${FACTION[loser].of} se rinde tras ${ending.plies} jugadas. Golpe final: ${ending.lastMove}.`;
+      title = vsCpu ? (won ? '¡Victoria!' : `${cpuName} gana`) : `Victoria ${FACTION[ending.winner].of}`;
+      text = `${ending.plies} jugadas · golpe final: ${ending.lastMove}.`;
     }
   }
   const players = ending.kind === 'resign' || (ending.kind === 'draw' && ending.reason === 'agreement');
@@ -77,11 +99,11 @@ function EndingDialog({ ending, mode, canReplay, onNewGame, onUndo, onReplay, on
       <h2 id="ending-title">{title}</h2>
       <p>{text}</p>
       <div className="ending-actions">
-        <button ref={first} onClick={onNewGame}>{vsCpu && !won && ending.kind !== 'draw' ? 'Revancha' : 'Nueva partida'}</button>
-        {canReplay && <button onClick={onReplay}>▶ Ver repetición</button>}
-        {ending.kind !== 'timeout' && <button onClick={onUndo}>{players ? '↶ Retomar la partida' : '↶ Deshacer jugada'}</button>}
-        <button onClick={onClose}>Contemplar el tablero</button>
-        <button onClick={onMenu}>Menú</button>
+        <button ref={first} onClick={onNewGame}><IconReset size={15} /> {vsCpu && !won && ending.kind !== 'draw' ? 'Revancha' : 'Nueva partida'}</button>
+        {canReplay && <button onClick={onReplay}><IconPlay size={15} /> Repetición</button>}
+        {ending.kind !== 'timeout' && <button onClick={onUndo}><IconUndo size={15} /> {players ? 'Retomar partida' : 'Deshacer'}</button>}
+        <button onClick={onClose}>Ver tablero</button>
+        <button onClick={onMenu}><IconMenu size={15} /> Menú</button>
       </div>
     </div>
   </div>;
@@ -98,23 +120,22 @@ function PromotionDialog({ onChoose, onCancel }: { onChoose: (piece: 'q' | 'r' |
       const k = e.key.toLowerCase();
       if (k === 'escape') onCancel();
       else if (k === 'q' || k === 'r' || k === 'b' || k === 'n') onChoose(k);
-      else if (k === 'd') onChoose('q');   // dama
-      else if (k === 't') onChoose('r');   // torre
-      else if (k === 'a') onChoose('b');   // alfil
-      else if (k === 'c') onChoose('n');   // caballo
+      else if (k === 'd') onChoose('q');
+      else if (k === 't') onChoose('r');
+      else if (k === 'a') onChoose('b');
+      else if (k === 'c') onChoose('n');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onChoose, onCancel]);
   return <div className="promotion-overlay" role="dialog" aria-label="Elige la promoción del peón">
-    <p>ELIGE TU PROMOCIÓN</p>
+    <p>PROMOCIÓN</p>
     <div className="promotion-choices">{PROMOTION.map(([piece, glyph, name], i) =>
       <button key={piece} ref={i === 0 ? first : undefined} onClick={() => onChoose(piece)} aria-label={`Promocionar a ${name}`} title={`${name} (${name[0].toUpperCase()})`}>{glyph}</button>)}</div>
     <button className="promotion-cancel" onClick={onCancel}>Cancelar (Esc)</button>
   </div>;
 }
 
-/** Speaker icon (drawn, not an emoji: emoji differ per platform and are missing on some). */
 function SpeakerIcon({ muted }: { muted: boolean }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fillOpacity=".18" />
@@ -124,7 +145,6 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
   </svg>;
 }
 
-/** Padlock / camera-lock icon (CC-160): shows whether the board stays centred or orbits freely. */
 function LockIcon({ locked }: { locked: boolean }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor" fillOpacity={locked ? '.22' : '.08'} />
@@ -144,16 +164,16 @@ function Segmented<T extends string>({ label, value, options, onChange, disabled
   </div>;
 }
 
-const PIECE_STYLES: readonly (readonly [PieceStyle, string])[] = [['heroes', 'Personajes'], ['classic', 'Clásicas']];
-const SCENE_OPTIONS: readonly (readonly [SceneId, string])[] = SCENE_IDS.map(id => [id, SCENES[id].name] as const);
-const ARMY_OPTIONS: readonly (readonly [ArmyPackId, string])[] = ARMY_PACK_IDS.map(id => [id, ARMY_PACKS[id].name.replace('Reino ', '').replace('Mechas ', '')] as const);
+const PIECE_STYLES: readonly (readonly [PieceStyle, string])[] = [['heroes', '3D'], ['classic', 'Clásicas']];
+const SCENE_OPTIONS: readonly (readonly [SceneId, string])[] = SCENE_IDS.map(id => [id, SCENE_SHORT[id]] as const);
+const ARMY_OPTIONS: readonly (readonly [ArmyPackId, string])[] = ARMY_PACK_IDS.map(id => [id, ARMY_SHORT[id]] as const);
 
-const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', 'Completas'], ['quick', 'Rápidas'], ['off', 'Sin duelo']];
+const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', '1×'], ['quick', '2×'], ['off', 'Off']];
 const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
 
-function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return <label className="toggle">
-    <span><span className="setting-label">{label}</span>{hint && <small>{hint}</small>}</span>
+    <span><span className="setting-label">{label}</span></span>
     <input type="checkbox" role="switch" checked={value} onChange={e => onChange(e.target.checked)} />
     <i aria-hidden="true" />
   </label>;
@@ -161,7 +181,6 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
 
 const CAN_VIBRATE = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
-/** Settings (CC-020, CC-122), remembered in this browser. M toggles mute. */
 function SettingsPanel() {
   const battles = useSettings(s => s.battles);
   const quality = useSettings(s => s.quality);
@@ -175,7 +194,6 @@ function SettingsPanel() {
   const whiteArmy = useSettings(s => s.whiteArmy);
   const blackArmy = useSettings(s => s.blackArmy);
   const setSettings = useSettings(s => s.set);
-  // The figures cannot change while a duel is using them.
   const dueling = useGameStore(s => !!s.duel);
   const volume = useAudioSettings(s => s.volume);
   const muted = useAudioSettings(s => s.muted);
@@ -183,9 +201,8 @@ function SettingsPanel() {
   const toggleMute = useAudioSettings(s => s.toggleMute);
   return <details className="settings">
     <summary>AJUSTES</summary>
-    <Segmented label="Escenario" value={scene} options={SCENE_OPTIONS} onChange={v => setSettings({ scene: v })} hint={SCENES[scene].tagline} />
-    <Segmented label="Piezas" value={pieces} options={PIECE_STYLES} onChange={v => setSettings({ pieces: v })} disabled={dueling}
-      hint={pieces === 'classic' ? 'Piezas de madera sin animaciones: las capturas se resuelven en el tablero' : undefined} />
+    <Segmented label="Escenario" value={scene} options={SCENE_OPTIONS} onChange={v => setSettings({ scene: v })} />
+    <Segmented label="Piezas" value={pieces} options={PIECE_STYLES} onChange={v => setSettings({ pieces: v })} disabled={dueling} />
     {pieces === 'heroes' && <>
       <Segmented label="Ejército blanco" value={whiteArmy} options={ARMY_OPTIONS} disabled={dueling}
         onChange={v => { preloadPack(v); setSettings({ whiteArmy: v }); }} />
@@ -199,18 +216,17 @@ function SettingsPanel() {
       <div className="sound-row">
         <button className="sound-mute" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar el sonido' : 'Silenciar'} title="Silenciar (M)"><SpeakerIcon muted={muted} /></button>
         <input type="range" min={0} max={100} step={1} value={Math.round((muted ? 0 : volume) * 100)} onChange={e => setVolume(Number(e.target.value) / 100)} aria-label="Volumen" />
-        <span className="sound-level">{muted ? 'Mudo' : `${Math.round(volume * 100)} %`}</span>
+        <span className="sound-level">{muted ? 'Mudo' : `${Math.round(volume * 100)}%`}</span>
       </div>
     </div>
-    <Toggle label="Jugadas posibles" hint="Marca las casillas a las que puede ir la pieza elegida" value={hints} onChange={v => setSettings({ hints: v })} />
-    <Toggle label="Coordenadas" hint="Letras y números en el marco del tablero" value={coordinates} onChange={v => setSettings({ coordinates: v })} />
-    <Toggle label="Fijar cámara" hint="Mantiene el tablero centrado y evita giros accidentales al tocar" value={cameraLock} onChange={v => setSettings({ cameraLock: v })} />
-    <Toggle label="Girar el tablero" hint="Dos jugadores: la vista pasa al lado de quien mueve" value={rotate} onChange={v => setSettings({ rotate: v })} />
-    {CAN_VIBRATE && <Toggle label="Vibración" hint="En los golpes y los jaques" value={haptics} onChange={v => setSettings({ haptics: v })} />}
+    <Toggle label="Jugadas posibles" value={hints} onChange={v => setSettings({ hints: v })} />
+    <Toggle label="Coordenadas" value={coordinates} onChange={v => setSettings({ coordinates: v })} />
+    <Toggle label="Fijar cámara" value={cameraLock} onChange={v => setSettings({ cameraLock: v })} />
+    <Toggle label="Girar tablero" value={rotate} onChange={v => setSettings({ rotate: v })} />
+    {CAN_VIBRATE && <Toggle label="Vibración" value={haptics} onChange={v => setSettings({ haptics: v })} />}
   </details>;
 }
 
-/** Level of the CPU, adjustable mid-game. */
 function LevelControl({ level }: { level: number }) {
   const setLevel = useGameStore(s => s.setLevel);
   return <div className="level-control" role="group" aria-label="Nivel de la máquina">
@@ -220,10 +236,6 @@ function LevelControl({ level }: { level: number }) {
   </div>;
 }
 
-/**
- * Phone layout: one strip per army over the free space above and below the board (the far army on
- * top), with whose turn it is, who they are, optional chess clock and what they have taken.
- */
 function PlayerStrip({ color, where, turn, mode, thinking, taken, lead, clockMs }: { color: Color; where: 'top' | 'bottom'; turn: Color; mode: GameMode; thinking: boolean; taken: PieceSymbol[]; lead: number; clockMs: number | null }) {
   const me = useProfiles(activeProfile);
   const packId = useSettings(s => (color === 'w' ? s.whiteArmy : s.blackArmy));
@@ -233,19 +245,19 @@ function PlayerStrip({ color, where, turn, mode, thinking, taken, lead, clockMs 
   const low = clockMs !== null && clockMs > 0 && clockMs < 20_000;
   return <div className={`player-strip strip-${where}${active ? ' strip-active' : ''}`} aria-hidden="true">
     <span className={`status-dot ${color === 'w' ? 'status-ivory' : 'status-arcane'}${active && thinking ? ' status-thinking' : ''}`} style={{ background: faction.swatch }} />
-    <span className="strip-name">{faction.name}{who && <small>{who}</small>}</span>
+    <span className="strip-name">{faction.shortName}{who && <small>{who}</small>}</span>
     <span className="strip-taken">{taken.map((p, i) => <span key={i} className={`glyph glyph-${color === 'w' ? 'b' : 'w'}`}>{PIECE_GLYPH[p]}</span>)}{lead > 0 && <b>+{lead}</b>}</span>
     {clockMs !== null && <span className={`clock-pill${active ? ' clock-active' : ''}${low ? ' clock-low' : ''}`}>{formatClock(clockMs)}</span>}
   </div>;
 }
 
-const PUZZLE_GOAL = { 'mate-1': 'Juega el jaque mate en 1', 'mate-2': 'Encuentra el mate en 2 jugadas', tactic: 'Encuentra la jugada táctica ganadora' } as const;
+const PUZZLE_GOAL = { 'mate-1': 'Mate en 1', 'mate-2': 'Mate en 2', tactic: 'Jugada ganadora' } as const;
 
 const PHASE_HINT: Partial<Record<GamePhase, string>> = {
-  battling: 'La batalla está en curso. La posición se actualizará al terminar.',
-  promoting: 'Elige la pieza que reemplazará al peón.',
-  portaling: 'Portal activo: toca cualquier casilla iluminada para teletransportarte.',
-  resolving: 'El vencedor ocupa la casilla.',
+  battling: 'Duelo en curso…',
+  promoting: 'Elige promoción',
+  portaling: 'Toca una casilla iluminada',
+  resolving: 'Finalizando…',
 };
 
 export function GameUI() {
@@ -277,7 +289,6 @@ export function GameUI() {
   const canConclude = useGameStore(s => s.canConclude());
   const resign = useGameStore(s => s.resign);
   const agreeDraw = useGameStore(s => s.agreeDraw);
-  /** A confirmation on screen (CC-123), and a short notice (the CPU turning down a draw). */
   const [confirm, setConfirm] = useState<null | 'reset' | 'resign' | 'draw'>(null);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 3800); return () => clearTimeout(t); }, [notice]);
@@ -285,7 +296,6 @@ export function GameUI() {
   const setMenu = useUiStore(s => s.setMenu);
   const duelTitle = useUiStore(s => s.duelTitle);
   const theme = useTheme();
-  // A capture played on the board (battles off, classic pieces) is not a duel: no badge, no cinema layout.
   const staged = useSettings(battleModeOf) !== 'off';
   const battles = useSettings(s => s.battles);
   const piecesStyle = useSettings(s => s.pieces);
@@ -304,7 +314,6 @@ export function GameUI() {
   const game = useMemo(() => replayGame(history, startFen), [history, startFen]);
   const webgl = useMemo(hasWebGL, []);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
-  /** Phone layout: the panel is a bottom sheet over the board, closed by default. */
   const [sheet, setSheet] = useState(false);
   const muted = useAudioSettings(s => s.muted);
   const toggleMute = useAudioSettings(s => s.toggleMute);
@@ -316,7 +325,6 @@ export function GameUI() {
     const idx = PUZZLES.findIndex(p => p.id === puzzleDef.id);
     return PUZZLES[(idx + 1) % PUZZLES.length].id;
   }, [puzzleDef]);
-  // `/logout` signs out and goes on to `/login` (F11).
   const route = useRoute();
   const signOut = useProfiles(s => s.signOut);
   useEffect(() => { if (route === 'logout') { signOut(); navigate('login', true); } }, [route, signOut]);
@@ -333,14 +341,14 @@ export function GameUI() {
   }, [toggleMute, cancelPortal]);
 
   const turn = game.turn();
-  const you = mode.kind === 'cpu' ? (turn === mode.human ? ' · tú' : ' · la máquina') : '';
+  const you = mode.kind === 'cpu' ? (turn === mode.human ? ' · tú' : ' · IA') : '';
   const message = puzzleDef
-    ? (puzzle?.status === 'solved' ? '¡Desafío resuelto!' : puzzle?.status === 'wrong' ? 'Esa jugada no resuelve el reto. Intenta otra.' : PUZZLE_GOAL[puzzleDef.category])
-    : concluded ? 'Partida terminada.' : notice ? notice : game.isCheckmate() ? `Jaque mate · vence ${factionName(turn === 'w' ? 'b' : 'w')}`
-      : game.isDraw() ? 'Partida terminada en tablas'
-        : thinking ? `${factionName(turn)} medita su jugada…`
-          : game.isCheck() ? (cpuTurn ? '¡Jaque a la máquina!' : '¡Jaque!')
-            : cpuTurn ? 'Turno de la máquina.' : 'Selecciona una pieza para mover';
+    ? (puzzle?.status === 'solved' ? '¡Resuelto!' : puzzle?.status === 'wrong' ? 'Prueba otra jugada' : PUZZLE_GOAL[puzzleDef.category])
+    : concluded ? 'Partida terminada' : notice ? notice : game.isCheckmate() ? `Mate · ${factionShort(turn === 'w' ? 'b' : 'w')}`
+      : game.isDraw() ? 'Tablas'
+        : thinking ? `${factionShort(turn)} piensa…`
+          : game.isCheck() ? '¡Jaque!'
+            : cpuTurn ? 'Turno de la IA' : 'Tu turno';
   const undoable = history.length > 0 || !!duel || !!promotion || !!portal;
   const taken = useMemo(() => capturedBy(history, startFen), [history, startFen]);
   const material = (c: Color) => taken[c].reduce((sum, p) => sum + PIECE_VALUE[p], 0);
@@ -355,49 +363,58 @@ export function GameUI() {
   const offerDraw = () => {
     if (mode.kind !== 'cpu') { setConfirm('draw'); return; }
     if (cpuAcceptsDraw(history, mode.human === 'w' ? 'b' : 'w', mode.level)) agreeDraw();
-    else setNotice(`El ${LEVELS[mode.level].name} rechaza las tablas: aún cree que puede ganar.`);
+    else setNotice(`${LEVELS[mode.level].name} rechaza las tablas.`);
   };
   const other = factionName(turn === 'w' ? 'b' : 'w');
   const confirmation = confirm === 'reset'
-    ? <ConfirmDialog title="¿Empezar de nuevo?" text="Se perderá la partida en curso." confirm="Reiniciar" danger onConfirm={() => { setConfirm(null); reset(); }} onCancel={() => setConfirm(null)} />
+    ? <ConfirmDialog title="¿Reiniciar partida?" text="Se perderá la partida en curso." confirm="Reiniciar" danger onConfirm={() => { setConfirm(null); reset(); }} onCancel={() => setConfirm(null)} />
     : confirm === 'resign'
-      ? <ConfirmDialog title="¿Rendirse?" text={mode.kind === 'cpu' ? `La partida se dará por perdida ante el ${LEVELS[mode.level].name}.` : `${factionName(turn)} depondrá la corona y ${other} ganará la partida.`} confirm="Rendirse" danger onConfirm={() => { setConfirm(null); setSheet(false); resign(); }} onCancel={() => setConfirm(null)} />
+      ? <ConfirmDialog title="¿Rendirse?" text={mode.kind === 'cpu' ? `Derrota ante ${LEVELS[mode.level].name}.` : `${other} ganará la partida.`} confirm="Rendirse" danger onConfirm={() => { setConfirm(null); setSheet(false); resign(); }} onCancel={() => setConfirm(null)} />
       : confirm === 'draw'
-        ? <ConfirmDialog title={`${factionName(turn)} ofrece tablas`} text={`Pasa el dispositivo: ¿acepta ${other} acabar la partida en tablas?`} confirm="Aceptar tablas" cancel="Seguir jugando" onConfirm={() => { setConfirm(null); setSheet(false); agreeDraw(); }} onCancel={() => setConfirm(null)} />
+        ? <ConfirmDialog title="¿Aceptar tablas?" text={`${factionName(turn)} ofrece tablas a ${other}.`} confirm="Aceptar tablas" cancel="Seguir" onConfirm={() => { setConfirm(null); setSheet(false); agreeDraw(); }} onCancel={() => setConfirm(null)} />
         : null;
   const strip = (color: Color, where: 'top' | 'bottom') => <PlayerStrip color={color} where={where} turn={turn} mode={mode} thinking={thinking} taken={taken[color]} lead={color === 'w' ? lead : -lead} clockMs={showClocks ? clock[color] : null} />;
 
   return <main className="app-shell" data-theme={theme.id}>
     <header className="topbar">
       <div className="brand-lockup">
-        <BrandCrest size={42} className="brand-mark-svg" />
+        <BrandCrest size={40} className="brand-mark-svg" />
         <BrandWordmark variant="compact" />
       </div>
-      <div className="brand-desktop-sub"><span className="eyebrow">AJEDREZ DE FANTASÍA</span></div>
-      <button className="topbar-menu" onClick={() => setMenu(true)}>Menú</button>
+      <div className="topbar-actions">
+        <button className="topbar-icon-btn" onClick={() => setMenu(true, 'armory')} aria-label="Armería 3D" title="Armería 3D y escenarios">
+          <IconShield size={16} /><span>Armería</span>
+        </button>
+        <button className="topbar-menu" onClick={() => setMenu(true, 'main')} aria-label="Menú">
+          <IconMenu size={16} /><span>Menú</span>
+        </button>
+      </div>
     </header>
     <div className="game-layout">
       <div className={`board-area${duel && staged ? ' dueling' : ''}`}>
         <div className="board-header">
-          <span>{theme.boardTitle}{variant === 'portals' && !puzzle ? ' · ✦ PORTALES' : ''}</span>
-          <span>{puzzleDef ? `DESAFÍO · ${PUZZLE_CATEGORY_LABEL[puzzleDef.category].toUpperCase()}` : mode.kind === 'cpu' ? `CONTRA EL ${LEVELS[mode.level].name.toUpperCase()}` : 'DOS JUGADORES · POR TURNOS'}</span>
+          <span>{SCENES[theme.id].name.toUpperCase()}{variant === 'portals' && !puzzle ? ' · PORTALES' : ''}</span>
+          <span>{puzzleDef ? PUZZLE_CATEGORY_LABEL[puzzleDef.category].toUpperCase() : mode.kind === 'cpu' ? `IA · ${LEVELS[mode.level].name.toUpperCase()}` : '2 JUGADORES'}</span>
         </div>
         {webgl ? <SceneBoundary><ChessScene /></SceneBoundary> : <NoWebGL />}
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
-        {duel && staged && <div className="battle-badge">⚔ {duelTitle ?? 'Duelo'}</div>}
-        {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{factionName(turn)} medita</div>}
+        {duel && staged && <div className="battle-badge"><IconSwords size={14} /> {duelTitle ?? 'Duelo'}</div>}
+        {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{factionShort(turn)}</div>}
         {!cameraLock && !duel && !menu && (
           <div className="freelook-pill" role="status">
-            <span>Vista 3D libre</span>
-            <button onClick={() => setSettings({ cameraLock: true })}>Fijar tablero</button>
+            <span>Vista 3D</span>
+            <button onClick={() => setSettings({ cameraLock: true })}>Fijar</button>
           </div>
         )}
         {portal && phase === 'portaling' && (
           <div className="portal-banner" role="region" aria-label="Salto de portal">
-            <span><strong>✦ Portal en {portal.via.toUpperCase()}</strong><small>Toca cualquier casilla iluminada para saltar</small></span>
+            <span className="portal-banner-text">
+              <IconPortal size={18} />
+              <span><strong>Portal · {portal.via.toUpperCase()}</strong><small>Toca una casilla iluminada</small></span>
+            </span>
             <div className="portal-actions">
-              <button onClick={() => choosePortal(null)}>Quedarse aquí</button>
+              <button onClick={() => choosePortal(null)}>Quedarse</button>
               <button className="portal-cancel" onClick={cancelPortal}>Cancelar</button>
             </div>
           </div>
@@ -409,19 +426,19 @@ export function GameUI() {
               <strong>{puzzleDef.title}</strong>
               <small>
                 {puzzle.status === 'solved'
-                  ? '✓ ¡Desafío resuelto con precisión!'
+                  ? '¡Desafío resuelto!'
                   : puzzle.status === 'wrong'
-                    ? 'Esa jugada no es la solución. Prueba otra vez.'
-                    : puzzle.hintShown ? `💡 ${puzzleDef.hint}` : PUZZLE_GOAL[puzzleDef.category]}
+                    ? 'Intenta otra jugada'
+                    : puzzle.hintShown ? puzzleDef.hint : PUZZLE_GOAL[puzzleDef.category]}
               </small>
             </div>
             <div className="puzzle-banner-actions">
               {puzzle.status === 'solved' ? <>
-                {nextPuzzleId && <button className="puzzle-next" onClick={() => startPuzzle(nextPuzzleId)}>Siguiente →</button>}
-                <button onClick={() => setMenu(true)}>Menú</button>
+                {nextPuzzleId && <button className="puzzle-next" onClick={() => startPuzzle(nextPuzzleId)}><IconCheck size={14} /> Siguiente</button>}
+                <button onClick={() => setMenu(true, 'puzzles')}>Retos</button>
               </> : <>
-                <button onClick={revealPuzzleHint}>💡 Pista</button>
-                <button onClick={reset}>↺</button>
+                <button onClick={revealPuzzleHint}><IconLightbulb size={14} /> Pista</button>
+                <button onClick={reset} aria-label="Reiniciar reto" title="Reiniciar"><IconReset size={15} /></button>
               </>}
             </div>
           </div>
@@ -435,38 +452,39 @@ export function GameUI() {
             onNewGame={reset}
             onUndo={undo}
             onReplay={() => { setDismissed(ending); setReplayPly(0); }}
-            onMenu={() => setMenu(true)}
+            onMenu={() => setMenu(true, 'main')}
             onClose={() => setDismissed(ending)}
           />
         )}
         {promotion && <PromotionDialog onChoose={choosePromotion} onCancel={cancelPromotion} />}
         {confirmation}
         <div className={`camera-tools${cameraLock ? ' cam-is-locked' : ''}`} role="toolbar" aria-label="Cámara y sonido">
-          <button className="cam-zoom" onClick={() => camera.zoom(0.7)} disabled={!!duel || cameraLock} aria-label="Acercar la cámara" title="Acercar (+)">＋</button>
-          <button className="cam-zoom" onClick={() => camera.zoom(1.4)} disabled={!!duel || cameraLock} aria-label="Alejar la cámara" title="Alejar (−)">－</button>
-          <button className="cam-home" onClick={() => camera.home()} disabled={!!duel} aria-label="Volver a la vista del tablero" title="Vista del tablero (R)">⌂</button>
-          <button className="cam-lock" onClick={() => setSettings({ cameraLock: !cameraLock })} disabled={!!duel} aria-pressed={cameraLock} aria-label={cameraLock ? 'Desbloquear cámara libre' : 'Fijar cámara al tablero'} title={cameraLock ? 'Cámara fija (toca para girar libremente)' : 'Fijar cámara al tablero'}><LockIcon locked={cameraLock} /></button>
-          <button className="sound-toggle" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar el sonido' : 'Silenciar'} title="Sonido (M)"><SpeakerIcon muted={muted} /></button>
+          <button className="cam-zoom" onClick={() => camera.zoom(0.7)} disabled={!!duel || cameraLock} aria-label="Acercar" title="Acercar (+)"><IconZoomIn size={16} /></button>
+          <button className="cam-zoom" onClick={() => camera.zoom(1.4)} disabled={!!duel || cameraLock} aria-label="Alejar" title="Alejar (−)"><IconZoomOut size={16} /></button>
+          <button className="cam-home" onClick={() => camera.home()} disabled={!!duel} aria-label="Centrar tablero" title="Centrar (R)"><IconHome size={16} /></button>
+          <button className="cam-lock" onClick={() => setSettings({ cameraLock: !cameraLock })} disabled={!!duel} aria-pressed={cameraLock} aria-label={cameraLock ? 'Cámara libre' : 'Fijar cámara'} title={cameraLock ? 'Cámara fija' : 'Cámara libre'}><LockIcon locked={cameraLock} /></button>
+          <button className="sound-toggle" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar sonido' : 'Silenciar'} title="Sonido (M)"><SpeakerIcon muted={muted} /></button>
         </div>
-        <div className="board-footer"><span>PULSA UNA PIEZA Y DESPUÉS UNA CASILLA VÁLIDA</span><span className="camera-hint">{CAMERA_HINT}</span></div>
+        <div className="board-footer"><span className="camera-hint">{CAMERA_HINT}</span></div>
       </div>
       <aside className={`panel ${sheet ? 'sheet-open' : 'sheet-closed'}`} aria-label="Partida">
         <div className="sheet-peek">
           <div className={`status-dot ${turn === 'w' ? 'status-ivory' : 'status-arcane'}${thinking ? ' status-thinking' : ''}`} style={{ background: factionSwatch(turn) }}></div>
-          <div className="peek-text"><strong>{factionName(turn)}{you}</strong><small aria-live="polite">{PHASE_HINT[phase] ?? message}</small></div>
+          <div className="peek-text"><strong>{factionShort(turn)}{you}</strong><small aria-live="polite">{PHASE_HINT[phase] ?? message}</small></div>
           {duel && !duel.committed
-            ? <button className="peek-action peek-skip" onClick={() => finishBattle(duel.id)}>Saltar →</button>
+            ? <button className="peek-action peek-skip" onClick={() => finishBattle(duel.id)} aria-label="Saltar duelo"><IconSkip size={15} /></button>
             : <>
-                <button className="peek-action peek-speed" onClick={cycleBattles} disabled={piecesStyle === 'classic'} aria-label={`Velocidad de batallas: ${battleSpeedLabel}`} title="Velocidad de batallas">{battleSpeedLabel}</button>
-                <button className="peek-action" onClick={undo} disabled={!undoable} aria-label="Deshacer">↶</button>
+                <button className="peek-action peek-speed" onClick={cycleBattles} disabled={piecesStyle === 'classic'} aria-label={`Velocidad de batallas: ${battleSpeedLabel}`} title="Velocidad">{battleSpeedLabel}</button>
+                <button className="peek-action" onClick={undo} disabled={!undoable} aria-label="Deshacer"><IconUndo size={16} /></button>
               </>}
-          <button className="peek-toggle" onClick={() => setSheet(o => !o)} aria-expanded={sheet} aria-label={sheet ? 'Cerrar el panel' : 'Abrir el panel: historial, nivel y ajustes'}>
+          <button className="peek-toggle" onClick={() => setSheet(o => !o)} aria-expanded={sheet} aria-label={sheet ? 'Cerrar panel' : 'Abrir panel'}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={sheet ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} /></svg>
           </button>
         </div>
-        <span className="eyebrow">{puzzleDef ? 'DESAFÍO TÁCTICO' : 'SALA DE GUERRA'}</span>
-        <h2>{puzzleDef ? puzzleDef.title : 'El trono espera.'}</h2>
-        <p className="subtitle">{puzzleDef ? `${PUZZLE_CATEGORY_LABEL[puzzleDef.category]} · ${PUZZLE_GOAL[puzzleDef.category]}` : modeLabel(mode, variant, timeControl)}</p>
+        <div className="panel-head">
+          <span className="eyebrow">{puzzleDef ? 'RETO' : modeLabel(mode, variant, timeControl).toUpperCase()}</span>
+          {puzzleDef && <h2>{puzzleDef.title}</h2>}
+        </div>
         {!puzzleDef && mode.kind === 'cpu' && <LevelControl level={mode.level} />}
         {showClocks && (
           <div className="clock-grid" aria-label="Reloj de ajedrez">
@@ -484,26 +502,24 @@ export function GameUI() {
         )}
         <div className="turn-status">
           <div className={`status-dot ${turn === 'w' ? 'status-ivory' : 'status-arcane'}${thinking ? ' status-thinking' : ''}`} style={{ background: factionSwatch(turn) }}></div>
-          <div><small>TURNO ACTUAL</small><strong>{factionName(turn)}{you}</strong></div>
+          <div><small>{PHASE_HINT[phase] ?? message}</small><strong>{factionName(turn)}{you}</strong></div>
         </div>
         <MoveHistory history={history} startFen={startFen} />
-        <div className="hint" aria-live="polite">{PHASE_HINT[phase] ?? message}</div>
         <div className="button-row">
-          <button onClick={undo} disabled={!undoable}>↶ Deshacer</button>
-          <button onClick={askReset}>↺ Reiniciar</button>
+          <button onClick={undo} disabled={!undoable}><IconUndo size={15} /> Deshacer</button>
+          <button onClick={askReset}><IconReset size={15} /> Reiniciar</button>
         </div>
         {finishedMatch && replayPly === null && (
-          <button className="replay-trigger" onClick={() => { setSheet(false); setReplayPly(0); }}>▶ Ver repetición</button>
+          <button className="replay-trigger" onClick={() => { setSheet(false); setReplayPly(0); }}><IconPlay size={15} /> Repetición</button>
         )}
         {!puzzleDef && (
           <div className="conclude-row">
-            <button onClick={() => setConfirm('resign')} disabled={!canConclude || cpuTurn}>⚑ Rendirse</button>
-            <button onClick={offerDraw} disabled={!canConclude || cpuTurn}>½ Ofrecer tablas</button>
+            <button onClick={() => setConfirm('resign')} disabled={!canConclude || cpuTurn}><IconFlag size={14} /> Rendirse</button>
+            <button onClick={offerDraw} disabled={!canConclude || cpuTurn}><IconHandshake size={14} /> Pedir tablas</button>
           </div>
         )}
-        {duel && !duel.committed && <button className="skip" onClick={() => finishBattle(duel.id)}>Saltar animación →</button>}
+        {duel && !duel.committed && <button className="skip" onClick={() => finishBattle(duel.id)}><IconSkip size={15} /> Saltar</button>}
         <SettingsPanel />
-        <details className="notes"><summary>CÁMARA</summary><p>{TOUCH ? 'Gira con un dedo, pellizca para acercarte y arrastra con dos dedos para moverte. Doble toque sobre una pieza para verla de cerca.' : 'Arrastra para girar, rueda para acercarte al punto bajo el cursor y clic derecho para moverte. Doble clic sobre una pieza para verla de cerca. Teclado: flechas, + y −, F (pieza seleccionada), R (vista del tablero) y M (sonido).'}</p></details>
       </aside>
     </div>
     {route !== 'game' ? <ProfileScreen /> : menu && <StartMenu />}

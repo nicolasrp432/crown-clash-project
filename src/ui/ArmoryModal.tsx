@@ -7,9 +7,10 @@ import { ARMY_PACK_IDS, ARMY_PACKS, UPCOMING_PACKS, assetFor, factionOf } from '
 import type { ArmyPackId } from '../packs/types';
 import { CharacterErrorBoundary, CharacterModel, preloadPack } from '../scene/characters/CharacterModel';
 import { PieceFigure } from '../scene/PieceFigure';
-import { SCENE_IDS, SCENES } from '../scene/themes';
+import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
 import { useSettings } from '../settings';
 import { hasWebGL } from './LoadingScreen';
+import { IconCastle, IconCheck, IconColumns, IconFlame, IconOrbit, SceneIcon } from './Icons';
 
 const PREVIEW_PIECES: readonly (readonly [PieceSymbol, string, string])[] = [
   ['k', '♚', 'Rey'],
@@ -19,6 +20,20 @@ const PREVIEW_PIECES: readonly (readonly [PieceSymbol, string, string])[] = [
   ['b', '♝', 'Alfil'],
   ['p', '♟', 'Peón'],
 ];
+
+const SCENE_SHORT: Record<SceneId, string> = {
+  reino: 'Reino',
+  orbital: 'Orbital',
+  cripta: 'Cripta',
+  santuario: 'Santuario',
+};
+
+function PackIcon({ id }: { id: ArmyPackId }) {
+  if (id === 'orbital') return <IconOrbit size={14} />;
+  if (id === 'infernal') return <IconFlame size={14} />;
+  if (id === 'monumental') return <IconColumns size={14} />;
+  return <IconCastle size={14} />;
+}
 
 function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: Color; piece: PieceSymbol }) {
   const group = useRef<Group>(null);
@@ -30,7 +45,6 @@ function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: 
   });
   return (
     <group position={[0, -0.56, 0]}>
-      {/* Pedestal glow ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
         <ringGeometry args={[0.38, 0.46, 32]} />
         <meshBasicMaterial color={faction.arcaneLight} transparent opacity={0.65} />
@@ -53,8 +67,8 @@ function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: 
 }
 
 /**
- * 3D Armory view (CC-201): Mix & Match White Army, Black Army and Arena, with a live
- * rotating 3D miniature turntable preview and roadmap slots for upcoming packs.
+ * 3D Armory view (CC-201, CC-212, CC-213): Mix & Match across 4 full 6-piece 3D armies
+ * and 4 arenas with a live rotating 3D miniature turntable preview.
  */
 export function ArmoryPage({ onBack }: { onBack: () => void }) {
   const whiteArmy = useSettings(s => s.whiteArmy);
@@ -104,7 +118,7 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
             </Canvas>
           ) : <div className="armory-no-webgl">{activeFaction.name}</div>}
           <div className="armory-stage-badge">
-            <span className="armory-tag">{activePack.styleTag}</span>
+            <PackIcon id={activePackId} />
             <strong>{activeFaction.name}</strong>
           </div>
           <div className="armory-piece-bar" role="group" aria-label="Inspeccionar pieza">
@@ -139,41 +153,37 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
                     <i style={{ background: p.factions.w.swatch }} />
                     <i style={{ background: p.factions.b.swatch }} />
                   </span>
-                  <span className="armory-tag">{p.styleTag}</span>
+                  <span className="armory-tag"><PackIcon id={id} /> {p.styleTag}</span>
                 </div>
                 <strong>{p.name}</strong>
-                <small>{f.name} · {p.tagline}</small>
+                <small>{f.name}</small>
               </button>
               <button className="armory-pack-both" onClick={() => equipBoth(id)} title={`Usar ${p.name} en ambos bandos`}>
-                Ambos bandos
+                Ambos
               </button>
             </div>
           );
         })}
       </div>
 
-      <div className="armory-row">
-        <div className="menu-style-group">
-          <span className="menu-style-label">ESCENARIO</span>
-          <div className="segmented">
-            {SCENE_IDS.map(id => (
-              <button key={id} aria-pressed={scene === id} onClick={() => setSettings({ scene: id })}>
-                <i className={`swatch swatch-${id}`} aria-hidden="true" />{SCENES[id].name}
-              </button>
-            ))}
-          </div>
+      <div className="armory-arenas">
+        <div className="arena-chips" role="group" aria-label="Escenario">
+          {SCENE_IDS.map(id => (
+            <button key={id} className="arena-chip" aria-pressed={scene === id} onClick={() => setSettings({ scene: id })} title={SCENES[id].name}>
+              <i className={`swatch swatch-${id}`} aria-hidden="true" />
+              <SceneIcon id={id} size={14} />
+              <span>{SCENE_SHORT[id]}</span>
+            </button>
+          ))}
         </div>
-        <div className="menu-style-group">
-          <span className="menu-style-label">MODO DE PIEZAS</span>
-          <div className="segmented">
-            <button aria-pressed={pieces === 'heroes'} onClick={() => setSettings({ pieces: 'heroes' })}>Ejércitos 3D</button>
-            <button aria-pressed={pieces === 'classic'} onClick={() => setSettings({ pieces: 'classic' })}>Clásicas</button>
-          </div>
+        <div className="segmented compact-seg" role="group" aria-label="Modo de piezas">
+          <button aria-pressed={pieces === 'heroes'} onClick={() => setSettings({ pieces: 'heroes' })}>Ejércitos 3D</button>
+          <button aria-pressed={pieces === 'classic'} onClick={() => setSettings({ pieces: 'classic' })}>Clásicas</button>
         </div>
       </div>
 
       <div className="armory-upcoming">
-        <span className="menu-style-label">PRÓXIMOS EJÉRCITOS MODULARES</span>
+        <span className="menu-style-label">PRÓXIMAMENTE</span>
         <div className="armory-upcoming-grid">
           {UPCOMING_PACKS.map(u => (
             <div key={u.id} className="armory-upcoming-item">
@@ -181,17 +191,14 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
                 <i style={{ background: u.swatch[0] }} />
                 <i style={{ background: u.swatch[1] }} />
               </span>
-              <div>
-                <strong>{u.name} <em>{u.styleTag}</em></strong>
-                <small>{u.tagline}</small>
-              </div>
+              <strong>{u.name} <em>{u.styleTag}</em></strong>
             </div>
           ))}
         </div>
       </div>
 
       <div className="menu-actions">
-        <button className="menu-start" onClick={onBack}>✓ Listo para jugar</button>
+        <button className="menu-start" onClick={onBack}><IconCheck size={15} /> Listo</button>
       </div>
     </div>
   );

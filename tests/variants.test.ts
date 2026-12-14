@@ -24,7 +24,7 @@ describe('duel variants (CC-110)', () => {
   it('never repeats the previous variant of the same piece type', () => {
     const captures: CaptureFacts[] = [];
     const squares = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    for (let ply = 0; ply < 60; ply++) captures.push(cap(ply, (['p', 'b', 'n', 'r', 'q', 'k'] as const)[ply % 6], `${squares[ply % 8]}2`, `${squares[(ply * 3) % 8]}${(ply % 6) + 2}`));
+    for (let ply = 0; ply < 120; ply++) captures.push(cap(ply, (['p', 'b', 'n', 'r', 'q', 'k'] as const)[ply % 6], `${squares[ply % 8]}2`, `${squares[(ply * 3) % 8]}${(ply % 6) + 2}`));
     const lastOf = new Map<string, string>();
     const seen = new Map<string, Set<string>>();
     captures.forEach((c, i) => {
@@ -77,5 +77,19 @@ describe('duel variants (CC-110)', () => {
     expect(clashStyleFor(variantById('strike'), 'r')).toBe('brace');
     expect(clashStyleFor(variantById('spell-clash'), 'b')).toBe('beam-lock');
     expect(clashStyleFor(variantById('ambush'), 'p')).toBeUndefined();
+  });
+
+  it('gives Pawn, Queen, King and Knight true 2-way struggle exchanges (CC-210)', () => {
+    for (const [piece, family] of [['p', 'light-melee'], ['k', 'light-melee'], ['q', 'queen-finisher'], ['n', 'mounted-charge']] as const) {
+      const pool = variantsOf(family, piece);
+      expect(pool.length).toBeGreaterThanOrEqual(4);
+      const exchanges = new Set(pool.map(v => v.exchange).filter(Boolean));
+      expect(exchanges.has('counter')).toBe(true);
+      expect(exchanges.has('flank') || exchanges.has('vault')).toBe(true);
+    }
+    expect(variantById('pawn-vault').exchange).toBe('vault');
+    expect(variantById('queen-phantom').exchange).toBe('flank');
+    expect(variantById('knight-vault').exchange).toBe('vault');
+    expect(variantById('royal-clash').exchange).toBe('counter');
   });
 });

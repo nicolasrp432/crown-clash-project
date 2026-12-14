@@ -78,6 +78,9 @@ describe('settings and captures (CC-020)', () => {
     expect(parseSettings('{"hints":false,"rotate":true,"haptics":"yes"}')).toMatchObject({ hints: false, rotate: true, haptics: true, coordinates: true, cameraLock: false });
     expect(parseSettings('{"cameraLock":true}')).toMatchObject({ cameraLock: true });
     expect(parseSettings('{"battles":"fast","quality":"ultra"}')).toEqual(defaultSettings(false));
+    expect(parseSettings('{"scene":"cripta"}').scene).toBe('cripta');
+    expect(parseSettings('{"scene":"santuario"}').scene).toBe('santuario');
+    expect(parseSettings('{"scene":"orbital"}').scene).toBe('orbital');
     expect(defaultSettings(true).quality).toBe('balanced');
     expect(defaultSettings(true).cameraLock).toBe(true);
     expect(defaultSettings(false).cameraLock).toBe(false);

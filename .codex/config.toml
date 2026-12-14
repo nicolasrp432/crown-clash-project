@@ -1,0 +1,9 @@
+[mcp_servers.blender]
+command = "uvx"
+args = ["mcp-for-blender"]
+
+[mcp_servers.blender.env]
+BLENDER_HOST = "localhost"
+BLENDER_PORT = "9876"
+BLENDER_MCP_SAFE_MODE = "1"
+DISABLE_TELEMETRY = "true"

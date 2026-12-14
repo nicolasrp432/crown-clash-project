@@ -613,4 +613,29 @@ Próxima acción:
   - `npm run typecheck` OK; `npm test` **119/119** (18 ficheros, incluido `tests/packs.test.ts`); `npm run build` OK (`index` 250 kB, chunks separados).
   - `npm run qa -- phaseE`: Armería 3D con Titán Soberano girando, Estación Orbital con 32 Mechas (`247` draw calls), tablero Mix & Match (`Reino de Marfil vs Legión Ónix`) y duelo real `e4 d5 exd5` (`misplaced: []`, `0` errores de consola). Capturas revisadas en `qa-shots/phaseE-armory.png`, `phaseE-orbital-arena.png`, `phaseE-mixmatch.png` y `phaseE-mixmatch-duel.png`.
 - **No verificado:** prueba en móvil físico real con dos packs distintos cargados simultáneamente (12 GLB en memoria) y selector futuro de tono de combate (Épico vs Humorístico).
-- **Siguiente paso:** probar el producto base completo en tu dispositivo móvil/escritorio, decidir si crear el siguiente pack (p. ej. **Esqueletos en Llamas** o **Piedra Monumental**) o preparar despliegue/repositorio remoto.
+- **Siguiente paso:** **Fase F (`CC-210..CC-213`)** — duelos en 3 tiempos reales, 2 nuevos escenarios, 2 nuevos ejércitos 3D completos y rediseño visual icon-first.
+
+## Fase F: duelos de ida y vuelta, 4 escenarios, 4 ejércitos 3D y UI icon-first (CC-210..213, 2026-12-14)
+
+- **Duelos de lucha real en 3 tiempos (`CC-210`, `src/combat/variants.ts`, `src/combat/BattleDirector.tsx`, `src/audio/cues.ts`, `tests/variants.test.ts`):**
+  - Añadido `ExchangeStyle = 'clash' | 'counter' | 'flank' | 'vault'` y ampliado el catálogo de **20 → 28 variantes** con variedad real en **Peón (7), Dama (6), Rey (6) y Caballo (5)**:
+    - `counter`: 3 tiempos reales — el atacante tantea y el defensor bloquea (`Block` + chispas + `parry`) → el defensor contraataca (`Attack` + avance) y el atacante para (`Block` + micro Hit-Stop 32 ms + chispas + 2.º `parry`) → golpe de gracia final.
+    - `flank`: el defensor lanza un corte ofensivo mientras el atacante esquiva en arco lateral (`queen-phantom`, `knight-feint`, `duel-riposte`, `giant-slayer`) y remata por el flanco.
+    - `vault`: el defensor barre por abajo mientras el atacante salta por encima (`pawn-vault`, `queen-vault`, `knight-vault`) y cae en picado con el remate.
+- **2 nuevos escenarios 3D (`CC-211`, `src/scene/textures.ts`, `src/scene/themes.ts`, `src/scene/Board.tsx`, `src/scene/Decor.tsx`, `src/style.css`):**
+  - **Cripta Volcánica (`cripta`):** tablero de obsidiana y basalto con vetas emisivas de lava fundida, 4 braseros de magma, espiras de basalto, tormenta de ascuas carmesí y paleta UI `[data-theme="cripta"]`.
+  - **Santuario de Mármol (`santuario`):** tablero de mármol Carrara y malaquita esmeralda con vetas doradas, columnas estriadas bajo luz lunar, 16 velas flotantes encantadas (enmarcando los flancos y el fondo sin obstruir el tablero) y paleta UI `[data-theme="santuario"]`.
+- **2 nuevos ejércitos 3D completos en Blender (`CC-212`, `tools/blender/packs/infernal/*.py`, `tools/blender/packs/monumental/*.py`, `public/models/{infernal,monumental}/*.glb`, `src/packs/types.ts`, `src/packs/registry.ts`, `src/scene/characters/CharacterModel.tsx`):**
+  - **Legión Infernal (`infernal`, *Esqueletos en Llamas*):** `Legión Brasa` (hueso + fuego naranja `#ff6e24`) vs `Horda Espectral` (ceniza + fuego espectral cian `#38e8ff`), con parpadeo vivo `emissive-fire` en `CharacterModel.tsx` (respetando `prefersReducedMotion`). 6 piezas validadas (`2.984–4.028` tris, `281–375 KiB`, `assets:validate` OK). Rendimiento con 32 esqueletos en Cripta Volcánica: **`246` draw calls / `116.940` triángulos**.
+  - **Piedra Monumental (`monumental`, inspirado en *Wizard's Chess*):** `Mármol Blanco` (alabastro + bronce + runas doradas) vs `Basalto Negro` (basalto + plata + runas esmeralda), sombreado mate esculpido `monumental-stone`. 6 piezas validadas (`2.268–3.866` tris, `245–349 KiB`, `assets:validate` OK). Rendimiento con 32 estatuas en Santuario de Mármol: **`226` draw calls / `88.060` triángulos**.
+- **Rediseño UI/UX icon-first y de bajo texto (`CC-213`, `src/ui/Icons.tsx`, `src/ui/uiStore.ts`, `src/ui/StartMenu.tsx`, `src/ui/ArmoryModal.tsx`, `src/ui/GameUI.tsx`, `src/ui/ReplayBar.tsx`, `src/style.css`):**
+  - Librería SVG coherente 24×24 (`src/ui/Icons.tsx`, cero emojis) en toda la interfaz, barra superior con acceso directo de 1 toque a **Armería**, menú hub de 3 pestañas (`Jugar` · `Armería` · `Retos`), tarjetas visuales 2-col de modo de juego, barra compacta de reglas/reloj, selector visual de 4 escenarios, cuadrícula 2×2 de los 4 ejércitos en Armería y scrollbars oscuros sutiles.
+- **Verificado:**
+  - `npm run blender:build -- --pack infernal all` + `--pack monumental all` y `npm run assets:validate`: **12/12 GLB OK**.
+  - `npm run typecheck` OK; `npm test` **120/120** (18 ficheros, incluidos tests de intercambios 2-way `counter`/`flank`/`vault`, 4 packs × 6 piezas y 4 escenarios); `npm run build` OK (`1,71 s`).
+  - `npm run qa -- phaseF`: capturas revisadas en `qa-shots/phaseF-menu-hub.png`, `phaseF-armory4.png`, `phaseF-cripta-infernal.png` (`246` calls), `phaseF-santuario-monumental.png` (`226` calls) y `phaseF-duel.png` (duelo Mix & Match `Legión Brasa` vs `Basalto Negro`, `misplaced: []`, `0` errores).
+  - `npm run qa -- audio`: sincronía de golpe `0,2–0,5 ms` y doble `parry` verificado en peón (`swing@-1183 parry@-1050 swing@-716 parry@-583 swing@-166 clash@1`).
+  - `npm run qa -- phone --mobile`: `y=0`, `doc=844=inner`, `cam drift pos=0.000 tgt=0.000` en 6 jugadas/capturas; revisadas `m-phone-start.png` y `m-phone-sheet-open.png`.
+  - `npm run qa -- variants --variant strike,hammer --undo`: `misplaced: '—'`.
+- **No verificado:** prueba en teléfono físico real (Android/iOS), publicación en producción (`git push`) pendiente de tu confirmación.
+- **Siguiente paso:** revisar la nueva experiencia en local o confirmar si quieres hacer `git push` para actualizar producción, y decidir el próximo ejército modular (*Guerreros Anime*, *Héroes Cómic* o *Horda Zombi*).

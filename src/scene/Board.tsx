@@ -52,8 +52,8 @@ function useSharedTextures(flip: boolean, labels: boolean, kind: SceneTheme['boa
   const markers = useMemo(() => ({ glow: createGlowTexture(), ring: createRingTexture() }), []);
   const surface = useMemo(() => {
     if (kind === 'deck') { const t = createOrbitalBoardTextures(); return { map: t.map, bump: null, emissive: t.emissive }; }
-    const t = createBoardTextures();
-    return { map: t.map, bump: t.bump, emissive: null };
+    const t = createBoardTextures(1024, kind);
+    return { map: t.map, bump: t.bump, emissive: t.emissive };
   }, [kind]);
   // Coordinates use Cinzel (stone) or DM Sans (deck); build the frame once the webfont is ready.
   const makeFrame = () => (kind === 'deck'

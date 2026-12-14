@@ -6,10 +6,9 @@ import { clipMarker, framingFor, impactTime } from '../src/scene/characters/regi
 const ALL_PIECES = ['p', 'k', 'q', 'b', 'n', 'r'] as const;
 
 describe('Modular ArmyPack registry & Mix-and-Match (CC-200..202)', () => {
-  it('registers medieval and orbital packs with all 6 validated character manifests', () => {
-    expect(ARMY_PACK_IDS).toContain('medieval');
-    expect(ARMY_PACK_IDS).toContain('orbital');
-    expect(UPCOMING_PACKS.length).toBeGreaterThanOrEqual(4);
+  it('registers all 4 playable packs (medieval, orbital, infernal, monumental) with 6 validated character manifests each', () => {
+    expect(ARMY_PACK_IDS).toEqual(['medieval', 'orbital', 'infernal', 'monumental']);
+    expect(UPCOMING_PACKS.length).toBeGreaterThanOrEqual(3);
 
     for (const id of ARMY_PACK_IDS) {
       const pack = armyPack(id);
@@ -40,20 +39,24 @@ describe('Modular ArmyPack registry & Mix-and-Match (CC-200..202)', () => {
     expect(base.whiteArmy).toBe('medieval');
     expect(base.blackArmy).toBe('medieval');
 
-    const mixed = parseSettings(JSON.stringify({ whiteArmy: 'medieval', blackArmy: 'orbital' }), base);
-    expect(mixed.whiteArmy).toBe('medieval');
-    expect(mixed.blackArmy).toBe('orbital');
-    expect(armyIdFor('w', mixed)).toBe('medieval');
-    expect(armyIdFor('b', mixed)).toBe('orbital');
-    expect(factionNameFor('w', mixed)).toBe('Reino de Marfil');
-    expect(factionNameFor('b', mixed)).toBe('Legión Ónix');
+    const mixed = parseSettings(JSON.stringify({ whiteArmy: 'infernal', blackArmy: 'monumental' }), base);
+    expect(mixed.whiteArmy).toBe('infernal');
+    expect(mixed.blackArmy).toBe('monumental');
+    expect(armyIdFor('w', mixed)).toBe('infernal');
+    expect(armyIdFor('b', mixed)).toBe('monumental');
+    expect(factionNameFor('w', mixed)).toBe('Legión Brasa');
+    expect(factionNameFor('b', mixed)).toBe('Basalto Negro');
     expect(factionOf('orbital', 'w').name).toBe('Vanguardia Solar');
+    expect(factionOf('infernal', 'b').name).toBe('Horda Espectral');
+    expect(factionOf('monumental', 'w').name).toBe('Mármol Blanco');
 
     // Invalid pack ids fall back safely to default.
     const corrupt = parseSettings(JSON.stringify({ whiteArmy: 'unknown-pack', blackArmy: 123 }), base);
     expect(corrupt.whiteArmy).toBe('medieval');
     expect(corrupt.blackArmy).toBe('medieval');
     expect(isArmyPackId('orbital')).toBe(true);
+    expect(isArmyPackId('infernal')).toBe(true);
+    expect(isArmyPackId('monumental')).toBe(true);
     expect(isArmyPackId('unknown')).toBe(false);
     expect(Object.keys(ARMY_PACKS)).toEqual([...ARMY_PACK_IDS]);
   });

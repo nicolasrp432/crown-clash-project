@@ -30,12 +30,15 @@ export type DuelTimes = {
   strike?: number;
   /** Beat-1 clash/parry moment before the decisive blow (Phase B, CC-171). */
   clash?: number;
+  /** Beat-2 defender counter-attack parry moment (CC-210). */
+  counter?: number;
 };
 
-/** What the staging variant (F9 + Phase B) changes in the sound plan. */
+/** What the staging variant (F9 + Phase B + CC-210) changes in the sound plan. */
 export type DuelFlavour = {
   spell?: 'bolt' | 'beam' | 'runes' | 'quake' | 'boulder';
   clash?: 'parry' | 'ward' | 'brace' | 'beam-lock';
+  exchange?: 'clash' | 'counter' | 'flank' | 'vault';
   hop?: boolean;
   through?: boolean;
   spin?: boolean;
@@ -102,14 +105,21 @@ export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: 
   if (v.hop) { add(t.lungeStart, 'leap', 'attacker'); add(t.impact + 0.02, 'land', 'attacker'); }
   if (v.spin) add(t.lungeStart + 0.05, 'dash', 'attacker');
   if (v.through) add(t.impact + 0.05, 'gallop', 'attacker', { duration: 0.4 }, 0.8);
-  // Beat-1 defensive struggle (parry/ward/brace/beam-lock) sounds before the lethal impact.
+  // Beat-1 & Beat-2 back-and-forth struggle sounds (CC-171, CC-210).
   if (t.clash !== undefined && v.clash) {
-    if (v.clash === 'ward' || v.clash === 'beam-lock') {
+    if (v.exchange === 'flank' || v.exchange === 'vault') {
+      add(Math.max(0, t.clash - 0.12), 'swing', 'defender', undefined, 0.78);
+      add(t.clash, v.exchange === 'vault' ? 'leap' : 'dash', 'attacker', undefined, 0.85);
+    } else if (v.clash === 'ward' || v.clash === 'beam-lock') {
       add(t.clash, 'ward', 'defender', { color: defender.color }, 0.9);
     } else {
       add(Math.max(0, t.clash - 0.13), 'swing', 'attacker', undefined, 0.72);
       add(t.clash, 'parry', 'impact', { weight: v.clash === 'brace' ? 1.5 : 0.9 }, 0.88);
     }
+  }
+  if (t.counter !== undefined && v.exchange === 'counter') {
+    add(Math.max(0, t.counter - 0.13), 'swing', 'defender', undefined, 0.8);
+    add(t.counter, 'parry', 'impact', { weight: WEIGHT[attacker.type] }, 0.92);
   }
   const weight = WEIGHT[defender.type];
   add(t.impact, 'hurt', 'defender', { weight }, family === 'arcane' ? 0.6 : 1);
