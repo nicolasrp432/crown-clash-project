@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 
-export type MenuTab = 'main' | 'armory' | 'puzzles';
+export type MenuTab = 'main' | 'armory' | 'puzzles' | 'profile';
 
 type UiState = {
   /** The start menu is open. */
   menu: boolean;
-  /** Which top-level tab opens when the menu is opened (Jugar / Armería / Retos). */
+  /** Which top-level tab opens when the menu is opened (Jugar / Armería / Retos / Perfil). */
   menuTab: MenuTab;
   setMenu: (open: boolean, tab?: MenuTab) => void;
   /** Name of the staging the running duel plays (F9), for the badge; null between duels. */

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, Quaternion, Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshBasicMaterial, Quaternion, Vector3,
   type Group, type Object3D, type Sprite, type SpriteMaterial,
 } from 'three';
 import { createCrackTexture, createGlowTexture, createRingTexture, createRuneTexture, createShaftTexture } from '../../scene/textures';
@@ -43,14 +43,47 @@ export type BattleFxApi = {
   ward: (at: Vector3, color: string, duration?: number) => void;
   /** Phase B (CC-171) — dual-colour steel/magic spark shower at the parry clash point. */
   clashBurst: (at: Vector3, colorA: string, colorB: string) => void;
+  /** Phase G (CC-223) — glowing 3D crescent blade-slash arc sweeping through the strike zone. */
+  slashArc: (at: Vector3, heading: number, color: string, tilt?: number) => void;
+  /** Phase G (CC-223) — high-energy additive shockwave ring expanding across the board. */
+  shockwave: (at: Vector3, color: string, scale?: number) => void;
+  /** Phase G (CC-223) — pack-aware defeat shatter burst (stone shards, fire ash, plasma derez, steel). */
+  shatter: (at: Vector3, tone: 'steel' | 'plasma' | 'fire' | 'stone' | 'toxic', color: string) => void;
 };
 
 /** The mounted FX, for scenes outside a duel (the promotion's transformation). */
 export const sceneFx: { current: BattleFxApi | null } = { current: null };
 
-const POOL = 60;
+const POOL = 84;
 const TRAIL_SAMPLES = 14;
 const now = () => performance.now() / 1000;
+
+function createSlashTexture(size = 256): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const half = size / 2;
+  ctx.clearRect(0, 0, size, size);
+  // Sweeping tapered crescent blade flash (bright white core + soft energy outer halo).
+  for (let i = 0; i < 42; i++) {
+    const t = i / 41;
+    const a0 = -Math.PI * 0.65 + t * Math.PI * 1.25;
+    const a1 = a0 + 0.12;
+    const taper = Math.sin(t * Math.PI);
+    const width = (4 + 26 * taper) * (size / 256);
+    const r = half * (0.64 + 0.08 * taper);
+    ctx.strokeStyle = `rgba(255,255,255,${0.28 * taper})`;
+    ctx.lineWidth = width * 2.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(half, half, r, a0, a1); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${0.92 * taper})`;
+    ctx.lineWidth = width * 0.65;
+    ctx.beginPath(); ctx.arc(half, half, r, a0, a1); ctx.stroke();
+  }
+  const tex = new CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
 
 type Particle = { sprite: Sprite | null; born: number; life: number; p0: Vector3; v: Vector3; g: number; s0: number; s1: number };
 
@@ -78,10 +111,11 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
   const runeTex = useMemo(() => createRuneTexture(512), []);
   const crackTex = useMemo(() => createCrackTexture(512, 64), []);
   const shaftTex = useMemo(() => createShaftTexture(64, 256), []);
+  const slashTex = useMemo(() => createSlashTexture(256), []);
   useEffect(() => () => {
-    glow.dispose(); ringTex.dispose(); runeTex.dispose(); crackTex.dispose(); shaftTex.dispose();
+    glow.dispose(); ringTex.dispose(); runeTex.dispose(); crackTex.dispose(); shaftTex.dispose(); slashTex.dispose();
     trails.forEach(t => { t.geometry.dispose(); (t.material as MeshBasicMaterial).dispose(); });
-  }, [glow, ringTex, trails]);
+  }, [glow, ringTex, slashTex, trails]);
 
   // Every FX material is hidden until the first duel, so its shader would compile mid-fight (a visible
   // hitch on the first capture). Compile them all once, up front, while nothing is on screen.
@@ -120,6 +154,10 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
   const wardShell = useRef<Mesh>(null);
   const wardWire = useRef<Mesh>(null);
   const wardState = useRef({ born: -1, duration: 0.45 });
+  const slashRef = useRef<Mesh>(null);
+  const slashState = useRef({ born: -1, heading: 0, tilt: 0.25 });
+  const shockRef = useRef<Mesh>(null);
+  const shockState = useRef({ born: -1, scale: 1.9 });
   const trailState = useRef({ active: false, stoppedAt: -1, segments: [] as { bone: Object3D; from: number; to: number }[], samples: [[], []] as Vector3[][][], color: new Color(), strength: 0.5 });
 
   const spawn = (at: Vector3, count: number, make: (p: Particle, i: number) => void, color: string) => {
@@ -245,6 +283,56 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
       crackState.current = { born: now(), duration: Math.max(0.1, duration), from: from.clone().setY(0.163), to: to.clone().setY(0.163), lastPuff: 0, color };
       const c = crack.current;
       if (c) (c.material as MeshBasicMaterial).color.set(color);
+    },
+    slashArc(at, heading, color, tilt = 0.28) {
+      slashState.current = { born: now(), heading, tilt };
+      const s = slashRef.current;
+      if (!s) return;
+      s.position.copy(at);
+      (s.material as MeshBasicMaterial).color.set(color);
+    },
+    shockwave(at, color, scale = 1.9) {
+      shockState.current = { born: now(), scale };
+      const sw = shockRef.current;
+      if (!sw) return;
+      sw.position.set(at.x, 0.172, at.z);
+      (sw.material as MeshBasicMaterial).color.set(color);
+    },
+    shatter(at, tone, color) {
+      if (tone === 'stone') {
+        spawn(at, 22, p => {
+          const a = Math.random() * Math.PI * 2, sp = 0.9 + Math.random() * 1.9;
+          p.p0.set(at.x + Math.cos(a) * 0.12, at.y + 0.1 + Math.random() * 0.55, at.z + Math.sin(a) * 0.12);
+          p.v.set(Math.cos(a) * sp, 1.3 + Math.random() * 2.0, Math.sin(a) * sp);
+          p.g = 6.8; p.life = 0.65 + Math.random() * 0.35; p.s0 = 0.12; p.s1 = 0.04;
+        }, '#cfc6b8');
+        spawn(at, 10, p => {
+          const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 1.1;
+          p.v.set(Math.cos(a) * sp, 0.8 + Math.random() * 1.4, Math.sin(a) * sp);
+          p.g = -0.35; p.life = 0.85; p.s0 = 0.09; p.s1 = 0.01;
+        }, color);
+      } else if (tone === 'fire') {
+        spawn(at, 24, p => {
+          const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.5;
+          p.p0.set(at.x + Math.cos(a) * 0.14, at.y + 0.05 + Math.random() * 0.5, at.z + Math.sin(a) * 0.14);
+          p.v.set(Math.cos(a) * sp, 1.2 + Math.random() * 1.9, Math.sin(a) * sp);
+          p.g = -0.8; p.life = 0.7 + Math.random() * 0.45; p.s0 = 0.13; p.s1 = 0.01;
+        }, color);
+      } else if (tone === 'plasma') {
+        spawn(at, 22, p => {
+          const a = Math.random() * Math.PI * 2, sp = 1.2 + Math.random() * 2.0;
+          p.p0.set(at.x + Math.cos(a) * 0.1, at.y + 0.15 + Math.random() * 0.55, at.z + Math.sin(a) * 0.1);
+          p.v.set(Math.cos(a) * sp, 0.4 + Math.random() * 1.6, Math.sin(a) * sp);
+          p.g = 1.2; p.life = 0.5 + Math.random() * 0.35; p.s0 = 0.11; p.s1 = 0.005;
+        }, color);
+      } else {
+        spawn(at, 18, p => {
+          const a = Math.random() * Math.PI * 2, sp = 0.45 + Math.random() * 0.9;
+          p.p0.set(at.x + Math.cos(a) * 0.14, at.y + 0.1 + Math.random() * 0.5, at.z + Math.sin(a) * 0.14);
+          p.v.set(Math.cos(a) * sp, 0.7 + Math.random() * 1.0, Math.sin(a) * sp);
+          p.g = -0.25; p.life = 0.8 + Math.random() * 0.4; p.s0 = 0.09; p.s1 = 0.0;
+        }, color);
+      }
     },
   }), [trails]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { sceneFx.current = null; }, []);
@@ -439,6 +527,28 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
         (ww.material as MeshBasicMaterial).opacity = 0.72 * fade;
       }
     }
+    // Cinema crescent blade-slash arc (CC-223).
+    const sl = slashRef.current, sls = slashState.current;
+    if (sl) {
+      const k = sls.born > 0 ? (t - sls.born) / 0.28 : 1;
+      sl.visible = k < 1;
+      if (sl.visible) {
+        const ease = 1 - (1 - k) ** 3;
+        sl.rotation.set(Math.PI / 2 - sls.tilt, sls.heading, -0.75 + ease * 1.65);
+        sl.scale.setScalar(0.65 + 1.05 * ease);
+        (sl.material as MeshBasicMaterial).opacity = (1 - k) ** 1.45 * 0.95;
+      }
+    }
+    // Cinema additive energy shockwave ring (CC-223).
+    const sw = shockRef.current, sws = shockState.current;
+    if (sw) {
+      const k = sws.born > 0 ? (t - sws.born) / 0.44 : 1;
+      sw.visible = k < 1;
+      if (sw.visible) {
+        sw.scale.setScalar(0.35 + sws.scale * (1 - (1 - k) ** 3));
+        (sw.material as MeshBasicMaterial).opacity = 0.88 * (1 - k) ** 1.6;
+      }
+    }
     // Weapon trails: sample the blade each frame, fade by age, collapse after stop.
     const ts = trailState.current;
     const fading = !ts.active && ts.stoppedAt > 0 && t - ts.stoppedAt < 0.2;
@@ -529,6 +639,14 @@ export const BattleFx = forwardRef<BattleFxApi>(function BattleFx(_, ref) {
       <mesh ref={wardWire} visible={false} renderOrder={10}>
         <icosahedronGeometry args={[1, 1]} />
         <meshBasicMaterial color="#5fe3ea" wireframe transparent opacity={0.7} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <mesh ref={slashRef} visible={false} renderOrder={12}>
+        <planeGeometry args={[1.15, 1.15]} />
+        <meshBasicMaterial map={slashTex} color="#ffe3a8" transparent depthWrite={false} blending={AdditiveBlending} side={DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh ref={shockRef} visible={false} rotation={[-Math.PI / 2, 0, 0]} renderOrder={9}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial map={ringTex} color="#ffd892" transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
   );

@@ -54,7 +54,30 @@ describe('profile directory (F11)', () => {
     expect(stats.cpu[3].won).toBe(1);
     expect(stats.cpu[4].lost).toBe(1);
     expect(stats.cpu[0].drawn).toBe(1);
-    expect(summary(stats)).toEqual({ won: 1, lost: 1, drawn: 1, best: 3, local: 1 });
+    expect(summary(stats)).toMatchObject({ won: 1, lost: 1, drawn: 1, best: 3, local: 1, totalGames: 4, bestStreak: 1 });
+  });
+
+  it('tracks ranks, streaks, achievements and recent match replay history (CC-221)', async () => {
+    const { useProfiles, rankOf, achievementsOf } = await load();
+    useProfiles.setState({ profiles: [], active: null });
+    const id = useProfiles.getState().create('Nico', 'k', 0)!;
+    useProfiles.getState().signIn(id);
+    useProfiles.getState().record('g1', { kind: 'checkmate', winner: 'w' }, { kind: 'cpu', human: 'w', level: 3 }, { variant: 'portals', plies: 14, army: 'infernal', history: ['e4', 'e5'] });
+    useProfiles.getState().record('g2', { kind: 'checkmate', winner: 'w' }, { kind: 'cpu', human: 'w', level: 4 }, { variant: 'standard', plies: 24, army: 'monumental', history: ['d4', 'd5'] });
+    useProfiles.getState().record('g3', { kind: 'checkmate', winner: 'w' }, { kind: 'cpu', human: 'w', level: 1 }, { variant: 'standard', plies: 18, army: 'orbital', history: ['e4', 'c5'] });
+
+    const me = useProfiles.getState().profiles.find(p => p.id === id)!;
+    expect(me.recent?.length).toBe(3);
+    expect(me.recent?.[0].id).toBe('g3');
+    expect(rankOf(me.stats, 5).title).toBe('Caballero');
+    const medals = achievementsOf(me, 5);
+    expect(medals.find(m => m.id === 'first-win')?.unlocked).toBe(true);
+    expect(medals.find(m => m.id === 'streak-3')?.unlocked).toBe(true);
+    expect(medals.find(m => m.id === 'portal-master')?.unlocked).toBe(true);
+    expect(medals.find(m => m.id === 'tactician')?.unlocked).toBe(true);
+    expect(medals.find(m => m.id === 'kingslayer')?.unlocked).toBe(true);
+    expect(medals.find(m => m.id === 'grandmaster')?.unlocked).toBe(true);
+    expect(medals.find(m => m.id === 'quick-mate')?.unlocked).toBe(true);
   });
 });
 

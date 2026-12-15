@@ -562,7 +562,130 @@ button:active:not(:disabled){transform:scale(0.97)!important}
 .armory-page::-webkit-scrollbar-thumb,.puzzle-list::-webkit-scrollbar-thumb,.menu-page::-webkit-scrollbar-thumb,.moves::-webkit-scrollbar-thumb{background:#46536a88;border-radius:999px}
 
 @media(max-width:520px){
-  .arena-chips{grid-template-columns:repeat(2,1fr)}
+  .arena-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
   .topbar-icon-btn span,.topbar-menu span{display:none}
   .topbar-icon-btn,.topbar-menu{width:42px;height:42px;padding:0}
+}
+
+/* —— Phase G (CC-220 + CC-221): Bulletproof iPhone 14 Mobile Responsive + Full Profile Hub —— */
+html,body{max-width:100%;overflow-x:clip}
+.menu-overlay{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:max(14px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.menu-card{width:100%;max-width:508px;min-width:0;margin:auto 0;overflow-x:hidden}
+.menu-card>*{min-width:0;max-width:100%}
+.brand-wordmark-hero{max-width:100%;height:clamp(54px,13vw,74px);margin:0 auto 6px}
+.menu-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.menu-tabs button{min-width:0;padding:8px 6px}
+.menu-tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.mode-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mode-card{min-width:0;max-width:100%}
+.mode-card strong{font-size:clamp(14px,3.6vw,17px)}
+.mode-card small{font-size:clamp(11px,2.8vw,12.5px)}
+.segmented{min-width:0}
+.segmented button{min-width:0}
+.tc-row{min-width:0;max-width:100%}
+.tc-pills{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;width:100%}
+.tc-pills button{min-width:0;padding:7px 2px}
+.arena-chips{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}
+.arena-chip{min-width:0}
+.arena-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.armory-quick-row{min-width:0;max-width:100%}
+.armory-quick-row .armory-entry{min-width:0}
+.armory-entry-text strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar-profile-btn{border-color:#4d5c73;color:#cfd8e2;background:#1a2335}
+
+/* Compact clickable Profile Chip on Play tab */
+.profile-chip{gap:6px;padding:6px 8px}
+.profile-chip-main{flex:1;min-width:0;display:flex;align-items:center;gap:9px;text-align:left;border:0;background:transparent;padding:2px 0;color:inherit}
+.profile-chip-main:hover strong{color:#f6d99a}
+.profile-chip-text strong{display:flex;align-items:center;gap:6px}
+.chip-rank{font-style:normal;font-size:10px;padding:1px 6px;border-radius:999px;background:#d4a46326;color:#f0ce8c;font-weight:700;flex:none}
+.app-shell[data-theme="orbital"] .chip-rank{background:#3fe0ff24;color:#9ff6ff}
+.app-shell[data-theme="cripta"] .chip-rank{background:#ff6e2426;color:#ffc49c}
+.app-shell[data-theme="santuario"] .chip-rank{background:#34d39926;color:#b8fae0}
+.profile-chip-btn{flex:none}
+
+/* Puzzle Progress Header */
+.puzzle-progress-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:10px;border-radius:10px;background:#141d2d;border:1px solid #2e3b50;font-size:12px;color:#b8c6d4}
+.puzzle-progress-bar span{display:inline-flex;align-items:center;gap:6px}
+.puzzle-progress-bar strong{color:#f0ce8c;font-variant-numeric:tabular-nums}
+
+/* Full Profile Hub (CC-221) */
+.profile-hub{display:flex;flex-direction:column;gap:12px;max-height:min(68vh,580px);overflow-y:auto;overflow-x:hidden;padding-right:2px;scrollbar-width:thin;scrollbar-color:#46536a transparent}
+.profile-hero{display:flex;align-items:center;gap:11px;padding:12px;border-radius:13px;border:1px solid #3c4a61;background:linear-gradient(135deg,#1d283b,#141c2b);min-width:0}
+.profile-hero-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.profile-hero-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.profile-hero-top strong{font:600 17px/1.15 'Cinzel',serif;color:#f3ead7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-pill{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:#d4a46326;color:#f0ce8c;border:1px solid #d4a46355}
+.app-shell[data-theme="orbital"] .rank-pill{background:#3fe0ff24;color:#9ff6ff;border-color:#3fe0ff55}
+.app-shell[data-theme="cripta"] .rank-pill{background:#ff6e2426;color:#ffc49c;border-color:#ff6e2455}
+.app-shell[data-theme="santuario"] .rank-pill{background:#34d39926;color:#b8fae0;border-color:#34d39955}
+.xp-row{display:flex;align-items:center;gap:8px}
+.xp-bar{flex:1;height:6px;border-radius:999px;background:#0e1522;overflow:hidden;border:1px solid #2c384d}
+.xp-bar i{display:block;height:100%;background:linear-gradient(90deg,#b58a50,#f3d79e);border-radius:999px}
+.app-shell[data-theme="orbital"] .xp-bar i{background:linear-gradient(90deg,#2489c4,#5fe8ff)}
+.app-shell[data-theme="cripta"] .xp-bar i{background:linear-gradient(90deg,#c82e12,#ff8f42)}
+.app-shell[data-theme="santuario"] .xp-bar i{background:linear-gradient(90deg,#1d8a68,#6ee7b7)}
+.xp-row small{font-size:10.5px;color:#8fa1b2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.profile-hero-btns{display:flex;flex-direction:column;gap:5px;flex:none}
+.profile-hero-btns button{border:1px solid #46536a;background:#172133;color:#e7d9c3;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:700;min-height:30px}
+.profile-hero-btns button:hover{border-color:#d4a463;color:#f6d99a}
+
+.profile-guest-hero{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;border:1px dashed #46536a;background:#141d2d}
+.profile-guest-hero strong{display:block;font:600 15px 'Cinzel',serif;color:#f3ead7}
+.profile-guest-hero small{display:block;font-size:12px;color:#8fa1b2;line-height:1.4;margin-top:2px}
+.profile-pick-body{min-width:0;flex:1}
+.profile-pick-body strong,.profile-pick-body small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.kpi-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 4px;border-radius:11px;border:1px solid #2e3b50;background:#141d2d;text-align:center}
+.kpi-card strong{font:700 17px/1.1 'DM Sans',sans-serif;color:#f3ead7;font-variant-numeric:tabular-nums}
+.kpi-card small{font-size:10px;color:#8fa1b2;letter-spacing:.05em;text-transform:uppercase}
+
+.profile-section{display:flex;flex-direction:column;gap:7px}
+.section-head{display:flex;align-items:center;justify-content:space-between;font-size:10px;letter-spacing:.16em;font-weight:700;color:#a78f6c}
+.section-head small{color:#7f92a6;letter-spacing:.04em}
+
+.medal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.medal-item{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:10px;border:1px solid #2a3548;background:#121a28;opacity:.52;min-width:0}
+.medal-item.unlocked{opacity:1;border-color:#d4a46370;background:linear-gradient(135deg,#28231a,#151e2e)}
+.app-shell[data-theme="orbital"] .medal-item.unlocked{border-color:#3fe0ff70;background:linear-gradient(135deg,#102636,#141d2c)}
+.app-shell[data-theme="cripta"] .medal-item.unlocked{border-color:#ff6e2475;background:linear-gradient(135deg,#2e150e,#171620)}
+.app-shell[data-theme="santuario"] .medal-item.unlocked{border-color:#34d39970;background:linear-gradient(135deg,#0f2a23,#141e2b)}
+.medal-icon{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none;background:#1e293b;color:#7f92a6}
+.medal-item.unlocked .medal-icon{background:#d4a4632e;color:#f3d79e}
+.medal-text{min-width:0;display:flex;flex-direction:column}
+.medal-text strong{font-size:11.5px;color:#efe3cb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.medal-text small{font-size:10px;color:#8fa1b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.match-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.match-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;border:1px solid #2e3b50;background:#141d2d;min-width:0}
+.match-res{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:800;flex:none}
+.res-won{background:#10b9812e;color:#6ee7b7;border:1px solid #10b98166}
+.res-lost{background:#ef44442a;color:#fca5a5;border:1px solid #ef444455}
+.res-draw{background:#64748b2e;color:#cbd5e1;border:1px solid #64748b55}
+.res-local{background:#d4a4632a;color:#f3d79e;border:1px solid #d4a46355}
+.match-meta{flex:1;min-width:0}
+.match-meta strong{display:block;font-size:12.5px;color:#f3ead7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.match-meta small{display:block;font-size:11px;color:#8fa1b2}
+.match-replay{width:34px;height:34px;border-radius:8px;border:1px solid #46536a;background:#1b2638;color:#f3d79e;display:grid;place-items:center;flex:none}
+.match-replay:hover{border-color:#d4a463;background:#2e2618}
+.profile-empty{display:flex;align-items:center;gap:8px;margin:0;padding:12px;border-radius:10px;border:1px dashed #324056;color:#8fa1b2;font-size:12px;line-height:1.4}
+.profile-cpu-details{padding-top:8px;border-top:1px solid #ffffff14}
+.profile-cpu-details summary{cursor:pointer;color:#a78f6c;font-size:10px;letter-spacing:.16em;font-weight:700;list-style:none;display:flex;justify-content:space-between;padding:4px 0}
+.profile-cpu-details summary::-webkit-details-marker{display:none}
+.profile-cpu-details summary::after{content:'＋';color:#6f7f8f}
+.profile-cpu-details[open] summary::after{content:'－'}
+
+@media(max-width:520px){
+  .menu-card{padding:16px 14px 16px;border-radius:16px}
+  .menu-tabs button{flex-direction:column;gap:3px;font-size:10.5px;min-height:46px;padding:6px 3px}
+  .tc-pills{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  .tc-pills button{min-height:36px;font-size:11.5px}
+  .arena-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mode-card{padding:13px 8px!important}
+  .opt-icon{width:36px;height:36px}
+  .medal-grid{grid-template-columns:1fr}
+  .profile-hero{flex-wrap:wrap}
+  .profile-hero-btns{flex-direction:row;width:100%}
+  .profile-hero-btns button{flex:1}
 }

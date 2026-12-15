@@ -343,6 +343,24 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number], reach };
     const framing = pickFraming(geometry, staging.camera, [A, D], aspect);
     const shots = planShots(staging.camera, { ...geometry, ...framing }, { approach, attack: at.attack, impact: at.impact, lungeStart });
+    // Cinema multi-angle camera orbit swing during Beat-2 counter/flank/vault exchanges (CC-223).
+    if (exchange && clashAt !== undefined && !reduced) {
+      const mx = (sx + tx) / 2, mz = (sz + tz) / 2;
+      const nx = -dirZ * framing.side, nz = dirX * framing.side;
+      const swingAt = counterAt !== undefined ? Math.max(clashAt + 0.08, counterAt - 0.18) : clashAt + 0.04;
+      const d = 2.65 * reach;
+      const swingX = mx + (nx * 0.84 + dirX * 0.54) * d;
+      const swingZ = mz + (nz * 0.84 + dirZ * 0.54) * d;
+      shots.push({
+        at: swingAt,
+        duration: 0.42,
+        shot: {
+          kind: 'battle',
+          position: [swingX, 1.18 + framing.lift, swingZ],
+          target: [mx + dirX * 0.1, 0.54, mz + dirZ * 0.1],
+        },
+      });
+    }
     if (variant.through) {
       // The attacker carries on past the defender: the lens swings to follow it to where it pulls up.
       const ex = tx + dirX * variant.through, ez = tz + dirZ * variant.through;
@@ -634,6 +652,15 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       if (!reduced) {
         const kind = spell === 'quake' || spell === 'boulder' ? 'dust' : spell ? 'arcane' : staging.burst;
         fx.current?.burst(hit, kind, [dirX, dirZ], kind === 'arcane' ? light : undefined);
+        // Cinema crescent slash arc on melee blade/lance hits (CC-223).
+        if (!ranged && !bladeless) {
+          const tilt = variant.clip === 'Cleave' || exchange === 'vault' ? 0.65 : variant.spin ? 0.12 : 0.34;
+          fx.current?.slashArc(hit, headingTowards(dirX, dirZ), trailColor, tilt);
+        }
+        // Cinema energy shockwave ring on heavy blows, vaults, spins, queens, rooks, knights, or check/mate.
+        if (staging.dust || variant.hop || variant.spin || exchange === 'vault' || family.id === 'heavy-smash' || family.id === 'queen-finisher' || spell === 'quake' || spell === 'boulder' || duel.san.includes('+') || duel.san.includes('#')) {
+          fx.current?.shockwave(new Vector3(tx - dirX * 0.12, 0, tz - dirZ * 0.12), light, family.id === 'heavy-smash' || duel.san.includes('#') ? 2.35 : 1.75);
+        }
         if (staging.dust || variant.hop || spell === 'quake' || spell === 'boulder') fx.current?.dust(new Vector3(tx - dirX * 0.2, 0, tz - dirZ * 0.2));
       }
       camera.shake(staging.shake[0], staging.shake[1]);
@@ -712,8 +739,13 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       }
     }
     const fade = { o: 1 };
-    // The fallen piece dissolves into a few motes of its own colour (the unmade one, of the spell's).
-    if (!reduced && defeat !== 'disintegrate') tl.call(() => fx.current?.motes(new Vector3(D.root.position.x, D.root.position.y - BASE_Y + 0.12, D.root.position.z), moteColor), [], fadeStart);
+    // The fallen piece shatters/dissolves according to its army's material archetype (CC-223).
+    if (!reduced && defeat !== 'disintegrate') {
+      tl.call(() => {
+        const p = new Vector3(D.root.position.x, D.root.position.y - BASE_Y + 0.12, D.root.position.z);
+        fx.current?.shatter(p, defenderPack.vfxProfile.sparkTone, moteColor);
+      }, [], fadeStart);
+    }
     tl.call(() => defenderMaterials.forEach(s => { s.material.transparent = true; s.material.needsUpdate = true; }), [], fadeStart)
       .to(fade, {
         o: 0, duration: fadeLength, ease: 'power1.in',

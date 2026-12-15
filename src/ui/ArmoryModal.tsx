@@ -107,13 +107,15 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
               camera={{ position: [0, 0.65, 2.35], fov: 34, near: 0.1, far: 20 }}
               gl={{ antialias: true, alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
             >
-              <Environment resolution={64} frames={1} environmentIntensity={0.85}>
-                <Lightformer form="rect" intensity={2.4} color="#fff1dc" position={[-3, 4, 4]} scale={[5, 3, 1]} target={[0, 0, 0]} />
-                <Lightformer form="rect" intensity={1.8} color={activeFaction.arcaneLight} position={[4, 2, -4]} scale={[4, 3, 1]} target={[0, 0, 0]} />
+              <Environment resolution={64} frames={1} environmentIntensity={1.05}>
+                <Lightformer form="rect" intensity={2.8} color="#fff2de" position={[-3, 4, 4]} scale={[5, 3, 1]} target={[0, 0, 0]} />
+                <Lightformer form="rect" intensity={2.2} color={activeFaction.arcaneLight} position={[4, 2.5, -4]} scale={[4, 3, 1]} target={[0, 0, 0]} />
+                <Lightformer form="rect" intensity={1.5} color="#dcebff" position={[0, 6, 1]} scale={[6, 2, 1]} target={[0, 0, 0]} />
               </Environment>
-              <hemisphereLight args={['#dce6f5', '#151c2b', 0.65]} />
-              <directionalLight position={[-2.5, 5, 4]} intensity={2.4} color="#fff2de" />
-              <directionalLight position={[3, 2.5, -4]} intensity={1.3} color={activeFaction.arcaneLight} />
+              <hemisphereLight args={['#dce6f5', '#151c2b', 0.72]} />
+              <directionalLight position={[-2.5, 5, 4]} intensity={2.5} color="#fff2de" />
+              <directionalLight position={[3, 2.5, -4]} intensity={1.6} color={activeFaction.arcaneLight} />
+              <directionalLight position={[2.8, 1.8, 3.2]} intensity={0.55} color="#c5dbff" />
               <TurntableFigure packId={activePackId} color={side} piece={piece} />
             </Canvas>
           ) : <div className="armory-no-webgl">{activeFaction.name}</div>}

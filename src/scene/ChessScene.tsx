@@ -65,10 +65,13 @@ function Atmosphere() {
   return <>
     <color attach="background" args={[theme.background]} />
     <fog attach="fog" args={[theme.background, distance + 1.5, distance + 19]} />
-    {/* Reflection environment for metals, rendered once locally (no HDRI download). Re-rendered per scene. */}
-    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={0.78}>
+    {/* Reflection environment for metals, stone and armor — studio multi-strip Lightformers (CC-222). */}
+    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={0.94}>
       <color attach="background" args={[theme.background]} />
       {theme.formers.map((f, i) => <Lightformer key={i} form={f.form} intensity={f.intensity} color={f.color} position={f.position} scale={f.scale} target={[0, 0, 0]} />)}
+      {/* Overhead cool-white specular strip + crisp side rim strip so metallic bevels and stone edges pop */}
+      <Lightformer form="rect" intensity={1.6} color="#eef5ff" position={[0, 9, 1]} scale={[8, 2.5, 1]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={1.35} color={theme.rim.color} position={[7, 3.5, -5]} scale={[3, 6, 1]} target={[0, 0, 0]} />
     </Environment>
     <hemisphereLight ref={hemiRef} args={theme.hemisphere} />
     <ambientLight ref={ambRef} intensity={theme.ambient[1]} color={theme.ambient[0]} />
@@ -88,8 +91,9 @@ function Atmosphere() {
       shadow-camera-near={2}
       shadow-camera-far={24}
     />
-    {/* Rim from behind the black army. */}
-    <directionalLight position={theme.rim.position} intensity={theme.rim.intensity} color={theme.rim.color} />
+    {/* Rim from behind the black army + soft opposing fill so dark stone/obsidian silhouettes keep sculpted depth. */}
+    <directionalLight position={theme.rim.position} intensity={theme.rim.intensity * 1.18} color={theme.rim.color} />
+    <directionalLight position={[-theme.key.position[0] * 0.85, 5.5, -theme.key.position[2] * 0.65]} intensity={0.48} color="#c8dcff" />
     {theme.accents.map((a, i) => <pointLight key={`${theme.id}-${i}`} ref={el => { accents.current[i] = el; }} position={a.position} color={a.color} distance={13} decay={1.6} />)}
     {/* Dynamic duel spotlight: illuminates the two combatants while the surrounding hall dims. */}
     <pointLight ref={duelLightRef} position={duelPos} color={duelColor} intensity={0} distance={7.5} decay={1.5} />
@@ -310,7 +314,7 @@ export function ChessScene() {
       shadows={quality.shadows > 0}
       dpr={quality.dpr}
       camera={{ position: [0, 12, 10], fov: CAMERA_FOV, near: 0.1, far: 90 }}
-      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
     >
       <Battlefield />
     </Canvas>

@@ -1030,6 +1030,78 @@ const scenarios = {
     // Restore default medieval + reino settings cleanly.
     await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval' })`);
   },
+  async phaseG() {
+    // CC-220..223: iPhone 14 zero-horizontal-overflow check across all 4 tabs, full Profile Hub,
+    // procedural PBR surface maps & cinema multi-angle slash/shockwave duel.
+    await evaluate(`(() => {
+      const p = window.__cc.profiles.getState();
+      if (!p.profiles.length) {
+        const id = p.create('Nico', 'k', 0);
+        p.signIn(id);
+        p.record('demo-1', { kind: 'checkmate', winner: 'w' }, { kind: 'cpu', human: 'w', level: 1 }, { variant: 'standard', plies: 26, army: 'infernal', history: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'] });
+      }
+      window.__cc.settings.getState().set({ scene: 'cripta', whiteArmy: 'infernal', blackArmy: 'monumental', pieces: 'heroes' });
+      window.__cc.ui.getState().setMenu(true, 'main');
+    })()`);
+    await sleep(500);
+
+    const checkNoOverflow = async (label) => {
+      const box = JSON.parse(await evaluate(`(() => {
+        const card = document.querySelector('.menu-card');
+        const r = card ? card.getBoundingClientRect() : { left: 0, right: 0, width: 0, top: 0 };
+        const ov = document.querySelector('.menu-overlay');
+        return JSON.stringify({
+          innerW: window.innerWidth,
+          docScrollW: document.documentElement.scrollWidth,
+          ovScrollW: ov ? ov.scrollWidth : 0,
+          ovClientW: ov ? ov.clientWidth : 0,
+          cardLeft: Math.round(r.left),
+          cardRight: Math.round(r.right),
+          cardTop: Math.round(r.top),
+        });
+      })()`));
+      console.log(`phaseG overflow [${label}]:`, JSON.stringify(box));
+      if (box.docScrollW > box.innerW + 1 || box.ovScrollW > box.ovClientW + 1 || box.cardRight > box.innerW + 1 || box.cardLeft < -1) {
+        throw new Error(`horizontal overflow detected on ${label}: ${JSON.stringify(box)}`);
+      }
+      if (box.cardTop < 0) {
+        throw new Error(`top of menu-card clipped on ${label}: cardTop=${box.cardTop}`);
+      }
+    };
+
+    await checkNoOverflow('play');
+    await shot('phaseG-play');
+
+    await evaluate(`window.__cc.ui.getState().setMenu(true, 'profile')`);
+    await sleep(450);
+    await checkNoOverflow('profile');
+    await shot('phaseG-profile');
+
+    await evaluate(`window.__cc.ui.getState().setMenu(true, 'armory')`);
+    await sleep(1100);
+    await checkNoOverflow('armory');
+    await shot('phaseG-armory');
+
+    await evaluate(`window.__cc.ui.getState().setMenu(true, 'puzzles')`);
+    await sleep(400);
+    await checkNoOverflow('puzzles');
+    await shot('phaseG-puzzles');
+
+    // Close menu and verify PBR textured Monumental vs Infernal cinema duel!
+    await evaluate(`window.__cc.ui.getState().setMenu(false)`);
+    await sleep(1200);
+    await move('e2', 'e4'); await waitIdle();
+    await move('d7', 'd5'); await waitIdle();
+    await move('e4', 'd5');
+    await sleep(2350);
+    await shot('phaseG-cinema-duel');
+    await waitIdle(9000); await sleep(400);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after phaseG cinema duel:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('phaseG cinema duel left actors out of place');
+
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval' })`);
+  },
 };
 
 try {

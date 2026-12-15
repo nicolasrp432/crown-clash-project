@@ -10,6 +10,7 @@ import { armyPack } from '../../packs/registry';
 import type { ArmyPackId } from '../../packs/types';
 import { useSettings } from '../../settings';
 import { prefersReducedMotion } from '../sceneBus';
+import { ensureBoxUVs, getSurfaceMaps, surfaceKindFor } from './surfaceMaps';
 
 const noRaycast = () => null;
 
@@ -27,19 +28,33 @@ function factionMaterial(source: Material, faction: Color, packId: ArmyPackId): 
   }
   const tech = pack.shaderProfile === 'orbital-tech';
   const stone = pack.shaderProfile === 'monumental-stone';
-  // Crisp miniature catchlights on armor, gold/silver trim, steel blades and gems (Phase C CC-182).
+  // Procedural PBR micro-surface maps (brushed metal, chiseled stone, bone grain, woven cloth, carbon-hex) — CC-222.
+  const surfKind = surfaceKindFor(source.name, pack.shaderProfile);
+  if (surfKind) {
+    const maps = getSurfaceMaps(surfKind);
+    if (maps) {
+      material.map = maps.albedo;
+      material.bumpMap = maps.bump;
+      material.bumpScale = maps.bumpScale;
+      material.roughnessMap = maps.roughness;
+    }
+  }
+  // Crisp miniature catchlights on armor, gold/silver trim, steel blades and gems (Phase C CC-182 + Phase G CC-222).
   if (source.name === 'CC_Armor' || source.name === 'CC_Trim' || source.name === 'CC_Steel' || source.name === 'CC_Gem') {
-    material.envMapIntensity = tech ? 1.55 : stone ? (source.name === 'CC_Trim' ? 1.42 : 0.96) : 1.38;
+    material.envMapIntensity = tech ? 1.72 : stone ? (source.name === 'CC_Trim' ? 1.55 : 1.05) : 1.52;
+  } else if (source.name === 'CC_Dark') {
+    material.envMapIntensity = tech ? 1.35 : 1.18;
   }
   // Faces sit in the helmet brim's shadow: a touch of emission fakes subsurface light.
   if (source.name === 'CC_Skin') material.emissive = material.color.clone().multiplyScalar(0.16);
   // Gems catch a little light of their own so the crown reads from the strategic camera.
-  if (source.name === 'CC_Gem') material.emissive = material.color.clone().multiplyScalar(0.35);
+  if (source.name === 'CC_Gem') material.emissive = material.color.clone().multiplyScalar(0.38);
   // Emissive cores, visors, plasma blades, bishop orb and runes glow in the faction's energy colour.
   if (source.name === 'CC_Glow') {
     material.emissive = look?.emissive ? new ThreeColor(look.emissive) : material.color.clone();
-    material.emissiveIntensity = look?.emissiveIntensity ?? (tech ? 2.15 : 1.6);
+    material.emissiveIntensity = look?.emissiveIntensity ?? (tech ? 2.3 : 1.75);
   }
+  material.needsUpdate = true;
   return material;
 }
 
@@ -54,10 +69,17 @@ type CharacterModelProps = {
 /** A Blender character instance: own skeleton, own materials, own mixer. Suspends while loading. */
 export const CharacterModel = memo(function CharacterModel({ asset, color, packId = 'medieval', onAnimator }: CharacterModelProps) {
   const gltf = useGLTF(asset.url, false);
-  const { model, fireGlows } = useMemo(() => {
+  const { model, pulseGlows, pulseMode } = useMemo(() => {
+    // Ensure clean triplanar box UVs once on the source geometries so PBR surface maps tile seamlessly.
+    gltf.scene.traverse(obj => {
+      const mesh = obj as Mesh;
+      if (mesh.isMesh && mesh.geometry) ensureBoxUVs(mesh.geometry);
+    });
     const model = cloneSkinned(gltf.scene);
     const glows: { mat: MeshStandardMaterial; base: number }[] = [];
-    const fire = armyPack(packId).shaderProfile === 'emissive-fire';
+    const profile = armyPack(packId).shaderProfile;
+    const mode: 'fire' | 'pulse' | 'none' =
+      profile === 'emissive-fire' ? 'fire' : profile === 'orbital-tech' || profile === 'monumental-stone' ? 'pulse' : 'none';
     // SkeletonUtils.clone gives every primitive (one per material) its own Skeleton over the
     // same bones. Share one: 1 bone texture and 1 matrix update per character instead of 9.
     let shared: Skeleton | undefined;
@@ -72,7 +94,7 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
       if (!mesh.isMesh) return;
       const mapMat = (m: Material) => {
         const cloned = factionMaterial(m, color, packId) as MeshStandardMaterial;
-        if (fire && m.name === 'CC_Glow') glows.push({ mat: cloned, base: cloned.emissiveIntensity });
+        if (mode !== 'none' && m.name === 'CC_Glow') glows.push({ mat: cloned, base: cloned.emissiveIntensity });
         return cloned;
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mapMat) : mapMat(mesh.material);
@@ -83,7 +105,7 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
       // Clips swing the sword/shield beyond the bind-pose bounds.
       mesh.frustumCulled = false;
     });
-    return { model, fireGlows: glows };
+    return { model, pulseGlows: glows, pulseMode: mode };
   }, [gltf, color, packId]);
   const flickerSeed = useMemo(() => Math.random() * Math.PI * 2, []);
 
@@ -112,10 +134,12 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
 
   useFrame((state, delta) => {
     animator.current?.update(Math.min(delta, 0.1));
-    if (fireGlows.length > 0 && !prefersReducedMotion()) {
+    if (pulseGlows.length > 0 && !prefersReducedMotion()) {
       const t = state.clock.elapsedTime;
-      const pulse = 0.86 + 0.16 * Math.sin(t * 7.2 + flickerSeed) + 0.08 * Math.sin(t * 15.4 + flickerSeed * 1.9);
-      for (const g of fireGlows) g.mat.emissiveIntensity = g.base * pulse;
+      const pulse = pulseMode === 'fire'
+        ? 0.85 + 0.17 * Math.sin(t * 7.4 + flickerSeed) + 0.08 * Math.sin(t * 15.8 + flickerSeed * 1.9)
+        : 0.91 + 0.11 * Math.sin(t * 2.4 + flickerSeed);
+      for (const g of pulseGlows) g.mat.emissiveIntensity = g.base * pulse;
     }
   });
 

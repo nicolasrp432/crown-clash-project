@@ -638,4 +638,25 @@ Próxima acción:
   - `npm run qa -- phone --mobile`: `y=0`, `doc=844=inner`, `cam drift pos=0.000 tgt=0.000` en 6 jugadas/capturas; revisadas `m-phone-start.png` y `m-phone-sheet-open.png`.
   - `npm run qa -- variants --variant strike,hammer --undo`: `misplaced: '—'`.
 - **No verificado:** prueba en teléfono físico real (Android/iOS), publicación en producción (`git push`) pendiente de tu confirmación.
-- **Siguiente paso:** revisar la nueva experiencia en local o confirmar si quieres hacer `git push` para actualizar producción, y decidir el próximo ejército modular (*Guerreros Anime*, *Héroes Cómic* o *Horda Zombi*).
+- **Siguiente paso:** **Fase G (`CC-220..CC-223`)** — corrección definitiva del overflow horizontal en iPhone 14, perfil completo del jugador, texturas PBR procedurales e iluminación de estudio, y cámara/VFX cinematográficos de duelo.
+
+## Fase G: iPhone 14 sin desborde, Perfil completo, texturas PBR de estudio y duelos de cine (CC-220..223, 2026-12-15)
+
+- **Fix definitivo de responsividad iPhone 14 (`CC-220`, `src/style.css`, `src/ui/StartMenu.tsx`, `src/ui/GameUI.tsx`):**
+  - Eliminado el scroll horizontal y el recorte superior en 390×844: `.menu-overlay` usa columna flex con scroll táctil seguro y `.menu-card` (`width: 100%; max-width: 508px; min-width: 0; margin: auto 0; overflow-x: hidden`).
+  - Todas las rejillas usan `minmax(0, 1fr)`: relojes en 4+3 filas en móvil (`≤ 520px`), 4 escenarios en 2×2 legibles sin truncar, y barra de navegación tipo app nativa de **4 pestañas (`Jugar` · `Armería` · `Retos` · `Perfil`)** más acceso directo a **Perfil** y **Armería** desde el topbar.
+- **Perfil completo de jugador y páginas de app (`CC-221`, `src/profiles.ts`, `src/chess/persist.ts`, `src/ui/ProfileHub.tsx`, `src/ui/MenuPages.tsx`, `tests/profiles.test.ts`):**
+  - Sistema de **Rangos y XP** (*Aprendiz* → *Escudero* → *Caballero* → *Campeón* → *Gran Maestre* → *Leyenda*), rachas de victorias (`streak` / `bestStreak`), **8 medallas desbloqueables** e **historial de las últimas 12 partidas** con botón de 1 toque para lanzar la **repetición 3D** directamente sobre el tablero.
+  - Nuevo `ProfileHub` integrado en la pestaña `Perfil` con editor/selector de cuenta inline, tabla de récords por nivel de IA y páginas actualizadas de *Cómo se juega* y *Créditos*.
+- **Texturas PBR procedurales e iluminación de estudio (`CC-222`, `src/scene/characters/surfaceMaps.ts`, `src/scene/characters/CharacterModel.tsx`, `src/scene/ChessScene.tsx`, `src/ui/ArmoryModal.tsx`):**
+  - Generador PBR procedural en memoria (cero descargas extra, 0 draw calls extra) con proyección UV triplanar automática (`ensureBoxUVs`) y mapas `albedo` + `bumpMap` + `roughnessMap` por material: **metal forjado/cepillado**, **piedra/mármol esculpido**, **hueso erosionado**, **tela tejida** y **fibra de carbono/titanio orbital**.
+  - Iluminación de estudio de 3 puntos (key + rim potenciado + fill lateral suave + `<Lightformer>` cenital y lateral) en tablero y Armería 3D, más pulso vivo en emisivos de *Infernal*, *Orbital* y *Monumental*.
+- **Duelos de cine con cámara orbital dinámica y VFX de firma (`CC-223`, `src/combat/vfx/BattleFx.tsx`, `src/combat/BattleDirector.tsx`):**
+  - Nuevo arco de corte luminoso 3D (`slashArc`), onda expansiva aditiva de impacto (`shockwave`) y fragmentación/disolución específica por ejército (`shatter`: escombros de piedra para *Monumental*, cenizas/ascuas para *Infernal*, chispas de plasma para *Orbital*, motas arcanas para *Medieval*).
+  - Giro orbital dinámico de cámara en el Tiempo 2 durante contraataques, flanqueos y saltos acrobáticos (`counter` / `flank` / `vault`).
+- **Verificado:**
+  - `npm run typecheck` OK; `npm test` **121/121** (18 ficheros, incluidos tests de rangos, rachas, 8 medallas e historial reciente); `npm run build` OK (`1,75 s`).
+  - `npm run qa -- phaseG --mobile` (iPhone 14 `390×844`): **`docScrollW = 390 === innerW = 390`**, `cardLeft >= 12`, `cardRight <= 378`, `cardTop >= 42` en las 4 pestañas (`play`, `profile`, `armory`, `puzzles`), duelo Mix & Match `misplaced: []`, `0` errores de consola. Capturas revisadas: `qa-shots/m-phaseG-play.png`, `m-phaseG-profile.png`, `m-phaseG-armory.png`, `phaseG-profile.png`, `phaseG-cinema-duel.png`.
+  - `npm run qa -- phone --mobile`: `y=0`, `doc=844=inner`, `cam drift pos=0.000 tgt=0.000`.
+- **No verificado:** prueba en iPhone 14 físico real tras desplegar (`git push`).
+- **Siguiente paso:** confirmar `git commit` + `git push` para publicar en Vercel y probar directamente en tu iPhone 14.

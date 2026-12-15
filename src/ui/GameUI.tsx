@@ -38,6 +38,7 @@ import {
   IconSkip,
   IconSwords,
   IconUndo,
+  IconUser,
   IconZoomIn,
   IconZoomOut,
 } from './Icons';
@@ -382,6 +383,9 @@ export function GameUI() {
         <BrandWordmark variant="compact" />
       </div>
       <div className="topbar-actions">
+        <button className="topbar-icon-btn topbar-profile-btn" onClick={() => setMenu(true, 'profile')} aria-label="Perfil" title="Perfil y estadísticas">
+          <IconUser size={16} /><span>Perfil</span>
+        </button>
         <button className="topbar-icon-btn" onClick={() => setMenu(true, 'armory')} aria-label="Armería 3D" title="Armería 3D y escenarios">
           <IconShield size={16} /><span>Armería</span>
         </button>

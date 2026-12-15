@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { useGameStore, type GameMode } from './store';
 import { onProfileSwitch, scopedKey, useProfiles } from '../profiles';
+import { useSettings } from '../settings';
 import { applyStep, formatPortalStep, type GameVariant } from './portals';
 import { TIME_CONTROL_IDS, type TimeControlId } from './clock';
 
@@ -82,7 +83,16 @@ export function resumable(saved: SavedGame | null): saved is SavedGame {
 export function startPersistence(): () => void {
   let paused = false;
   const stopSaving = useGameStore.subscribe((s, prev) => {
-    if (s.ending && s.ending !== prev.ending && !s.puzzle) useProfiles.getState().record(s.gameId, s.ending, s.mode);
+    if (s.ending && s.ending !== prev.ending && !s.puzzle) {
+      const st = useSettings.getState();
+      const army = s.mode.kind === 'cpu' && s.mode.human === 'b' ? st.blackArmy : st.whiteArmy;
+      useProfiles.getState().record(s.gameId, s.ending, s.mode, {
+        variant: s.variant,
+        plies: s.history.length,
+        army,
+        history: s.history,
+      });
+    }
     if (paused || s.puzzle || s.startFen || (s.history === prev.history && s.mode === prev.mode && s.concluded === prev.concluded && s.variant === prev.variant && s.timeControl === prev.timeControl)) return;
     const save: SavedGame = {
       v: 1, history: s.history, mode: s.mode, savedAt: Date.now(), gameId: s.gameId,

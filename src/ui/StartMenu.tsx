@@ -9,8 +9,9 @@ import { PUZZLES, PUZZLE_CATEGORY_LABEL, usePuzzleProgress, type PuzzleCategory 
 import { useUiStore } from './uiStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Credits, HowToPlay } from './MenuPages';
-import { activeProfile, useProfiles } from '../profiles';
+import { activeProfile, rankOf, useProfiles } from '../profiles';
 import { CrestBadge, recordLine } from './ProfileScreen';
+import { ProfileHub } from './ProfileHub';
 import { navigate } from './router';
 import { BrandWordmark } from './BrandLogo';
 import { ArmoryPage } from './ArmoryModal';
@@ -54,7 +55,7 @@ export function modeLabel(mode: GameMode, variant?: GameVariant, timeControl?: T
 
 const PUZZLE_CATEGORIES: readonly PuzzleCategory[] = ['mate-1', 'mate-2', 'tactic'];
 
-/** Icon-first 3-tab hub menu (CC-213): Jugar · Armería · Retos. */
+/** Icon-first 4-tab App Hub Menu (CC-213, CC-220, CC-221): Jugar · Armería · Retos · Perfil. */
 export function StartMenu() {
   const setMenu = useUiStore(s => s.setMenu);
   const initialTab = useUiStore(s => s.menuTab);
@@ -68,7 +69,7 @@ export function StartMenu() {
   const currentPuzzle = useGameStore(s => s.puzzle);
   const saved = useMemo(() => loadSaved(), []);
   const canResume = resumable(saved) && current === 0 && !currentPuzzle;
-  const [page, setPage] = useState<'main' | 'cpu' | 'puzzles' | 'armory' | 'help' | 'credits'>(initialTab);
+  const [page, setPage] = useState<'main' | 'cpu' | 'puzzles' | 'armory' | 'profile' | 'help' | 'credits'>(initialTab);
   useEffect(() => { setPage(initialTab); }, [initialTab]);
   const [pending, setPending] = useState<GameMode | null>(null);
   const concluded = useGameStore(s => s.concluded);
@@ -96,7 +97,8 @@ export function StartMenu() {
   const setSettings = useSettings(s => s.set);
   const whiteFaction = factionOf(whiteArmy, 'w');
   const blackFaction = factionOf(blackArmy, 'b');
-  const topTab = page === 'armory' ? 'armory' : page === 'puzzles' ? 'puzzles' : 'main';
+  const topTab = page === 'armory' ? 'armory' : page === 'puzzles' ? 'puzzles' : page === 'profile' ? 'profile' : 'main';
+  const myRank = me ? rankOf(me.stats, solvedIds.length) : null;
 
   return (
     <div className="menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title"
@@ -113,7 +115,7 @@ export function StartMenu() {
           <BrandWordmark variant="hero" />
         </div>
 
-        {/* 3-Tab Icon Hub: Jugar · Armería · Retos */}
+        {/* 4-Tab Native App Navigation Hub: Jugar · Armería · Retos · Perfil */}
         <nav className="menu-tabs" aria-label="Navegación principal">
           <button aria-pressed={topTab === 'main'} onClick={() => setPage('main')}>
             <IconSwords size={16} /><span>Jugar</span>
@@ -123,7 +125,9 @@ export function StartMenu() {
           </button>
           <button aria-pressed={topTab === 'puzzles'} onClick={() => setPage('puzzles')}>
             <IconTarget size={16} /><span>Retos</span>
-            <em className="tab-badge">{solvedIds.length}/{PUZZLES.length}</em>
+          </button>
+          <button aria-pressed={topTab === 'profile'} onClick={() => setPage('profile')}>
+            <IconUser size={16} /><span>{me ? me.name : 'Perfil'}</span>
           </button>
         </nav>
 
@@ -137,7 +141,13 @@ export function StartMenu() {
           </div>
         </> : page === 'armory' ? (
           <ArmoryPage onBack={() => setPage('main')} />
+        ) : page === 'profile' ? (
+          <ProfileHub />
         ) : page === 'puzzles' ? <>
+          <div className="puzzle-progress-bar">
+            <span><IconTarget size={14} /> Progreso táctico</span>
+            <strong>{solvedIds.length} / {PUZZLES.length}</strong>
+          </div>
           <div className="puzzle-list">
             {PUZZLE_CATEGORIES.map(cat => (
               <div key={cat} className="puzzle-group">
@@ -190,15 +200,16 @@ export function StartMenu() {
             <button className="menu-start" onClick={startCpu}><IconPlay size={15} /> Jugar</button>
           </div>
         </> : <>
-          {/* Compact profile chip */}
+          {/* Compact Player Chip: opens full Profile tab on tap, quick Entrar/Cambiar button */}
           <div className="profile-chip">
-            {me ? <CrestBadge crest={me.crest} color={me.color} size={32} /> : <span className="crest crest-guest" aria-hidden="true"><IconUser size={16} /></span>}
-            <span className="profile-chip-text">
-              <strong>{me ? me.name : 'Invitado'}</strong>
-              {me && <small>{recordLine(me)}</small>}
-            </span>
-            <button onClick={() => navigate('login')}>{me ? 'Cambiar' : 'Entrar'}</button>
-            {me && <button onClick={() => navigate('logout')}>Salir</button>}
+            <button className="profile-chip-main" onClick={() => setPage('profile')}>
+              {me ? <CrestBadge crest={me.crest} color={me.color} size={32} /> : <span className="crest crest-guest" aria-hidden="true"><IconUser size={16} /></span>}
+              <span className="profile-chip-text">
+                <strong>{me ? me.name : 'Invitado'}{myRank && <em className="chip-rank">{myRank.title}</em>}</strong>
+                <small>{me ? recordLine(me) : 'Toca para ver tu perfil y logros'}</small>
+              </span>
+            </button>
+            <button className="profile-chip-btn" onClick={() => navigate('login')}>{me ? 'Cambiar' : 'Entrar'}</button>
           </div>
 
           {canResume && saved && (
@@ -211,7 +222,7 @@ export function StartMenu() {
             </button>
           )}
 
-          {/* Primary Play Mode Cards (Visual 2-col grid) */}
+          {/* Primary Play Mode Cards (Visual 2-col grid, min-width: 0 safe) */}
           <div className="mode-cards">
             <button ref={canResume ? undefined : first} className="menu-option mode-card" onClick={() => start({ kind: 'local' })}>
               <span className="opt-icon"><IconSwords size={22} /></span>
@@ -225,7 +236,7 @@ export function StartMenu() {
             </button>
           </div>
 
-          {/* Compact Icon-First Setup Strip: Rules + Clock */}
+          {/* Compact Icon-First Setup Strip: Rules + Responsive Clock Grid */}
           <div className="menu-setup-bar" aria-label="Reglas y reloj">
             <div className="setup-inline">
               <div className="segmented compact-seg" role="group" aria-label="Reglas">
