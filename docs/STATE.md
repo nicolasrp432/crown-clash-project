@@ -659,4 +659,78 @@ Próxima acción:
   - `npm run qa -- phaseG --mobile` (iPhone 14 `390×844`): **`docScrollW = 390 === innerW = 390`**, `cardLeft >= 12`, `cardRight <= 378`, `cardTop >= 42` en las 4 pestañas (`play`, `profile`, `armory`, `puzzles`), duelo Mix & Match `misplaced: []`, `0` errores de consola. Capturas revisadas: `qa-shots/m-phaseG-play.png`, `m-phaseG-profile.png`, `m-phaseG-armory.png`, `phaseG-profile.png`, `phaseG-cinema-duel.png`.
   - `npm run qa -- phone --mobile`: `y=0`, `doc=844=inner`, `cam drift pos=0.000 tgt=0.000`.
 - **No verificado:** prueba en iPhone 14 físico real tras desplegar (`git push`).
-- **Siguiente paso:** confirmar `git commit` + `git push` para publicar en Vercel y probar directamente en tu iPhone 14.
+- **Siguiente paso:** **Fase H (`CC-224..CC-226`)** — shader físico `MeshPhysicalMaterial` (clearcoat + sheen) estilo *3D Chibi Vinyl / Designer Art Toy* (*Monopoly GO!*), pack asimétrico de 12 modelos *Multiverso: Destino* (*Vanguardia Heroica* vs *Corte del Destino*) y 5.º escenario *Nexo del Destino*.
+
+## Fase H: estética Vinyl-Toy PBR (`MeshPhysicalMaterial`), pack asimétrico Multiverso: Destino y Nexo del Destino (CC-224..226, 2026-12-15)
+
+- **Upgrade global de render físico 3D (`CC-224`, `src/scene/characters/CharacterModel.tsx`, `src/scene/characters/surfaceMaps.ts`):**
+  - Migración de los materiales de personajes a `MeshPhysicalMaterial` con barniz `clearcoat` / `clearcoatRoughness` y brillo satinado `sheen` en los 5 ejércitos (0 draw calls adicionales).
+  - Nuevo perfil `vinyl-toy`: barniz brillante (`clearcoat: 0.92`, `clearcoatRoughness: 0.14`) en cascos, máscaras metálicas, escudos y peanas coleccionables + vinilo satinado mate (`sheen: 0.42`) en capas, capuchas y rostros.
+- **Pack asimétrico de 12 modelos 3D en Blender — `Multiverso: Destino` (`CC-225`, `src/packs/types.ts`, `src/packs/registry.ts`, `src/scene/characters/registry.ts`, `src/scene/Actors.tsx`, `src/ui/ArmoryModal.tsx`, `tools/blender/packs/doomsday_heroes/*.py`, `tools/blender/packs/doomsday_legion/*.py`):**
+  - Soporte de `blackAssets` opcional en `ArmyPack` para que Blancas y Negras tengan **12 esculturas completamente distintas** en proporciones *Chibi Vinyl Toy* (cabezas grandes expresivas, peanas coleccionables iluminadas, biseles suaves):
+    - **Blancas — *Vanguardia Heroica* (`public/models/doomsday-heroes/*.glb`, 6/6 `OK`):** *Capitán Estelar* (Rey, 5.684 tris), *Emperatriz Escarlata* (Dama, 4.180 tris), *Titán de Hierro* (Torre, 4.824 tris), *Hechicero Supremo* (Alfil), *Señor del Trueno* (Caballo) y *Agente Vanguardia* (Peón, 4.384 tris).
+    - **Negras — *Corte del Destino* (`public/models/doomsday-legion/*.glb`, 6/6 `OK`):** *Soberano del Destino* (Rey con máscara de acero, capucha esmeralda y broches con cadena), *Emperatriz del Engaño* (Dama con cuernos dorados curvos y cetro esmeralda, 4.228 tris), *Coloso de Latveria* (Torre, 5.004 tris), *Oráculo del Nexo* (Alfil, 4.056 tris), *Jinete del Destino* (Caballo, 5.090 tris) y *Autómata de Hierro* (Peón).
+- **5.º escenario 3D — *Nexo del Destino* (`CC-226`, `src/scene/textures.ts`, `src/scene/themes.ts`, `src/scene/Decor.tsx`, `src/ui/Icons.tsx`, `StartMenu.tsx`, `ArmoryModal.tsx`, `GameUI.tsx`, `style.css`):**
+  - Tablero de obsidiana y acero con vetas emisivas esmeralda (`nexus`), grieta giratoria del multiverso, 4 cubos monolíticos flotantes dorado-esmeralda y paleta UI `[data-theme="nexo"]`.
+- **Verificado:**
+  - `npm run blender:build -- --pack doomsday_heroes all` y `--pack doomsday_legion all` + `npm run assets:validate`: **12/12 GLB OK**.
+  - `npm run typecheck` OK; `npm test` **121/121** (18 ficheros, incluido `tests/packs.test.ts` verificando los 5 ejércitos y la asimetría `HeroQueen`/`LegionQueen`); `npm run build` OK (`1,68 s`).
+  - `npm run qa -- phaseH`: Armería con *Capitán Estelar* (`phaseH-armory-hero.png`) y *Soberano del Destino* (`phaseH-armory-doom.png`), tablero completo en *Nexo del Destino* (`phaseH-nexo-arena.png`: **`255` draw calls / `149.172` triángulos**), y duelo `e4 d5 exd5` (`phaseH-doomsday-duel.png`, `misplaced: []`, `0` errores).
+  - `npm run qa -- phaseG --mobile`: **`docScrollW: 390 === innerW: 390`** en iPhone 14 con los 5 escenarios (4 en 2×2 + `Nexo` a ancho completo en `m-phaseG-play.png`).
+- **No verificado:** generación de hojas conceptuales con el subagente `image-generator` (bloqueado temporalmente por cuota `RESOURCE_EXHAUSTED` de ~5h42m); publicación (`git push`) pendiente de confirmación.
+- **Siguiente paso:** **Fase I (`CC-227..CC-228`)** — esculturas v2 Chibi Vinyl sin cúpula en el juego real y Home Dashboard principal con estadísticas en vivo.
+
+## Fase I: esculturas v2 Chibi Vinyl en el juego real (sin cúpula) y Home Dashboard principal (CC-227..228, 2026-12-16)
+
+- **Esculturas v2 Chibi Vinyl en los 12 modelos jugables (`CC-227`, `tools/blender/packs/doomsday_heroes/*.py`, `tools/blender/packs/doomsday_legion/*.py`, `public/models/doomsday-{heroes,legion}/*.glb`, `src/scene/characters/CharacterModel.tsx`):**
+  - Migrados los 12 modelos del pack *Multiverso: Destino* (6 *Vanguardia Heroica* + 6 *Corte del Destino*) al esculpido orgánico v2 de `vinyl_showcase.py` **sin cúpula cristalina**: cabezas chibi en pera con ojos glossy de doble brillo (`CC_Dark` + `CC_Pearl`), nariz, orejas, cejas y sonrisas/muecas en curvas NURBS (`curved_tube`), cuernos curvos NURBS y mechones esculpidos en Loki (`LegionQueen`), máscara orgánica curva de acero cepillado y orbe con esferas *Kirby Krackle* en Doom (`LegionKing`), casco ovoide con placa dorada curva en Titán de Hierro (`HeroRook`), corcel chibi redondeado en ambos Caballos, y botas/torsos redondeados (`vinyl_boot`, cero cubos rígidos).
+  - Ajuste de barniz físico en `CharacterModel.tsx` (`clearcoat: 0.94–0.96` en ojos/brillos/cromados y `sheen: 0.46` en capas, cabello y rostros).
+  - **12/12 GLB construidos con `CC_CLEARANCE` OK y validados con `npm run assets:validate`** (`5.004–7.476` triángulos, todos ≤ 8.000; tablero completo en *Nexo del Destino*: `275` draw calls / `196.828` triángulos).
+- **Home Dashboard principal conectando toda la app (`CC-228`, `src/ui/StartMenu.tsx`, `src/ui/Icons.tsx`, `src/style.css`):**
+  - Nuevo dashboard principal Bento 2 columnas en escritorio (`max-width: 880px`) y feed vertical de 1 columna sin desborde en iPhone 14 (`390×844`): cabecera unificada (`Inicio` · `Armería` · `Retos` · `Perfil`), tarjeta de identidad y rango con barra XP, **4 KPIs en vivo** (`Victorias`, `% Éxito IA`, `Racha`, `Retos`), barra visual de balance `V/T/D`, **Escalera de Conquista IA de 5 niveles** interactiva, contador de medallas, tarjeta destacada *Multiverso: Destino (Vinyl 3D)* con equipamiento y acceso «Ver 3D» en 1 toque, accesos directos a Retos y Repetición 3D de la última partida, y controles rápidos de velocidad de duelos y sonido.
+- **Verificado:**
+  - `npm run blender:build -- --pack doomsday_heroes all` + `--pack doomsday_legion all` + `npm run assets:validate`: **12/12 OK**.
+  - `npm run typecheck` OK; `npm test` **121/121** (18 ficheros); `npm run build` OK (`1,58 s`).
+  - `npm run qa -- phaseH` (`275` draw calls, duelo `e4 d5 exd5`, `misplaced: []`), `npm run qa -- phaseG` (escritorio `1366px`), `npm run qa -- phaseG --mobile` (iPhone 14: **`docScrollW: 390 === innerW: 390`** en las 4 pestañas, `misplaced: []`) y `npm run qa -- profiles` (14/14 comprobaciones OK). Capturas revisadas: `qa-shots/phaseH-armory-hero.png`, `phaseH-armory-doom.png`, `phaseH-nexo-arena.png`, `phaseH-doomsday-duel.png`, `phaseG-play.png`, `phaseG-profile.png`, `m-phaseG-play.png`, `m-phaseG-armory.png`.
+- **No verificado:** prueba en teléfono físico real (Safari iOS / Chrome Android) y publicación (`git push`) pendiente de confirmación del usuario.
+- **Siguiente paso:** confirmar si deseas hacer `git commit` + `git push` para publicar en Vercel las esculturas v2 Chibi Vinyl y el nuevo Home Dashboard principal.
+
+## Fase J: rediseño integral `chunky_toy_3d_game_art` — tableros diorama en bloques 3D, 6 piezas Reino Chunky y UI glossy (CC-230..235, 2026-12-16)
+
+- **Dirección artística (`CC-230`, `docs/adr/0010-chunky-toy-3d-art-direction.md`, `docs/ART_DIRECTION.md`):** ADR-0010 sustituyendo visualmente la fantasía oscura (ADR-0004) por `chunky_toy_3d_game_art` v1.0 sobre fondo azul marino de estudio `#0B1230`–`#1B2A4A`.
+- **Iluminación de estudio 3 puntos y 5 tableros diorama de bloques 3D (`CC-231/232`, `src/scene/themes.ts`, `ChessScene.tsx`, `Board.tsx`, `Decor.tsx`, `textures.ts`):**
+  - Tablero reconstruido como isla flotante de **64 bloques 3D suavemente biselados** (`InstancedMesh` para casillas claras/oscuras + 64 sub-bloques en 2 capas laterales visibles de tierra/hielo/roca volcánica/acero + collar biselado con coordenadas redondeadas + sombra suave flotante bajo la isla).
+  - 5 biomas diorama con islas laterales flotantes y 4–6 props redondeados glossy: **Pradera del Reino** (árboles blobby, torre de castillo y setas), **Base Lunar** (domo lunar con aro dorado, radar y cajas), **Volcán de Lava** (volcán con lava brillante y rocas), **Santuario Invernal** (iglú iluminado, pinos nevados y cristales) e **Isla del Nexo** (monolitos dorados flotantes, cristales y arco portal).
+- **Shaders PBR `chunky-toy` (`CC-233`, `src/scene/characters/surfaceMaps.ts`, `CharacterModel.tsx`, `src/packs/types.ts`, `src/packs/registry.ts`):**
+  - Nuevas texturas procedurales `knit` (tejido de punto en relieve para telas) y `woodgrain` (veta de madera tallada para barbas/pelo), piel arcilla mate con mejillas/nariz rosadas (`CC_Blush`), oro biselado brillante (`#E8A92E`) y plástico caramelo glossy. Paletas de facción del Reino unificadas a Marfil/Rojo Caramelo (`#D9534F`) + Oro vs Azul Real (`#3A5FC0` / `#2F8BFF`) + Oro.
+- **6 piezas del Reino remodeladas en Blender (`CC-234`, `tools/blender/chunky_toy.py`, `tools/blender/pieces/*.py`, `public/models/*.glb`, `src/viewer/CharacterViewer.tsx`):**
+  - Proporciones chunky toy (cabeza ~1/3, nariz rosada grande, ojos glossy con brillo, cejas gruesas, bigotes/barbas esculpidas, torso barril ancho, puños enormes, piernas cortas) preservando 100 % del contrato de huesos, anclajes y clips (incluido `Block` corregido en `CharacterViewer.tsx`):
+    - `pawn.glb`: 6.744 tris, 378 KiB (`b65252e1f47cc968`) — **OK**
+    - `king.glb`: 7.912 tris, 454 KiB (`b711ecf6ad46bae9`) — **OK** (`CC_CLEARANCE` OK)
+    - `queen.glb`: 7.824 tris, 431 KiB (`d7c6ea35dd621ac5`) — **OK** (`CC_CLEARANCE` OK)
+    - `bishop.glb`: 7.012 tris, 441 KiB (`98e4992f814ea226`) — **OK** (`CC_CLEARANCE` OK)
+    - `knight.glb`: 7.680 tris, 459 KiB (`be5338ab9c7937d3`) — **OK** (`CC_CLEARANCE` OK)
+    - `rook.glb`: 4.824 tris, 328 KiB (`b88e28c171e92d98`) — **OK** (`CC_CLEARANCE` OK)
+- **Rediseño UI móvil premium (`CC-235`, `src/style.css`, `src/ui/BrandLogo.tsx`, `StartMenu.tsx`, `GameUI.tsx`, `ArmoryModal.tsx`, `index.html`):**
+  - Fondo navy `#0B1230`–`#1B2A4A`, tipografía `Fredoka` + `DM Sans`, nuevo logo chunky en oro y azul caramelo, botones 3D glossy con bisel superior y relieve inferior (azul real `#2F8BFF` y oro `#E8A92E`), swatches de bioma y escenario de estudio en Armería 3D.
+- **Verificado:**
+  - `npm run blender:build -- pawn king queen bishop knight rook` + `npm run assets:validate`: **6/6 OK**.
+  - `npm run typecheck` OK; `npm test` **121/121** (18 ficheros); `npm run build` OK (`1,63 s`).
+  - QA visual Chrome headless (0 errores de consola): `overview` (`409` calls, `317.644` tris), `overview --keep-menu`, `capture` (`["e4","d5","exd5"]`), `scenes` (`Pradera` + `Base Lunar`, `misplaced []`), `phaseF` (`Volcán` + `Invierno` + `Armería`, `misplaced []`), `phone --mobile` (`y=0`, `doc=844=inner`, `cam drift=0.000`) y `viewer` en `king`, `queen`, `bishop`, `knight` y `rook` (todos los clips incluyendo `Block`).
+- **No verificado:** prueba en móvil físico real (Safari iOS / Chrome Android) y migración posterior (Fase K) de los otros 4 ejércitos (`orbital`, `infernal`, `monumental`, `doomsday`) a proporciones `chunky_toy_3d_game_art`.
+- **Siguiente paso:** confirmar si deseas migrar los packs restantes (`orbital`, `infernal`, `monumental`, `doomsday`) al estilo `chunky_toy_3d_game_art` (Fase K) o ajustar algún detalle visual de piezas/tableros antes de hacer commit/push.
+
+## Fase K: contraste de tableros, logo heráldico restaurado, colección completa Toy 3D (24 GLB) y preservación de piezas anteriores (CC-236..238, 2026-12-16)
+
+- **Contraste en los 5 tableros diorama (`CC-236`, `src/scene/themes.ts`):** mayor separación tonal entre casillas claras y oscuras en Pradera (`#FCE7C3` vs `#4CA816`), Base Lunar (`#F4F8FF` vs `#2649A8`), Volcán (`#FFCA85` vs `#2E233D`), Invierno (`#F8FBFF` vs `#227CE0`) y Nexo (`#FDF1D2` vs `#128F6E`).
+- **Logo original restaurado (`CC-236`, `src/ui/BrandLogo.tsx`, `src/style.css`):** restaurado el medallón heráldico y el wordmark metálico dorado en `Cinzel` para mantener un tono elegante sobre la nueva UI glossy.
+- **9 ejércitos jugables — 60 modelos Blender 3D (`CC-237/238`, `tools/blender/chunky_packs.py`, `tools/blender/packs/chunky_*/*.py`, `public/models/chunky-*/*.glb`, `src/packs/*`, `ArmoryModal.tsx`, `StartMenu.tsx`):**
+  - **Nuevas Toy 3D (5 packs):** `Reino Chunky` (`chunky`, nuevo pack por defecto), `Astronautas Chunky` (`chunky_orbital`, `264` draw calls en Base Lunar), `Calaveras Chunky` (`chunky_infernal`, `292` draw calls en Volcán), `Guardianes Chunky` (`chunky_monumental`, `308` draw calls en Invierno) y `Multiverso: Destino` (`doomsday`, 12 figuras Vinyl-Toy).
+  - **Piezas Anteriores preservadas al 100 % (4 packs):** `Reino Medieval` (`medieval`, restaurado íntegro en `public/models/*.glb`), `Mechas Orbitales` (`orbital`), `Legión Infernal` (`infernal`) y `Piedra Monumental` (`monumental`).
+  - Selector rápido de 1 toque (`Nuevas Toy 3D` / `Piezas Anteriores`) en el menú principal y filtros (`Todos (9)` · `Nuevas Toy 3D (5)` · `Anteriores (4)`) en la Armería 3D, con Mix & Match libre entre cualquier par de ejércitos.
+- **Verificado:**
+  - `npm run blender:build -- --pack chunky_{orbital,infernal,monumental} all` + `validate_glb.mjs`: **24/24 GLB chunky OK** (todos ≤ 8.000 tris y `CC_CLEARANCE` OK).
+  - `npm run typecheck` OK; `npm test` **121/121** (18 ficheros, incluyendo `tests/packs.test.ts` validando los 9 packs y los 60 manifiestos); `npm run build` OK (`1,82 s`).
+  - QA Chrome headless (0 errores de consola): `overview`, `overview --keep-menu`, `phaseF`, `phone --mobile` (`y=0`, `doc=844=inner`, `cam drift=0.000`) y `phaseK` (`phaseK-chunky-orbital.png`, `phaseK-chunky-infernal.png`, `phaseK-chunky-monumental.png`, `phaseK-original-medieval.png`, `phaseK-mixmatch-duel.png`, `misplaced []`).
+- **No verificado:** prueba en teléfono físico real (Safari iOS / Chrome Android); `git commit` / `git push` pendiente de confirmación del usuario.
+- **Siguiente paso:** confirmar si deseas hacer `git commit` y `git push` para publicar el rediseño completo o hacer algún retoque adicional.

@@ -1,7 +1,50 @@
 import type { Color, PieceSymbol } from 'chess.js';
 import type { ArmyPack, ArmyPackId, CharacterAsset, CharacterManifest, FactionVisual, UpcomingPack } from './types';
 
-// Medieval pack manifests (default, zero extra download when playing medieval).
+// 1) New Chunky Toy 3D Collection (ADR-0010, 4 packs × 6 pieces = 24 Blender models)
+import chunkyKingPawn from '../scene/characters/chunky-kingdom/pawn.manifest.json';
+import chunkyKingKing from '../scene/characters/chunky-kingdom/king.manifest.json';
+import chunkyKingQueen from '../scene/characters/chunky-kingdom/queen.manifest.json';
+import chunkyKingBishop from '../scene/characters/chunky-kingdom/bishop.manifest.json';
+import chunkyKingKnight from '../scene/characters/chunky-kingdom/knight.manifest.json';
+import chunkyKingRook from '../scene/characters/chunky-kingdom/rook.manifest.json';
+
+import chunkyOrbPawn from '../scene/characters/chunky-orbital/pawn.manifest.json';
+import chunkyOrbKing from '../scene/characters/chunky-orbital/king.manifest.json';
+import chunkyOrbQueen from '../scene/characters/chunky-orbital/queen.manifest.json';
+import chunkyOrbBishop from '../scene/characters/chunky-orbital/bishop.manifest.json';
+import chunkyOrbKnight from '../scene/characters/chunky-orbital/knight.manifest.json';
+import chunkyOrbRook from '../scene/characters/chunky-orbital/rook.manifest.json';
+
+import chunkyInfPawn from '../scene/characters/chunky-infernal/pawn.manifest.json';
+import chunkyInfKing from '../scene/characters/chunky-infernal/king.manifest.json';
+import chunkyInfQueen from '../scene/characters/chunky-infernal/queen.manifest.json';
+import chunkyInfBishop from '../scene/characters/chunky-infernal/bishop.manifest.json';
+import chunkyInfKnight from '../scene/characters/chunky-infernal/knight.manifest.json';
+import chunkyInfRook from '../scene/characters/chunky-infernal/rook.manifest.json';
+
+import chunkyMonPawn from '../scene/characters/chunky-monumental/pawn.manifest.json';
+import chunkyMonKing from '../scene/characters/chunky-monumental/king.manifest.json';
+import chunkyMonQueen from '../scene/characters/chunky-monumental/queen.manifest.json';
+import chunkyMonBishop from '../scene/characters/chunky-monumental/bishop.manifest.json';
+import chunkyMonKnight from '../scene/characters/chunky-monumental/knight.manifest.json';
+import chunkyMonRook from '../scene/characters/chunky-monumental/rook.manifest.json';
+
+// 2) Doomsday Vinyl-Toy Asymmetric pack manifests (CC-225: 6 Heroic Vanguard + 6 Doom Sovereign Legion)
+import heroPawnManifest from '../scene/characters/doomsday-heroes/pawn.manifest.json';
+import heroKingManifest from '../scene/characters/doomsday-heroes/king.manifest.json';
+import heroQueenManifest from '../scene/characters/doomsday-heroes/queen.manifest.json';
+import heroBishopManifest from '../scene/characters/doomsday-heroes/bishop.manifest.json';
+import heroKnightManifest from '../scene/characters/doomsday-heroes/knight.manifest.json';
+import heroRookManifest from '../scene/characters/doomsday-heroes/rook.manifest.json';
+import legionPawnManifest from '../scene/characters/doomsday-legion/pawn.manifest.json';
+import legionKingManifest from '../scene/characters/doomsday-legion/king.manifest.json';
+import legionQueenManifest from '../scene/characters/doomsday-legion/queen.manifest.json';
+import legionBishopManifest from '../scene/characters/doomsday-legion/bishop.manifest.json';
+import legionKnightManifest from '../scene/characters/doomsday-legion/knight.manifest.json';
+import legionRookManifest from '../scene/characters/doomsday-legion/rook.manifest.json';
+
+// 3) Original sculpted editions (preserved intact so players can switch between old & new designs)
 import pawnManifest from '../scene/characters/pawn.manifest.json';
 import kingManifest from '../scene/characters/king.manifest.json';
 import queenManifest from '../scene/characters/queen.manifest.json';
@@ -9,7 +52,6 @@ import bishopManifest from '../scene/characters/bishop.manifest.json';
 import knightManifest from '../scene/characters/knight.manifest.json';
 import rookManifest from '../scene/characters/rook.manifest.json';
 
-// Orbital Sci-Fi Mechs pack manifests (CC-202, GLBs loaded on demand from /models/orbital/*.glb).
 import orbitalPawnManifest from '../scene/characters/orbital/pawn.manifest.json';
 import orbitalKingManifest from '../scene/characters/orbital/king.manifest.json';
 import orbitalQueenManifest from '../scene/characters/orbital/queen.manifest.json';
@@ -17,7 +59,6 @@ import orbitalBishopManifest from '../scene/characters/orbital/bishop.manifest.j
 import orbitalKnightManifest from '../scene/characters/orbital/knight.manifest.json';
 import orbitalRookManifest from '../scene/characters/orbital/rook.manifest.json';
 
-// Infernal Flaming Skeletons pack manifests (CC-212, GLBs loaded on demand from /models/infernal/*.glb).
 import infernalPawnManifest from '../scene/characters/infernal/pawn.manifest.json';
 import infernalKingManifest from '../scene/characters/infernal/king.manifest.json';
 import infernalQueenManifest from '../scene/characters/infernal/queen.manifest.json';
@@ -25,7 +66,6 @@ import infernalBishopManifest from '../scene/characters/infernal/bishop.manifest
 import infernalKnightManifest from '../scene/characters/infernal/knight.manifest.json';
 import infernalRookManifest from '../scene/characters/infernal/rook.manifest.json';
 
-// Monumental Stone Statues pack manifests (CC-212, Wizard's Chess inspired, /models/monumental/*.glb).
 import monumentalPawnManifest from '../scene/characters/monumental/pawn.manifest.json';
 import monumentalKingManifest from '../scene/characters/monumental/king.manifest.json';
 import monumentalQueenManifest from '../scene/characters/monumental/queen.manifest.json';
@@ -35,13 +75,321 @@ import monumentalRookManifest from '../scene/characters/monumental/rook.manifest
 
 export const BOARD_SCALE = 1.12;
 
-export const ARMY_PACK_IDS: readonly ArmyPackId[] = ['medieval', 'orbital', 'infernal', 'monumental'];
+export const ARMY_PACK_IDS: readonly ArmyPackId[] = [
+  'chunky',
+  'chunky_orbital',
+  'chunky_infernal',
+  'chunky_monumental',
+  'doomsday',
+  'medieval',
+  'orbital',
+  'infernal',
+  'monumental',
+];
+
+const CHUNKY_KINGDOM_PACK: ArmyPack = {
+  id: 'chunky',
+  name: 'Reino Chunky',
+  tagline: 'Personajes 3D chunky toy de arcilla, tela tejida y oro biselado',
+  styleTag: 'Toy 3D',
+  collection: 'toy3d',
+  shaderProfile: 'chunky-toy',
+  vfxProfile: { sparkTone: 'steel', dissolveMode: 'motes' },
+  sfxProfile: 'medieval',
+  factions: {
+    w: {
+      name: 'Reino de Marfil',
+      shortName: 'Marfil',
+      swatch: '#D9534F',
+      arcaneLight: '#FFD25A',
+      trailColor: '#FFF0C2',
+      palette: {
+        CC_Armor: { color: '#F7EFE1', metalness: 0.12, roughness: 0.24 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.84, roughness: 0.2 },
+        CC_Cloth: { color: '#D9534F', roughness: 0.72 },
+        CC_Leather: { color: '#8A5A3C', roughness: 0.42 },
+        CC_Wood: { color: '#9C6640', roughness: 0.46 },
+        CC_Base: { color: '#F2C48D', roughness: 0.26 },
+        CC_Skin: { color: '#E8A58A', roughness: 0.56 },
+        CC_Blush: { color: '#E57A6B', roughness: 0.54 },
+        CC_Fur: { color: '#FFF7EA', roughness: 0.78 },
+        CC_Hair: { color: '#7A4628', roughness: 0.54 },
+        CC_Gem: { color: '#2F8BFF', roughness: 0.12 },
+        CC_Pearl: { color: '#FFFFFF', roughness: 0.14 },
+        CC_Linen: { color: '#FFF4E0', roughness: 0.74 },
+        CC_Glow: { color: '#FFD24D', roughness: 0.2, emissive: '#FFB82E', emissiveIntensity: 1.9 },
+        CC_Coat: { color: '#F7EFE1', roughness: 0.34 },
+        CC_Stone: { color: '#E8DAC2', roughness: 0.34 },
+      },
+    },
+    b: {
+      name: 'Orden Arcana',
+      shortName: 'Arcana',
+      swatch: '#3A5FC0',
+      arcaneLight: '#2F8BFF',
+      trailColor: '#9ED4FF',
+      palette: {
+        CC_Armor: { color: '#3A5FC0', metalness: 0.18, roughness: 0.24 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.86, roughness: 0.2 },
+        CC_Cloth: { color: '#2F8BFF', roughness: 0.72 },
+        CC_Leather: { color: '#2B3554', roughness: 0.42 },
+        CC_Wood: { color: '#453B48', roughness: 0.46 },
+        CC_Base: { color: '#243666', roughness: 0.26 },
+        CC_Skin: { color: '#E8A58A', roughness: 0.56 },
+        CC_Blush: { color: '#E57A6B', roughness: 0.54 },
+        CC_Fur: { color: '#DCE8FF', roughness: 0.78 },
+        CC_Hair: { color: '#2B2B30', roughness: 0.52 },
+        CC_Gem: { color: '#2F8BFF', roughness: 0.12 },
+        CC_Pearl: { color: '#DDF2FF', roughness: 0.14 },
+        CC_Linen: { color: '#22366E', roughness: 0.74 },
+        CC_Glow: { color: '#2F8BFF', roughness: 0.2, emissive: '#2F8BFF', emissiveIntensity: 2.1 },
+        CC_Coat: { color: '#354878', roughness: 0.32 },
+        CC_Stone: { color: '#465B8F', roughness: 0.34 },
+      },
+    },
+  },
+  assets: {
+    p: { url: '/models/chunky-kingdom/pawn.glb', manifest: chunkyKingPawn as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/chunky-kingdom/king.glb', manifest: chunkyKingKing as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/chunky-kingdom/queen.glb', manifest: chunkyKingQueen as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/chunky-kingdom/bishop.glb', manifest: chunkyKingBishop as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/chunky-kingdom/knight.glb', manifest: chunkyKingKnight as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/chunky-kingdom/rook.glb', manifest: chunkyKingRook as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
+
+const CHUNKY_ORBITAL_PACK: ArmyPack = {
+  id: 'chunky_orbital',
+  name: 'Astronautas Chunky',
+  tagline: 'Cadetes espaciales y bots galácticos con cascos burbuja y plasma',
+  styleTag: 'Toy 3D',
+  collection: 'toy3d',
+  shaderProfile: 'chunky-toy',
+  vfxProfile: { sparkTone: 'plasma', dissolveMode: 'derez' },
+  sfxProfile: 'scifi',
+  factions: {
+    w: {
+      name: 'Cadetes Estelares',
+      shortName: 'Cadetes',
+      swatch: '#2F8BFF',
+      arcaneLight: '#2F8BFF',
+      trailColor: '#8ED6FF',
+      palette: {
+        CC_Armor: { color: '#F4F8FF', metalness: 0.16, roughness: 0.2 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.86, roughness: 0.18 },
+        CC_Cloth: { color: '#2F8BFF', roughness: 0.36 },
+        CC_Linen: { color: '#E8F1FF', roughness: 0.34 },
+        CC_Leather: { color: '#324878', roughness: 0.32 },
+        CC_Base: { color: '#E2ECFA', roughness: 0.22 },
+        CC_Coat: { color: '#F4F8FF', roughness: 0.22 },
+        CC_Stone: { color: '#ECF3FF', roughness: 0.22 },
+        CC_Fur: { color: '#CBE4FF', roughness: 0.36 },
+        CC_Dark: { color: '#141D36', roughness: 0.12 },
+        CC_Glow: { color: '#38D8FF', roughness: 0.16, emissive: '#2F8BFF', emissiveIntensity: 2.2 },
+      },
+    },
+    b: {
+      name: 'Bots Galácticos',
+      shortName: 'Bots',
+      swatch: '#FF4F8B',
+      arcaneLight: '#FF4F8B',
+      trailColor: '#FFA0C4',
+      palette: {
+        CC_Armor: { color: '#314B9E', metalness: 0.24, roughness: 0.22 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.88, roughness: 0.18 },
+        CC_Cloth: { color: '#FF4F8B', roughness: 0.36 },
+        CC_Linen: { color: '#243570', roughness: 0.34 },
+        CC_Leather: { color: '#1A2448', roughness: 0.32 },
+        CC_Base: { color: '#203063', roughness: 0.22 },
+        CC_Coat: { color: '#2C428A', roughness: 0.22 },
+        CC_Stone: { color: '#2C428A', roughness: 0.22 },
+        CC_Fur: { color: '#FF8DB5', roughness: 0.36 },
+        CC_Dark: { color: '#10152B', roughness: 0.12 },
+        CC_Glow: { color: '#FF5A98', roughness: 0.16, emissive: '#FF3E84', emissiveIntensity: 2.25 },
+      },
+    },
+  },
+  assets: {
+    p: { url: '/models/chunky-orbital/pawn.glb', manifest: chunkyOrbPawn as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/chunky-orbital/king.glb', manifest: chunkyOrbKing as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/chunky-orbital/queen.glb', manifest: chunkyOrbQueen as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/chunky-orbital/bishop.glb', manifest: chunkyOrbBishop as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/chunky-orbital/knight.glb', manifest: chunkyOrbKnight as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/chunky-orbital/rook.glb', manifest: chunkyOrbRook as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
+
+const CHUNKY_INFERNAL_PACK: ArmyPack = {
+  id: 'chunky_infernal',
+  name: 'Calaveras Chunky',
+  tagline: 'Esqueletos caramelo en llamas, cuernos dorados y magma brillante',
+  styleTag: 'Toy 3D',
+  collection: 'toy3d',
+  shaderProfile: 'chunky-toy',
+  vfxProfile: { sparkTone: 'fire', dissolveMode: 'motes' },
+  sfxProfile: 'medieval',
+  factions: {
+    w: {
+      name: 'Calaveras Brasa',
+      shortName: 'Brasas',
+      swatch: '#FF7B2E',
+      arcaneLight: '#FF8C24',
+      trailColor: '#FFD266',
+      palette: {
+        CC_Armor: { color: '#FAF0DC', metalness: 0.06, roughness: 0.3 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.84, roughness: 0.2 },
+        CC_Cloth: { color: '#D9534F', roughness: 0.7 },
+        CC_Linen: { color: '#612536', roughness: 0.7 },
+        CC_Leather: { color: '#63382E', roughness: 0.4 },
+        CC_Base: { color: '#F5B56E', roughness: 0.26 },
+        CC_Coat: { color: '#FAF0DC', roughness: 0.3 },
+        CC_Stone: { color: '#58445E', roughness: 0.32 },
+        CC_Fur: { color: '#FF9838', roughness: 0.42 },
+        CC_Dark: { color: '#1F1426', roughness: 0.14 },
+        CC_Glow: { color: '#FFB834', roughness: 0.16, emissive: '#FF731C', emissiveIntensity: 2.35 },
+      },
+    },
+    b: {
+      name: 'Espectros Magma',
+      shortName: 'Magma',
+      swatch: '#38D4FF',
+      arcaneLight: '#2F8BFF',
+      trailColor: '#8AE4FF',
+      palette: {
+        CC_Armor: { color: '#9BAED4', metalness: 0.12, roughness: 0.28 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.84, roughness: 0.2 },
+        CC_Cloth: { color: '#3A4BA8', roughness: 0.7 },
+        CC_Linen: { color: '#242B5E', roughness: 0.7 },
+        CC_Leather: { color: '#222645', roughness: 0.4 },
+        CC_Base: { color: '#2C2342', roughness: 0.26 },
+        CC_Coat: { color: '#6C7DA8', roughness: 0.3 },
+        CC_Stone: { color: '#32294A', roughness: 0.32 },
+        CC_Fur: { color: '#58C4FF', roughness: 0.42 },
+        CC_Dark: { color: '#121324', roughness: 0.14 },
+        CC_Glow: { color: '#45D6FF', roughness: 0.16, emissive: '#2F8BFF', emissiveIntensity: 2.35 },
+      },
+    },
+  },
+  assets: {
+    p: { url: '/models/chunky-infernal/pawn.glb', manifest: chunkyInfPawn as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/chunky-infernal/king.glb', manifest: chunkyInfKing as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/chunky-infernal/queen.glb', manifest: chunkyInfQueen as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/chunky-infernal/bishop.glb', manifest: chunkyInfBishop as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/chunky-infernal/knight.glb', manifest: chunkyInfKnight as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/chunky-infernal/rook.glb', manifest: chunkyInfRook as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
+
+const CHUNKY_MONUMENTAL_PACK: ArmyPack = {
+  id: 'chunky_monumental',
+  name: 'Guardianes Chunky',
+  tagline: 'Estatuas chunky de mármol brillante, hielo y cristal encantado',
+  styleTag: 'Toy 3D',
+  collection: 'toy3d',
+  shaderProfile: 'chunky-toy',
+  vfxProfile: { sparkTone: 'stone', dissolveMode: 'motes' },
+  sfxProfile: 'medieval',
+  factions: {
+    w: {
+      name: 'Mármol Real',
+      shortName: 'Mármol R.',
+      swatch: '#F4F8FF',
+      arcaneLight: '#FFD55E',
+      trailColor: '#FFF3BD',
+      palette: {
+        CC_Armor: { color: '#FAF6EE', metalness: 0.08, roughness: 0.24 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.86, roughness: 0.18 },
+        CC_Cloth: { color: '#38A8FF', roughness: 0.56 },
+        CC_Linen: { color: '#F5EFE2', roughness: 0.36 },
+        CC_Leather: { color: '#8A7864', roughness: 0.38 },
+        CC_Base: { color: '#EBF3FF', roughness: 0.24 },
+        CC_Coat: { color: '#FAF6EE', roughness: 0.26 },
+        CC_Stone: { color: '#F6F1E6', roughness: 0.28 },
+        CC_Fur: { color: '#FFFFFF', roughness: 0.42 },
+        CC_Glow: { color: '#FFD85E', roughness: 0.16, emissive: '#E8A92E', emissiveIntensity: 1.9 },
+      },
+    },
+    b: {
+      name: 'Obsidiana Glacial',
+      shortName: 'Glacial',
+      swatch: '#42B4FF',
+      arcaneLight: '#38E8FF',
+      trailColor: '#A6F2FF',
+      palette: {
+        CC_Armor: { color: '#314982', metalness: 0.16, roughness: 0.24 },
+        CC_Trim: { color: '#E8A92E', metalness: 0.86, roughness: 0.18 },
+        CC_Cloth: { color: '#20C997', roughness: 0.56 },
+        CC_Linen: { color: '#243868', roughness: 0.36 },
+        CC_Leather: { color: '#1B284D', roughness: 0.38 },
+        CC_Base: { color: '#1F3466', roughness: 0.24 },
+        CC_Coat: { color: '#2E457A', roughness: 0.26 },
+        CC_Stone: { color: '#2B3F70', roughness: 0.28 },
+        CC_Fur: { color: '#AEE8FF', roughness: 0.42 },
+        CC_Glow: { color: '#3CE8FF', roughness: 0.16, emissive: '#22C8FF', emissiveIntensity: 2.1 },
+      },
+    },
+  },
+  assets: {
+    p: { url: '/models/chunky-monumental/pawn.glb', manifest: chunkyMonPawn as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/chunky-monumental/king.glb', manifest: chunkyMonKing as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/chunky-monumental/queen.glb', manifest: chunkyMonQueen as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/chunky-monumental/bishop.glb', manifest: chunkyMonBishop as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/chunky-monumental/knight.glb', manifest: chunkyMonKnight as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/chunky-monumental/rook.glb', manifest: chunkyMonRook as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
+
+const DOOMSDAY_PACK: ArmyPack = {
+  id: 'doomsday',
+  name: 'Multiverso: Destino',
+  tagline: 'Figuras Vinyl-Toy coleccionables: Héroes vs Corte del Destino',
+  styleTag: 'Vinyl-Toy',
+  collection: 'toy3d',
+  shaderProfile: 'vinyl-toy',
+  vfxProfile: { sparkTone: 'plasma', dissolveMode: 'motes' },
+  sfxProfile: 'scifi',
+  factions: {
+    w: {
+      name: 'Vanguardia Heroica',
+      shortName: 'Héroes',
+      swatch: '#38bdf8',
+      arcaneLight: '#3fd8ff',
+      trailColor: '#9ceeff',
+      palette: {},
+    },
+    b: {
+      name: 'Corte del Destino',
+      shortName: 'Destino',
+      swatch: '#22e584',
+      arcaneLight: '#22f088',
+      trailColor: '#7effb6',
+      palette: {},
+    },
+  },
+  assets: {
+    p: { url: '/models/doomsday-heroes/pawn.glb', manifest: heroPawnManifest as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/doomsday-heroes/king.glb', manifest: heroKingManifest as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/doomsday-heroes/queen.glb', manifest: heroQueenManifest as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/doomsday-heroes/bishop.glb', manifest: heroBishopManifest as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/doomsday-heroes/knight.glb', manifest: heroKnightManifest as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/doomsday-heroes/rook.glb', manifest: heroRookManifest as CharacterManifest, scale: BOARD_SCALE },
+  },
+  blackAssets: {
+    p: { url: '/models/doomsday-legion/pawn.glb', manifest: legionPawnManifest as CharacterManifest, scale: BOARD_SCALE },
+    k: { url: '/models/doomsday-legion/king.glb', manifest: legionKingManifest as CharacterManifest, scale: BOARD_SCALE },
+    q: { url: '/models/doomsday-legion/queen.glb', manifest: legionQueenManifest as CharacterManifest, scale: BOARD_SCALE },
+    b: { url: '/models/doomsday-legion/bishop.glb', manifest: legionBishopManifest as CharacterManifest, scale: BOARD_SCALE },
+    n: { url: '/models/doomsday-legion/knight.glb', manifest: legionKnightManifest as CharacterManifest, scale: BOARD_SCALE },
+    r: { url: '/models/doomsday-legion/rook.glb', manifest: legionRookManifest as CharacterManifest, scale: BOARD_SCALE },
+  },
+};
 
 const MEDIEVAL_PACK: ArmyPack = {
   id: 'medieval',
   name: 'Reino Medieval',
-  tagline: 'Caballeros de marfil y orden arcana con acero, piedra y runas',
-  styleTag: 'Fantasía',
+  tagline: 'Edición clásica original: caballeros de marfil y orden arcana',
+  styleTag: 'Original',
+  collection: 'classic',
   shaderProfile: 'standard-pbr',
   vfxProfile: { sparkTone: 'steel', dissolveMode: 'motes' },
   sfxProfile: 'medieval',
@@ -92,8 +440,9 @@ const MEDIEVAL_PACK: ArmyPack = {
 const ORBITAL_PACK: ArmyPack = {
   id: 'orbital',
   name: 'Mechas Orbitales',
-  tagline: 'Exoesqueletos de titanio, escudos de energía y hojas de plasma',
-  styleTag: 'Sci-Fi',
+  tagline: 'Edición original: exoesqueletos de titanio y hojas de plasma',
+  styleTag: 'Original',
+  collection: 'classic',
   shaderProfile: 'orbital-tech',
   vfxProfile: { sparkTone: 'plasma', dissolveMode: 'derez' },
   sfxProfile: 'scifi',
@@ -144,8 +493,9 @@ const ORBITAL_PACK: ArmyPack = {
 const INFERNAL_PACK: ArmyPack = {
   id: 'infernal',
   name: 'Legión Infernal',
-  tagline: 'Esqueletos en llamas, acero forjado y fuego espectral',
-  styleTag: 'Oscuro',
+  tagline: 'Edición original: esqueletos en llamas y fuego espectral',
+  styleTag: 'Original',
+  collection: 'classic',
   shaderProfile: 'emissive-fire',
   vfxProfile: { sparkTone: 'fire', dissolveMode: 'motes' },
   sfxProfile: 'medieval',
@@ -196,8 +546,9 @@ const INFERNAL_PACK: ArmyPack = {
 const MONUMENTAL_PACK: ArmyPack = {
   id: 'monumental',
   name: 'Piedra Monumental',
-  tagline: 'Estatuas góticas esculpidas en mármol y basalto encantado',
-  styleTag: 'Épico',
+  tagline: 'Edición original: estatuas góticas de mármol y basalto',
+  styleTag: 'Original',
+  collection: 'classic',
   shaderProfile: 'monumental-stone',
   vfxProfile: { sparkTone: 'stone', dissolveMode: 'motes' },
   sfxProfile: 'medieval',
@@ -246,6 +597,11 @@ const MONUMENTAL_PACK: ArmyPack = {
 };
 
 export const ARMY_PACKS: Readonly<Record<ArmyPackId, ArmyPack>> = {
+  chunky: CHUNKY_KINGDOM_PACK,
+  chunky_orbital: CHUNKY_ORBITAL_PACK,
+  chunky_infernal: CHUNKY_INFERNAL_PACK,
+  chunky_monumental: CHUNKY_MONUMENTAL_PACK,
+  doomsday: DOOMSDAY_PACK,
   medieval: MEDIEVAL_PACK,
   orbital: ORBITAL_PACK,
   infernal: INFERNAL_PACK,
@@ -255,22 +611,23 @@ export const ARMY_PACKS: Readonly<Record<ArmyPackId, ArmyPack>> = {
 /** Roadmap slots previewed in the Armory modal — ready to plug into this registry (CC-203). */
 export const UPCOMING_PACKS: readonly UpcomingPack[] = [
   { id: 'anime-dojo', name: 'Guerreros Anime', styleTag: 'Cel-Shade', tagline: 'Katanas de relámpago y trazos dinámicos', swatch: ['#ff5e7e', '#38bdf8'] },
-  { id: 'vanguard-heroes', name: 'Héroes Cómic', styleTag: 'Original', tagline: 'Arquetipos heroicos con capas y energía cinética', swatch: ['#f59e0b', '#6366f1'] },
   { id: 'mutant-zombies', name: 'Horda Zombi', styleTag: 'Terror', tagline: 'Supervivientes y no-muertos con niebla tóxica', swatch: ['#84cc16', '#3f3f46'] },
 ];
 
-export function armyPack(id: ArmyPackId = 'medieval'): ArmyPack {
-  return ARMY_PACKS[id] ?? MEDIEVAL_PACK;
+export function isArmyPackId(v: unknown): v is ArmyPackId {
+  return typeof v === 'string' && (ARMY_PACK_IDS as readonly string[]).includes(v);
+}
+
+export function armyPack(id: ArmyPackId = 'chunky'): ArmyPack {
+  return ARMY_PACKS[id] ?? CHUNKY_KINGDOM_PACK;
 }
 
 export function factionOf(packId: ArmyPackId, color: Color): FactionVisual {
   return armyPack(packId).factions[color];
 }
 
-export function assetFor(packId: ArmyPackId, type: PieceSymbol): CharacterAsset | undefined {
-  return armyPack(packId).assets[type];
-}
-
-export function isArmyPackId(value: unknown): value is ArmyPackId {
-  return typeof value === 'string' && (ARMY_PACK_IDS as readonly string[]).includes(value);
+export function assetFor(packId: ArmyPackId, piece: PieceSymbol, color: Color = 'w'): CharacterAsset | undefined {
+  const pack = armyPack(packId);
+  if (color === 'b' && pack.blackAssets?.[piece]) return pack.blackAssets[piece];
+  return pack.assets[piece];
 }

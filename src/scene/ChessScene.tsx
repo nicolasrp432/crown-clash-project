@@ -64,36 +64,38 @@ function Atmosphere() {
   });
   return <>
     <color attach="background" args={[theme.background]} />
-    <fog attach="fog" args={[theme.background, distance + 1.5, distance + 19]} />
-    {/* Reflection environment for metals, stone and armor — studio multi-strip Lightformers (CC-222). */}
-    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={0.94}>
-      <color attach="background" args={[theme.background]} />
+    {/* Gentle deep-navy studio atmosphere — never muddies the saturated toy diorama colors (ADR-0010). */}
+    <fog attach="fog" args={[theme.background, distance + 10, distance + 34]} />
+    {/* Soft three-point studio reflection environment for glossy clay, candy plastic and beveled gold. */}
+    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={1.06}>
+      <color attach="background" args={['#1B2A4A']} />
       {theme.formers.map((f, i) => <Lightformer key={i} form={f.form} intensity={f.intensity} color={f.color} position={f.position} scale={f.scale} target={[0, 0, 0]} />)}
-      {/* Overhead cool-white specular strip + crisp side rim strip so metallic bevels and stone edges pop */}
-      <Lightformer form="rect" intensity={1.6} color="#eef5ff" position={[0, 9, 1]} scale={[8, 2.5, 1]} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={1.35} color={theme.rim.color} position={[7, 3.5, -5]} scale={[3, 6, 1]} target={[0, 0, 0]} />
+      {/* Large soft overhead studio softbox + crisp cool rear rim strip */}
+      <Lightformer form="rect" intensity={2.0} color="#F7FAFF" position={[-2, 10, 3]} scale={[11, 5, 1]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={1.6} color={theme.rim.color} position={[7, 4.5, -6]} scale={[4, 7, 1]} target={[0, 0, 0]} />
     </Environment>
     <hemisphereLight ref={hemiRef} args={theme.hemisphere} />
     <ambientLight ref={ambRef} intensity={theme.ambient[1]} color={theme.ambient[0]} />
-    {/* Key light, the only shadow caster. */}
+    {/* Large soft top-left studio key light (sole shadow caster, soft low-contrast shadows). */}
     <directionalLight
       position={theme.key.position}
       intensity={theme.key.intensity}
       color={theme.key.color}
       castShadow={quality.shadows > 0}
       shadow-mapSize={[quality.shadows || 512, quality.shadows || 512]}
-      shadow-bias={-0.0004}
-      shadow-normalBias={0.02}
-      shadow-camera-left={-6}
-      shadow-camera-right={6}
-      shadow-camera-top={6}
-      shadow-camera-bottom={-6}
+      shadow-bias={-0.0003}
+      shadow-normalBias={0.025}
+      shadow-radius={4}
+      shadow-camera-left={-7}
+      shadow-camera-right={7}
+      shadow-camera-top={7}
+      shadow-camera-bottom={-7}
       shadow-camera-near={2}
-      shadow-camera-far={24}
+      shadow-camera-far={28}
     />
-    {/* Rim from behind the black army + soft opposing fill so dark stone/obsidian silhouettes keep sculpted depth. */}
-    <directionalLight position={theme.rim.position} intensity={theme.rim.intensity * 1.18} color={theme.rim.color} />
-    <directionalLight position={[-theme.key.position[0] * 0.85, 5.5, -theme.key.position[2] * 0.65]} intensity={0.48} color="#c8dcff" />
+    {/* Cool studio rim from behind + gentle front-right fill so every chunky character glows cleanly. */}
+    <directionalLight position={theme.rim.position} intensity={theme.rim.intensity * 1.15} color={theme.rim.color} />
+    <directionalLight position={[6.5, 6.0, 5.5]} intensity={0.62} color="#DDEAFF" />
     {theme.accents.map((a, i) => <pointLight key={`${theme.id}-${i}`} ref={el => { accents.current[i] = el; }} position={a.position} color={a.color} distance={13} decay={1.6} />)}
     {/* Dynamic duel spotlight: illuminates the two combatants while the surrounding hall dims. */}
     <pointLight ref={duelLightRef} position={duelPos} color={duelColor} intensity={0} distance={7.5} decay={1.5} />
@@ -314,7 +316,7 @@ export function ChessScene() {
       shadows={quality.shadows > 0}
       dpr={quality.dpr}
       camera={{ position: [0, 12, 10], fov: CAMERA_FOV, near: 0.1, far: 90 }}
-      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.12 }}
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.98 }}
     >
       <Battlefield />
     </Canvas>

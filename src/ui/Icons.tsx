@@ -304,9 +304,47 @@ export function IconUser({ size = 16, ...p }: IconProps) {
   );
 }
 
-export function SceneIcon({ id, size = 15 }: { id: 'reino' | 'orbital' | 'cripta' | 'santuario'; size?: number }) {
+export function IconBolt({ size = 16, ...p }: IconProps) {
+  return (
+    <svg {...base(size)} {...p}>
+      <polygon points="13 2 4 14 11.5 14 10.5 22 20 10 12.5 10 13 2" fill="currentColor" fillOpacity=".18" />
+    </svg>
+  );
+}
+
+export function IconTrophy({ size = 16, ...p }: IconProps) {
+  return (
+    <svg {...base(size)} {...p}>
+      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+      <path d="M6 4h12v5a6 6 0 0 1-12 0V4z" fill="currentColor" fillOpacity=".16" />
+      <path d="M12 15v5M8 20h8" />
+    </svg>
+  );
+}
+
+export function IconChart({ size = 16, ...p }: IconProps) {
+  return (
+    <svg {...base(size)} {...p}>
+      <path d="M4 20h16" />
+      <rect x="6" y="12" width="3" height="8" rx="1" fill="currentColor" fillOpacity=".18" />
+      <rect x="11" y="7" width="3" height="13" rx="1" fill="currentColor" fillOpacity=".22" />
+      <rect x="16" y="4" width="3" height="16" rx="1" fill="currentColor" fillOpacity=".28" />
+    </svg>
+  );
+}
+
+export function IconChevronRight({ size = 15, ...p }: IconProps) {
+  return (
+    <svg {...base(size)} {...p}>
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function SceneIcon({ id, size = 15 }: { id: 'reino' | 'orbital' | 'cripta' | 'santuario' | 'nexo'; size?: number }) {
   if (id === 'orbital') return <IconOrbit size={size} />;
   if (id === 'cripta') return <IconFlame size={size} />;
   if (id === 'santuario') return <IconColumns size={size} />;
+  if (id === 'nexo') return <IconBolt size={size} />;
   return <IconCastle size={size} />;
 }

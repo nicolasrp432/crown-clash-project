@@ -6,7 +6,7 @@ import { CharacterModel } from '../scene/characters/CharacterModel';
 import type { CharacterAnimator, ClipName } from '../scene/characters/CharacterAnimator';
 import { CHARACTER_ASSETS } from '../scene/characters/registry';
 
-const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Hit', 'Defeat', 'Victory', 'Check', 'Bash', 'Cleave', 'Throw', 'Cast'];
+const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Block', 'Hit', 'Defeat', 'Victory', 'Check', 'Bash', 'Cleave', 'Throw', 'Cast'];
 
 /**
  * Dev-only animation viewer: `/?viewer=pawn`, `/?viewer=king`. Both factions side by side, every clip on demand,
@@ -57,14 +57,14 @@ export function CharacterViewer({ type }: { type: PieceSymbol }) {
         </span>
       </header>
       <Canvas shadows camera={{ position: [0, 0.4 + asset.manifest.height * 0.65, 1.6 + asset.manifest.height * 1.1], fov: 35 }} dpr={[1, 2]}>
-        <color attach="background" args={['#0b1018']} />
-        <hemisphereLight args={['#c9c2b0', '#1a2233', 0.6]} />
-        <directionalLight position={[-2, 4, 3]} intensity={2.6} color="#ffdcae" castShadow shadow-mapSize={[1024, 1024]} />
-        <directionalLight position={[2, 2, -3]} intensity={1.2} color="#5fa3b0" />
-        <Environment resolution={128} frames={1} environmentIntensity={0.55}>
-          <Lightformer form="rect" intensity={2.2} color="#ffd6a0" position={[-4, 5, 4]} scale={[6, 3, 1]} target={[0, 0, 0]} />
-          <Lightformer form="rect" intensity={1.4} color="#5fa3b0" position={[5, 3, -5]} scale={[5, 2, 1]} target={[0, 0, 0]} />
-          <Lightformer form="rect" intensity={1.1} color="#c8d4e6" position={[0, 7, 1]} scale={[10, 6, 1]} target={[0, 0, 0]} />
+        <color attach="background" args={['#0B1230']} />
+        <hemisphereLight args={['#FFF6E8', '#1B2A4A', 0.85]} />
+        <directionalLight position={[-2.5, 4.5, 3.5]} intensity={2.4} color="#FFF6E5" castShadow shadow-mapSize={[1024, 1024]} />
+        <directionalLight position={[2.5, 2.5, -3.5]} intensity={1.45} color="#5EB6FF" />
+        <Environment resolution={128} frames={1} environmentIntensity={0.95}>
+          <Lightformer form="rect" intensity={2.4} color="#FFF5E0" position={[-4, 5, 4]} scale={[6, 3, 1]} target={[0, 0, 0]} />
+          <Lightformer form="rect" intensity={1.6} color="#5EB6FF" position={[5, 3, -5]} scale={[5, 2, 1]} target={[0, 0, 0]} />
+          <Lightformer form="rect" intensity={1.3} color="#EEF5FF" position={[0, 7, 1]} scale={[10, 6, 1]} target={[0, 0, 0]} />
         </Environment>
         <Suspense fallback={null}>
           {(['w', 'b'] as const).map((color, i) => (
@@ -73,10 +73,10 @@ export function CharacterViewer({ type }: { type: PieceSymbol }) {
             </group>
           ))}
         </Suspense>
-        <ContactShadows position={[0, 0.001, 0]} opacity={0.6} scale={4} blur={2.2} far={1.5} />
+        <ContactShadows position={[0, 0.001, 0]} opacity={0.55} scale={4} blur={2.2} far={1.5} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <circleGeometry args={[2.2, 48]} />
-          <meshStandardMaterial color="#2a2520" roughness={0.9} />
+          <meshStandardMaterial color="#1B2A4A" roughness={0.85} />
         </mesh>
         <OrbitControls target={[0, asset.manifest.height * 0.5, 0]} enablePan={false} minDistance={1.2} maxDistance={5} />
       </Canvas>

@@ -31,9 +31,18 @@ export type MaterialLook = {
  * Rendering profile applied per-pack inside CharacterModel.tsx.
  * Future packs (Anime, Flaming Skeletons, Wizard's Chess) hook directly into this switch.
  */
-export type ShaderProfile = 'standard-pbr' | 'orbital-tech' | 'cel-anime' | 'emissive-fire' | 'monumental-stone';
+export type ShaderProfile = 'standard-pbr' | 'chunky-toy' | 'orbital-tech' | 'cel-anime' | 'emissive-fire' | 'monumental-stone' | 'vinyl-toy';
 
-export type ArmyPackId = 'medieval' | 'orbital' | 'infernal' | 'monumental';
+export type ArmyPackId =
+  | 'chunky'
+  | 'chunky_orbital'
+  | 'chunky_infernal'
+  | 'chunky_monumental'
+  | 'doomsday'
+  | 'medieval'
+  | 'orbital'
+  | 'infernal'
+  | 'monumental';
 
 export type FactionVisual = {
   /** Full faction display name (e.g. "Reino de Marfil", "Vanguardia Solar"). */
@@ -55,6 +64,8 @@ export type ArmyPack = {
   name: string;
   tagline: string;
   styleTag: string;
+  /** Visual line for filtering in the Armory: new Toy 3D redesigns vs original sculpted editions. */
+  collection: 'toy3d' | 'classic';
   shaderProfile: ShaderProfile;
   vfxProfile: {
     sparkTone: 'steel' | 'plasma' | 'fire' | 'toxic' | 'stone';
@@ -63,6 +74,8 @@ export type ArmyPack = {
   sfxProfile: 'medieval' | 'scifi';
   factions: Record<Color, FactionVisual>;
   assets: Partial<Record<PieceSymbol, CharacterAsset>>;
+  /** Optional asymmetric models for the Black army (e.g. Heroes vs Doom Legion in `doomsday`, CC-225). */
+  blackAssets?: Partial<Record<PieceSymbol, CharacterAsset>>;
 };
 
 /** Future pack roadmap cards surfaced in the Armory modal (read-only preview). */

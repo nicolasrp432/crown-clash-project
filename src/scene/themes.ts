@@ -1,87 +1,129 @@
 import type { Color } from 'chess.js';
 
 /**
- * Scenes (F13): where the game is played. A scene sets the light, the board and its frame, the
- * colours of the markers, the finish of the classic pieces, the sounds a classic piece makes and the
- * scenery around the board. The rules, the characters and their duels are the same in every scene.
- * Add a scene by adding an entry here (and its scenery in Decor.tsx).
+ * Scenes (F13 + ADR-0010 chunky_toy_3d_game_art): floating chunky 3D beveled block diorama islands
+ * set against a deep navy studio backdrop (#0B1230) with soft three-point studio lighting.
+ * The 5 SceneIds keep full compatibility with profiles, saved matches and tests.
  */
-/** The look of a classic set: lacquered wood, ceramic and metal, or whatever a scene asks for. */
 export type ClassicFinish = { color: string; roughness: number; metalness: number; clearcoat: number; emissive?: string; emissiveIntensity?: number };
 export type ClassicPalette = Record<Color, { body: ClassicFinish; accent: ClassicFinish }>;
 
-/** Boxwood and ebony, with a gold band for Ivory and a teal one for the Arcane order. */
+/** Glossy candy-clay & beveled gold classic set for the chunky_toy_3d_game_art look. */
 export const WOOD_PALETTE: ClassicPalette = {
-  w: { body: { color: '#eadcc0', roughness: 0.36, metalness: 0, clearcoat: 0.55 }, accent: { color: '#c99a4f', roughness: 0.3, metalness: 0.85, clearcoat: 0 } },
-  b: { body: { color: '#2a2f39', roughness: 0.3, metalness: 0.05, clearcoat: 0.7 }, accent: { color: '#58c4cb', roughness: 0.3, metalness: 0.6, clearcoat: 0, emissive: '#1d6a70', emissiveIntensity: 0.35 } },
+  w: { body: { color: '#F7E7C8', roughness: 0.28, metalness: 0.02, clearcoat: 0.72 }, accent: { color: '#E8A92E', roughness: 0.22, metalness: 0.82, clearcoat: 0.5 } },
+  b: { body: { color: '#3A5FC0', roughness: 0.26, metalness: 0.06, clearcoat: 0.78 }, accent: { color: '#2F8BFF', roughness: 0.22, metalness: 0.55, clearcoat: 0.6, emissive: '#1D62D8', emissiveIntensity: 0.28 } },
 };
 
-export type SceneId = 'reino' | 'orbital' | 'cripta' | 'santuario';
-export const SCENE_IDS: readonly SceneId[] = ['reino', 'orbital', 'cripta', 'santuario'];
+export type SceneId = 'reino' | 'orbital' | 'cripta' | 'santuario' | 'nexo';
+export const SCENE_IDS: readonly SceneId[] = ['reino', 'orbital', 'cripta', 'santuario', 'nexo'];
 
 type Light = { color: string; intensity: number; position: [number, number, number] };
 type Former = { form: 'rect' | 'ring'; color: string; intensity: number; position: [number, number, number]; scale: number | [number, number, number] };
 
+export type DioramaLook = {
+  /** Top beveled block colour for light squares (h1, etc.). */
+  lightTile: string;
+  /** Subtle secondary light tile hue for handcrafted organic variety. */
+  lightTileAlt: string;
+  /** Top beveled block colour for dark squares (a1, etc.). */
+  darkTile: string;
+  /** Subtle secondary dark tile hue for handcrafted organic variety. */
+  darkTileAlt: string;
+  /** Middle cross-section soil/rock/ice/magma layer visible under the top cap. */
+  subLayerA: string;
+  /** Lower cross-section stone/bedrock layer at the bottom of the floating island. */
+  subLayerB: string;
+  /** Glossy beveled outer frame bezel holding the 8x8 island and coordinates. */
+  frameColor: string;
+  /** Beveled gold / neon accent band wrapping the island base. */
+  accentBand: string;
+  /** Emissive colour on the accent band / crevices (optional). */
+  accentEmissive?: string;
+  /** Coordinate lettering color on the beveled bezel. */
+  coordColor: string;
+  /** Top tile finish (glossy candy plastic / clay). */
+  tileRoughness: number;
+  tileClearcoat: number;
+  tileMetalness: number;
+  /** Subtle emissive glow on dark tiles (used by lava/nexus seams). */
+  darkEmissive?: string;
+  darkEmissiveIntensity?: number;
+  /** Soft glowing studio halo underneath the floating island. */
+  underGlow: string;
+};
+
 export type SceneTheme = {
   id: SceneId;
   name: string;
-  /** One line for the settings. */
   tagline: string;
-  /** Over the board, top left. */
   boardTitle: string;
   background: string;
-  /** Lightformers for the reflection environment (rendered once, no HDRI download). */
   formers: Former[];
   hemisphere: [string, string, number];
   ambient: [string, number];
   key: Light;
   rim: Light;
-  /** Off-screen lights: braziers flicker like fire, beacons breathe slowly. */
   accents: { kind: 'fire' | 'beacon'; color: string; base: number; position: [number, number, number] }[];
   board: {
-    kind: 'stone' | 'deck' | 'volcanic' | 'marble';
+    kind: 'stone' | 'deck' | 'volcanic' | 'marble' | 'nexus';
     roughness: number; metalness: number; emissive: number;
     frame: { roughness: number; metalness: number; emissive: number };
     sides: string; lip: { color: string; metalness: number; roughness: number; emissive?: string }; plinth: string;
     floor: { kind: 'stone'; color: string } | { kind: 'grid'; color: string; opacity: number };
   };
+  diorama: DioramaLook;
   markers: { select: string; selectRing: string; legal: string; legalCore: string; capture: string; captureRing: string; hover: string; last: string; check: string };
   classic: ClassicPalette;
-  /** Sounds of the classic pieces: set down, knocked over / taken. */
   sounds: { place: 'place' | 'dock'; taken: 'topple' | 'derez' };
-  /** How a classic piece leaves the board when captured. */
   classicCapture: 'topple' | 'derez';
-  /** A ring of light runs across the board from every square a piece lands on. */
   pulse: string | null;
 };
 
+/** Soft studio three-point Lightformers shared as the signature glossy toy-diorama look. */
+const STUDIO_FORMERS = (warmTint: string, coolRim: string, ringTint: string): Former[] => [
+  { form: 'rect', intensity: 2.6, color: warmTint, position: [-5, 7, 5], scale: [8, 4.5, 1] },
+  { form: 'rect', intensity: 1.9, color: coolRim, position: [6, 4.5, -6], scale: [6, 3.5, 1] },
+  { form: 'rect', intensity: 1.5, color: '#EEF4FF', position: [0, 9.5, 1], scale: [12, 7, 1] },
+  { form: 'ring', intensity: 1.4, color: ringTint, position: [0, 7, 0], scale: 4.5 },
+];
+
 const REINO: SceneTheme = {
   id: 'reino',
-  name: 'Reino',
-  tagline: 'Sala de piedra a la luz de los braseros',
-  boardTitle: 'EL CAMPO DE BATALLA REAL',
-  background: '#0b1018',
-  formers: [
-    { form: 'rect', intensity: 2.2, color: '#ffd6a0', position: [-4, 5, 4], scale: [6, 3, 1] },
-    { form: 'rect', intensity: 1.4, color: '#5fa3b0', position: [5, 3, -5], scale: [5, 2, 1] },
-    { form: 'rect', intensity: 1.1, color: '#c8d4e6', position: [0, 7, 1], scale: [10, 6, 1] },
-    { form: 'ring', intensity: 1.2, color: '#ff9a4a', position: [0, 6, 0], scale: 4 },
-  ],
-  hemisphere: ['#c9c2b0', '#1a2233', 0.55],
-  ambient: ['#8fa3bd', 0.18],
-  key: { color: '#ffdcae', intensity: 2.6, position: [-3.5, 11, 6.5] },
-  rim: { color: '#5fa3b0', intensity: 1.1, position: [4, 5, -9] },
+  name: 'Pradera del Reino',
+  tagline: 'Isla diorama de pradera, arena cálida y torres de castillo',
+  boardTitle: 'PRADERA DEL REINO',
+  background: '#0B1230',
+  formers: STUDIO_FORMERS('#FFF5E0', '#7AB4FF', '#FFE39E'),
+  hemisphere: ['#FFF5E6', '#1B2A4A', 0.68],
+  ambient: ['#A8C2F0', 0.22],
+  key: { color: '#FFF2DC', intensity: 2.25, position: [-5.5, 12.5, 7.5] },
+  rim: { color: '#5DAEFF', intensity: 1.45, position: [6.0, 6.5, -9.5] },
   accents: [
-    { kind: 'fire', color: '#ff9a4a', base: 9, position: [-6.2, 2.4, 2.5] },
-    { kind: 'fire', color: '#ff9a4a', base: 9, position: [6.2, 2.4, -2.5] },
+    { kind: 'fire', color: '#FFB84D', base: 4.5, position: [-5.6, 2.2, -5.2] },
+    { kind: 'fire', color: '#FFB84D', base: 4.5, position: [5.6, 2.2, -5.2] },
   ],
   board: {
-    kind: 'stone', roughness: 0.62, metalness: 0.04, emissive: 0,
-    frame: { roughness: 0.7, metalness: 0.15, emissive: 0 },
-    sides: '#2a221d', lip: { color: '#9c7338', metalness: 0.75, roughness: 0.36 }, plinth: '#1d1a19',
-    floor: { kind: 'stone', color: '#141820' },
+    kind: 'stone', roughness: 0.34, metalness: 0.04, emissive: 0,
+    frame: { roughness: 0.42, metalness: 0.08, emissive: 0 },
+    sides: '#8A5A3C', lip: { color: '#E8A92E', metalness: 0.72, roughness: 0.24 }, plinth: '#4A3832',
+    floor: { kind: 'stone', color: '#0B1230' },
   },
-  markers: { select: '#e8b45c', selectRing: '#ffd27a', legal: '#f2c46b', legalCore: '#fff1c9', capture: '#b8463f', captureRing: '#ff8a5c', hover: '#f3d08a', last: '#c9974b', check: '#e0413c' },
+  diorama: {
+    lightTile: '#FCE7C3',
+    lightTileAlt: '#F6DCAC',
+    darkTile: '#4CA816',
+    darkTileAlt: '#409412',
+    subLayerA: '#8A5A3C',
+    subLayerB: '#5A4136',
+    frameColor: '#6C4730',
+    accentBand: '#E8A92E',
+    coordColor: '#FFF4D6',
+    tileRoughness: 0.28,
+    tileClearcoat: 0.72,
+    tileMetalness: 0.02,
+    underGlow: '#2F8BFF',
+  },
+  markers: { select: '#FFD25A', selectRing: '#FFF1A8', legal: '#FFE066', legalCore: '#FFFFFF', capture: '#D9534F', captureRing: '#FF8A84', hover: '#FFE89E', last: '#E8A92E', check: '#FF3B4F' },
   classic: WOOD_PALETTE,
   sounds: { place: 'place', taken: 'topple' },
   classicCapture: 'topple',
@@ -90,110 +132,191 @@ const REINO: SceneTheme = {
 
 const ORBITAL: SceneTheme = {
   id: 'orbital',
-  name: 'Estación orbital',
-  tagline: 'Una cubierta de acero sobre un gigante gaseoso',
-  boardTitle: 'CUBIERTA DE LA ESTACIÓN ORBITAL',
-  background: '#04060d',
-  formers: [
-    { form: 'rect', intensity: 2.4, color: '#bfe6ff', position: [-4, 5, 4], scale: [6, 3, 1] },
-    { form: 'rect', intensity: 0.7, color: '#c77dff', position: [5, 3, -5], scale: [5, 2, 1] },
-    { form: 'rect', intensity: 1.2, color: '#9fb3ff', position: [0, 7, 1], scale: [10, 6, 1] },
-    { form: 'ring', intensity: 1.6, color: '#3fe0ff', position: [0, 6, 0], scale: 4 },
-  ],
-  hemisphere: ['#b9d4ff', '#0b0a1e', 0.5],
-  ambient: ['#7f8fd6', 0.2],
-  key: { color: '#e4f1ff', intensity: 2.4, position: [-3.5, 11, 6.5] },
-  rim: { color: '#9a86ff', intensity: 1.1, position: [4, 5, -9] },
+  name: 'Base Lunar',
+  tagline: 'Plataforma lunar de porcelana, azul real y cúpulas espaciales',
+  boardTitle: 'BASE LUNAR ORBITAL',
+  background: '#0B1230',
+  formers: STUDIO_FORMERS('#F0F7FF', '#2F8BFF', '#8CD2FF'),
+  hemisphere: ['#E8F2FF', '#1C2C54', 0.9],
+  ambient: ['#B5CEFF', 0.3],
+  key: { color: '#F5FAFF', intensity: 2.65, position: [-5.5, 12.5, 7.5] },
+  rim: { color: '#4CA6FF', intensity: 1.6, position: [6.0, 6.5, -9.5] },
   accents: [
-    { kind: 'beacon', color: '#3fe0ff', base: 7, position: [-6.2, 1.2, 2.5] },
-    { kind: 'beacon', color: '#6f6bff', base: 5, position: [6.2, 1.2, -2.5] },
+    { kind: 'beacon', color: '#2F8BFF', base: 6.5, position: [-5.8, 2.0, -5.0] },
+    { kind: 'beacon', color: '#78C8FF', base: 5.5, position: [5.8, 2.0, -5.0] },
   ],
   board: {
-    kind: 'deck', roughness: 0.4, metalness: 0.35, emissive: 1.1,
-    frame: { roughness: 0.45, metalness: 0.55, emissive: 1.4 },
-    sides: '#141a25', lip: { color: '#0c2a36', metalness: 0.3, roughness: 0.4, emissive: '#2ad8ff' }, plinth: '#0b0f17',
-    floor: { kind: 'grid', color: '#3a6dff', opacity: 0.35 },
+    kind: 'deck', roughness: 0.24, metalness: 0.16, emissive: 0.55,
+    frame: { roughness: 0.3, metalness: 0.35, emissive: 0.8 },
+    sides: '#31456E', lip: { color: '#2F8BFF', metalness: 0.45, roughness: 0.22, emissive: '#2F8BFF' }, plinth: '#1B2A4A',
+    floor: { kind: 'grid', color: '#2F8BFF', opacity: 0.16 },
   },
-  markers: { select: '#3fe0ff', selectRing: '#9ff6ff', legal: '#4fe6ff', legalCore: '#e6fdff', capture: '#ff2f8f', captureRing: '#ff79bd', hover: '#9ff6ff', last: '#3fb6ff', check: '#ff3b4f' },
+  diorama: {
+    lightTile: '#F4F8FF',
+    lightTileAlt: '#E8EFFC',
+    darkTile: '#2649A8',
+    darkTileAlt: '#1E3F99',
+    subLayerA: '#55698F',
+    subLayerB: '#28385E',
+    frameColor: '#25365E',
+    accentBand: '#2F8BFF',
+    accentEmissive: '#2F8BFF',
+    coordColor: '#DDF0FF',
+    tileRoughness: 0.2,
+    tileClearcoat: 0.88,
+    tileMetalness: 0.12,
+    underGlow: '#2F8BFF',
+  },
+  markers: { select: '#2F8BFF', selectRing: '#A8DCFF', legal: '#54B4FF', legalCore: '#FFFFFF', capture: '#FF4F7B', captureRing: '#FF9BB8', hover: '#9FD6FF', last: '#2F8BFF', check: '#FF3B4F' },
   classic: {
-    w: { body: { color: '#e9eff6', roughness: 0.26, metalness: 0.05, clearcoat: 0.85 }, accent: { color: '#7fefff', roughness: 0.3, metalness: 0.2, clearcoat: 0, emissive: '#2fdcff', emissiveIntensity: 1.8 } },
-    b: { body: { color: '#2b3242', roughness: 0.3, metalness: 0.75, clearcoat: 0.4 }, accent: { color: '#ff7cc0', roughness: 0.3, metalness: 0.2, clearcoat: 0, emissive: '#ff2f8f', emissiveIntensity: 1.8 } },
+    w: { body: { color: '#F4F8FF', roughness: 0.2, metalness: 0.08, clearcoat: 0.92 }, accent: { color: '#E8A92E', roughness: 0.2, metalness: 0.82, clearcoat: 0.5 } },
+    b: { body: { color: '#2F52B8', roughness: 0.22, metalness: 0.22, clearcoat: 0.88 }, accent: { color: '#5FD6FF', roughness: 0.2, metalness: 0.35, clearcoat: 0.6, emissive: '#2F8BFF', emissiveIntensity: 1.2 } },
   },
   sounds: { place: 'dock', taken: 'derez' },
   classicCapture: 'derez',
-  pulse: '#3fe0ff',
+  pulse: '#2F8BFF',
 };
 
 const CRIPTA: SceneTheme = {
   id: 'cripta',
-  name: 'Cripta volcánica',
-  tagline: 'Obsidiana y lava ardiente bajo columnas de basalto',
-  boardTitle: 'LA CRIPTA VOLCÁNICA',
-  background: '#11080a',
-  formers: [
-    { form: 'rect', intensity: 2.6, color: '#ff8a4c', position: [-4, 4, 4], scale: [6, 3, 1] },
-    { form: 'rect', intensity: 1.8, color: '#ff3b2f', position: [5, 2.5, -5], scale: [6, 2.5, 1] },
-    { form: 'rect', intensity: 0.9, color: '#d4a694', position: [0, 7, 1], scale: [10, 6, 1] },
-    { form: 'ring', intensity: 1.8, color: '#ff6224', position: [0, 5.5, 0], scale: 4.2 },
-  ],
-  hemisphere: ['#e0a68a', '#260b0a', 0.52],
-  ambient: ['#c96f55', 0.2],
-  key: { color: '#ffbe94', intensity: 2.5, position: [-3.5, 11, 6.5] },
-  rim: { color: '#ff4b2b', intensity: 1.45, position: [4, 4.5, -9] },
+  name: 'Volcán de Lava',
+  tagline: 'Isla volcánica con bloques de basalto y cascadas de magma brillante',
+  boardTitle: 'VOLCÁN DE LAVA',
+  background: '#0B1230',
+  formers: STUDIO_FORMERS('#FFE2C4', '#FF784F', '#FFB84D'),
+  hemisphere: ['#FFE6D4', '#2A1D3D', 0.85],
+  ambient: ['#D9A6A0', 0.26],
+  key: { color: '#FFEBD6', intensity: 2.65, position: [-5.5, 12.5, 7.5] },
+  rim: { color: '#FF7043', intensity: 1.55, position: [6.0, 6.0, -9.5] },
   accents: [
-    { kind: 'fire', color: '#ff521b', base: 11, position: [-6.2, 2.2, 2.5] },
-    { kind: 'fire', color: '#ff7b24', base: 11, position: [6.2, 2.2, -2.5] },
+    { kind: 'fire', color: '#FF6B2B', base: 8.5, position: [-5.6, 2.2, -5.2] },
+    { kind: 'fire', color: '#FF9A3C', base: 8.5, position: [5.6, 2.2, -5.2] },
   ],
   board: {
-    kind: 'volcanic', roughness: 0.56, metalness: 0.14, emissive: 0.9,
-    frame: { roughness: 0.65, metalness: 0.25, emissive: 0 },
-    sides: '#1d1112', lip: { color: '#ff5a1f', metalness: 0.35, roughness: 0.35, emissive: '#ff4d1a' }, plinth: '#140b0c',
-    floor: { kind: 'grid', color: '#ff4818', opacity: 0.28 },
+    kind: 'volcanic', roughness: 0.32, metalness: 0.08, emissive: 0.45,
+    frame: { roughness: 0.4, metalness: 0.16, emissive: 0 },
+    sides: '#423347', lip: { color: '#FF7D3B', metalness: 0.32, roughness: 0.24, emissive: '#FF5A26' }, plinth: '#261C2E',
+    floor: { kind: 'stone', color: '#0B1230' },
   },
-  markers: { select: '#ff9442', selectRing: '#ffd08a', legal: '#ff7a33', legalCore: '#ffe6bd', capture: '#ff2b4a', captureRing: '#ff7a8a', hover: '#ffb266', last: '#e85e24', check: '#ff2626' },
+  diorama: {
+    lightTile: '#FFCA85',
+    lightTileAlt: '#F8BC70',
+    darkTile: '#2E233D',
+    darkTileAlt: '#251B33',
+    subLayerA: '#6E3B4A',
+    subLayerB: '#31233B',
+    frameColor: '#3A2E47',
+    accentBand: '#FF7B2E',
+    accentEmissive: '#FF5E1F',
+    coordColor: '#FFE8C7',
+    tileRoughness: 0.26,
+    tileClearcoat: 0.78,
+    tileMetalness: 0.06,
+    darkEmissive: '#2E110C',
+    darkEmissiveIntensity: 0.22,
+    underGlow: '#FF6A2E',
+  },
+  markers: { select: '#FFB84D', selectRing: '#FFE6A3', legal: '#FF9442', legalCore: '#FFF5D6', capture: '#FF3B5C', captureRing: '#FF94A8', hover: '#FFD08A', last: '#FF7A33', check: '#FF2E43' },
   classic: {
-    w: { body: { color: '#dfd2c0', roughness: 0.34, metalness: 0.08, clearcoat: 0.5 }, accent: { color: '#ff7b29', roughness: 0.28, metalness: 0.65, clearcoat: 0, emissive: '#e84d18', emissiveIntensity: 0.9 } },
-    b: { body: { color: '#21171a', roughness: 0.28, metalness: 0.25, clearcoat: 0.7 }, accent: { color: '#ff3b2f', roughness: 0.28, metalness: 0.55, clearcoat: 0, emissive: '#d92626', emissiveIntensity: 0.85 } },
+    w: { body: { color: '#FCE8CE', roughness: 0.26, metalness: 0.04, clearcoat: 0.75 }, accent: { color: '#FF8C32', roughness: 0.22, metalness: 0.72, clearcoat: 0.4 } },
+    b: { body: { color: '#3B2F4A', roughness: 0.24, metalness: 0.14, clearcoat: 0.82 }, accent: { color: '#FF5238', roughness: 0.22, metalness: 0.5, clearcoat: 0.4, emissive: '#FF4524', emissiveIntensity: 0.65 } },
   },
   sounds: { place: 'place', taken: 'topple' },
   classicCapture: 'topple',
-  pulse: '#ff6a26',
+  pulse: '#FF7B2E',
 };
 
 const SANTUARIO: SceneTheme = {
   id: 'santuario',
-  name: 'Santuario mármol',
-  tagline: 'Salón gótico iluminado por velas flotantes y luna',
-  boardTitle: 'EL SANTUARIO DE MÁRMOL',
-  background: '#081112',
-  formers: [
-    { form: 'rect', intensity: 2.3, color: '#e6f5ef', position: [-4, 5.5, 4], scale: [6, 3, 1] },
-    { form: 'rect', intensity: 1.4, color: '#34d399', position: [5, 3, -5], scale: [5, 2, 1] },
-    { form: 'rect', intensity: 1.2, color: '#ffe8b8', position: [0, 7, 1], scale: [10, 6, 1] },
-    { form: 'ring', intensity: 1.3, color: '#ffd98a', position: [0, 6, 0], scale: 4 },
-  ],
-  hemisphere: ['#d9eee6', '#102220', 0.62],
-  ambient: ['#9dc7bc', 0.22],
-  key: { color: '#f3f9f5', intensity: 2.55, position: [-3.5, 11, 6.5] },
-  rim: { color: '#34d399', intensity: 1.15, position: [4, 5, -9] },
+  name: 'Santuario Invernal',
+  tagline: 'Isla nevada con bloques de hielo azul, pinos e iglú encantado',
+  boardTitle: 'SANTUARIO INVERNAL',
+  background: '#0B1230',
+  formers: STUDIO_FORMERS('#FFFFFF', '#6BC4FF', '#B5E4FF'),
+  hemisphere: ['#E8F4FF', '#1C366B', 0.72],
+  ambient: ['#B5D8FF', 0.24],
+  key: { color: '#F7FBFF', intensity: 2.2, position: [-5.5, 12.5, 7.5] },
+  rim: { color: '#45AEFF', intensity: 1.5, position: [6.0, 6.5, -9.5] },
   accents: [
-    { kind: 'fire', color: '#ffd078', base: 8.5, position: [-6.0, 2.8, 2.2] },
-    { kind: 'fire', color: '#ffd078', base: 8.5, position: [6.0, 2.8, -2.2] },
+    { kind: 'fire', color: '#FFD278', base: 4.5, position: [-5.6, 2.2, -5.2] },
+    { kind: 'fire', color: '#FFD278', base: 4.5, position: [5.6, 2.2, -5.2] },
   ],
   board: {
-    kind: 'marble', roughness: 0.42, metalness: 0.08, emissive: 0,
-    frame: { roughness: 0.52, metalness: 0.22, emissive: 0 },
-    sides: '#172725', lip: { color: '#c49d56', metalness: 0.82, roughness: 0.28 }, plinth: '#101d1c',
-    floor: { kind: 'stone', color: '#0c1716' },
+    kind: 'marble', roughness: 0.24, metalness: 0.04, emissive: 0,
+    frame: { roughness: 0.34, metalness: 0.12, emissive: 0 },
+    sides: '#2D67BA', lip: { color: '#8CD8FF', metalness: 0.4, roughness: 0.22 }, plinth: '#1C3F7A',
+    floor: { kind: 'stone', color: '#0B1230' },
   },
-  markers: { select: '#34d399', selectRing: '#a7f3d0', legal: '#52e0aa', legalCore: '#e6fff4', capture: '#e04f4f', captureRing: '#ff9494', hover: '#7eeec0', last: '#2ea87e', check: '#f03e3e' },
+  diorama: {
+    lightTile: '#F8FBFF',
+    lightTileAlt: '#EEF5FF',
+    darkTile: '#227CE0',
+    darkTileAlt: '#1A6ED1',
+    subLayerA: '#2D6EC8',
+    subLayerB: '#1E4387',
+    frameColor: '#25529E',
+    accentBand: '#9EE0FF',
+    coordColor: '#FFFFFF',
+    tileRoughness: 0.2,
+    tileClearcoat: 0.88,
+    tileMetalness: 0.02,
+    underGlow: '#4BB4FF',
+  },
+  markers: { select: '#FFD55E', selectRing: '#FFF4B8', legal: '#4CE0B3', legalCore: '#FFFFFF', capture: '#FF4F64', captureRing: '#FF9AA8', hover: '#A6E1FF', last: '#2F8BFF', check: '#FF364E' },
   classic: {
-    w: { body: { color: '#eef2ee', roughness: 0.28, metalness: 0.04, clearcoat: 0.7 }, accent: { color: '#d4af64', roughness: 0.26, metalness: 0.88, clearcoat: 0 } },
-    b: { body: { color: '#1b3430', roughness: 0.26, metalness: 0.12, clearcoat: 0.72 }, accent: { color: '#45dba4', roughness: 0.3, metalness: 0.55, clearcoat: 0, emissive: '#1e8a64', emissiveIntensity: 0.5 } },
+    w: { body: { color: '#F7FAFF', roughness: 0.2, metalness: 0.04, clearcoat: 0.88 }, accent: { color: '#E8A92E', roughness: 0.2, metalness: 0.85, clearcoat: 0.5 } },
+    b: { body: { color: '#244A99', roughness: 0.22, metalness: 0.1, clearcoat: 0.85 }, accent: { color: '#7CE4FF', roughness: 0.2, metalness: 0.45, clearcoat: 0.6, emissive: '#38B6FF', emissiveIntensity: 0.45 } },
   },
   sounds: { place: 'place', taken: 'topple' },
   classicCapture: 'topple',
   pulse: null,
 };
 
-export const SCENES: Readonly<Record<SceneId, SceneTheme>> = { reino: REINO, orbital: ORBITAL, cripta: CRIPTA, santuario: SANTUARIO };
+const NEXO: SceneTheme = {
+  id: 'nexo',
+  name: 'Isla del Nexo',
+  tagline: 'Isla flotante turquesa y oro con cristales y portal cósmico',
+  boardTitle: 'ISLA DEL NEXO',
+  background: '#0B1230',
+  formers: STUDIO_FORMERS('#FFF7E6', '#38E8B0', '#FFD86B'),
+  hemisphere: ['#EAFFF8', '#1A2D5C', 0.9],
+  ambient: ['#B5E8DF', 0.3],
+  key: { color: '#FFFDF5', intensity: 2.65, position: [-5.5, 12.5, 7.5] },
+  rim: { color: '#32E8A8', intensity: 1.55, position: [6.0, 6.5, -9.5] },
+  accents: [
+    { kind: 'beacon', color: '#2AE6A2', base: 7.5, position: [-5.8, 2.2, -5.0] },
+    { kind: 'beacon', color: '#FFD45E', base: 6.5, position: [5.8, 2.2, -5.0] },
+  ],
+  board: {
+    kind: 'nexus', roughness: 0.24, metalness: 0.12, emissive: 0.55,
+    frame: { roughness: 0.3, metalness: 0.3, emissive: 0 },
+    sides: '#1D3366', lip: { color: '#E8A92E', metalness: 0.72, roughness: 0.22, emissive: '#2CE8A8' }, plinth: '#132147',
+    floor: { kind: 'grid', color: '#2CE8A8', opacity: 0.14 },
+  },
+  diorama: {
+    lightTile: '#FDF1D2',
+    lightTileAlt: '#F5E4BC',
+    darkTile: '#128F6E',
+    darkTileAlt: '#0D7D60',
+    subLayerA: '#284587',
+    subLayerB: '#182854',
+    frameColor: '#1E3369',
+    accentBand: '#E8A92E',
+    accentEmissive: '#2CE8A8',
+    coordColor: '#FFF3CC',
+    tileRoughness: 0.22,
+    tileClearcoat: 0.86,
+    tileMetalness: 0.06,
+    underGlow: '#2CE8A8',
+  },
+  markers: { select: '#2CE8A8', selectRing: '#B3FFE2', legal: '#45C4FF', legalCore: '#FFFFFF', capture: '#FF4B64', captureRing: '#FF96A8', hover: '#94FFD4', last: '#E8A92E', check: '#FF364E' },
+  classic: {
+    w: { body: { color: '#F9F2DF', roughness: 0.2, metalness: 0.08, clearcoat: 0.9 }, accent: { color: '#E8A92E', roughness: 0.2, metalness: 0.8, clearcoat: 0.5 } },
+    b: { body: { color: '#1F3B7A', roughness: 0.22, metalness: 0.18, clearcoat: 0.9 }, accent: { color: '#2CE8A8', roughness: 0.2, metalness: 0.5, clearcoat: 0.5, emissive: '#20D896', emissiveIntensity: 0.75 } },
+  },
+  sounds: { place: 'dock', taken: 'derez' },
+  classicCapture: 'derez',
+  pulse: '#2CE8A8',
+};
+
+export const SCENES: Readonly<Record<SceneId, SceneTheme>> = { reino: REINO, orbital: ORBITAL, cripta: CRIPTA, santuario: SANTUARIO, nexo: NEXO };

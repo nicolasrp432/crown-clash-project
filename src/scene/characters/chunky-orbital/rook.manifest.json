@@ -1,0 +1,80 @@
+{
+  "asset": "ChunkyOrbitalRook",
+  "generator": "tools/blender/pieces/rook.py via cc_rig.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Shoulder_L",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Turret_L",
+    "Shoulder_R",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Turret_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R"
+  ],
+  "materials": [
+    "CC_Base",
+    "CC_Cloth",
+    "CC_Stone",
+    "CC_Trim",
+    "CC_Glow",
+    "CC_Armor",
+    "CC_Dark"
+  ],
+  "triangles": 3588,
+  "height": 0.796,
+  "clips": {
+    "Idle": {
+      "duration": 3.0,
+      "loop": true
+    },
+    "Move": {
+      "duration": 0.6666666666666666,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.4166666666666667,
+      "loop": false,
+      "impactTime": 0.7083333333333334
+    },
+    "Hit": {
+      "duration": 0.6666666666666666,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.8333333333333333,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.5,
+      "loop": false
+    },
+    "Throw": {
+      "duration": 1.4166666666666667,
+      "loop": false,
+      "grabTime": 0.3333333333333333,
+      "releaseTime": 0.7916666666666666
+    },
+    "Block": {
+      "duration": 0.8333333333333334,
+      "loop": false,
+      "impactTime": 0.2916666666666667
+    }
+  },
+  "glbBytes": 295180
+}

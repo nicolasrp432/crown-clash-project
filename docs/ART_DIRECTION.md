@@ -1,23 +1,28 @@
 # Dirección de arte — Crown & Clash
 
-Fuente de verdad visual. Decisión de marco: [ADR-0004](adr/0004-hybrid-dark-fantasy.md). Prioridad: **legibilidad > coherencia > rendimiento > fotorrealismo**.
+Fuente de verdad visual. Decisión vigente: [ADR-0010](adr/0010-chunky-toy-3d-art-direction.md) (`chunky_toy_3d_game_art` v1.0, sustituye a [ADR-0004](adr/0004-hybrid-dark-fantasy.md)). Prioridad: **legibilidad > coherencia táctil > rendimiento > fotorrealismo**.
 
-## Paleta
+## Paleta unificada (`chunky_toy_3d_game_art`)
 
 | Token | Hex | Uso |
 |---|---|---|
-| Midnight | `#181F2B` | fondo, sombras de interfaz |
-| Ivory | `#E8D9BA` | armaduras de Marfil, casillas claras |
-| Royal Gold | `#C9974B` | destellos de movimiento, marcos, bronce |
-| Crimson | `#8B414B` | telas de Marfil, peligro, jaque |
-| Arcane | `#477C87` | Orden Arcana, contraluz mágico |
+| Navy Background | `#0B1230` | fondo de escena y app con viñeta limpia |
+| Slate Navy | `#1B2A4A` | tarjetas UI, degradado de estudio |
+| Royal Blue | `#3A5FC0` | facción Azul Real (negras), botones UI |
+| Bright Water Blue | `#2F8BFF` | acentos glossy, hielo/agua, brillos UI |
+| Candy Red | `#D9534F` | telas Reino (blancas), peligro, capturas |
+| Royal Gold | `#E8A92E` | oro biselado, coronas, botones primarios, selección |
+| Clay Skin | `#E8A58A` | piel arcilla mate con mejillas/nariz cálidas |
+| Grass Green | `#7ED321` | casillas de pradera y follaje blobby |
+| Warm Sand | `#F2C48D` | casillas claras, caminos y arena |
+| Soil Brown | `#8A5A3C` | corte lateral de terreno (capas del diorama) |
+| Charcoal Beard | `#2B2B30` | barbas, cejas y ojos glossy |
 
-## Escena (implementado en F1)
+## Escena y tableros diorama (Fase J)
 
-- **Tablero:** mármol y piedra desgastados en una sola textura procedural (vetas, nubes, desgaste, juntas biseladas y bump map) con semilla fija, de modo que se ve igual en cada carga. Casillas claras de mármol marfil; oscuras de pizarra azulada.
-- **Marco:** piedra oscura con incrustación de bronce y coordenadas grabadas en Cinzel. Debajo, un labio de bronce y un pedestal de piedra; el conjunto es un diorama sobre un suelo que se pierde en la niebla.
-- **Luz:** principal cálida (`#FFDCAE`), única que proyecta sombras. Contraluz arcano (`#5FA3B0`) desde el lado negro. Dos braseros fuera de cuadro con parpadeo. Ambiente bajo.
-- **Niebla:** discreta, calculada desde la distancia de cámara; nunca vela el tablero.
+- **Tablero en bloques 3D flotantes:** 64 bloques gruesos con aristas suavemente biseladas (`InstancedMesh`), con capas laterales visibles (bioma + tierra/roca/hielo/magma) y sombra suave flotante bajo la isla.
+- **5 biomas diorama:** Pradera del Reino (`reino`), Base Lunar (`orbital`), Volcán de Lava (`cripta`), Santuario Invernal (`santuario`) e Isla del Nexo (`nexo`), cada uno con 4–6 props redondeados estilo juguete agrupados hacia los bordes traseros/laterales sin obstaculizar jugadas.
+- **Luz de estudio 3 puntos:** luz principal suave arriba-izquierda, contraluz frío trasero, fill lateral suave y ambiente limpio sobre fondo azul marino `#0B1230`. Sin niebla densa que ensucie la saturación.
 
 ## Feedback de juego
 
@@ -68,6 +73,6 @@ Miniaturas articuladas con cabeza y manos algo exageradas, materiales PBR simple
 
 ## Estilo único aprobado
 
-Decisión de producto (2026-11-28): **fantasía medieval estilizada con atmósfera oscura** es el único estilo. La idea de alternar con una fantasía más luminosa queda aplazada: no se implementa selector de tema hasta nueva orden.
+Decisión de producto (2026-12-16, [ADR-0010](adr/0010-chunky-toy-3d-art-direction.md)): **`chunky_toy_3d_game_art` v1.0** es la dirección visual unificada de todo el proyecto (tableros diorama de bloques 3D flotantes, personajes chunky toy de proporciones exageradas, materiales clay/knit/wood-grain/gold/candy-plastic, iluminación suave de estudio sobre fondo navy `#0B1230` e interfaz glossy de juego móvil premium).
 
 Referencia audiovisual verificada: [references/PAWNED_SOULS.md](references/PAWNED_SOULS.md).

@@ -302,12 +302,12 @@ function ActorViewBase({ actor, selected, change, lastPly, onSelect, onHover, is
     e.stopPropagation();
     const r = root.current;
     if (!r) return;
-    const { y, distance } = framingFor(actor.type, packId);
+    const { y, distance } = framingFor(actor.type, packId, actor.color);
     // Actors face -Z when rotation.y = 0 (asset contract): the front's azimuth is rotation.y + π.
     camera.focus([r.position.x, y, r.position.z], distance, r.rotation.y + Math.PI);
   };
 
-  const asset = classic ? null : characterAsset(shownType, packId);
+  const asset = classic ? null : characterAsset(shownType, packId, actor.color);
   const haloHeight = classic ? CLASSIC_HEIGHT[shownType] + 0.28 : asset ? asset.manifest.height * asset.scale + 0.28 : 1.62;
   const figure = classic ? <ClassicPiece type={shownType} color={actor.color} /> : <PieceFigure type={shownType} color={actor.color} />;
 

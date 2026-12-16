@@ -52,13 +52,19 @@ const FACTION = { w: { subject: 'el bando blanco', of: 'de Blancas' }, b: { subj
 const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de 50 jugadas', agreement: 'Tablas acordadas' } as const;
 
 const SCENE_SHORT: Record<SceneId, string> = {
-  reino: 'Reino',
-  orbital: 'Orbital',
-  cripta: 'Cripta',
-  santuario: 'Mármol',
+  reino: 'Pradera',
+  orbital: 'Base Lunar',
+  cripta: 'Volcán',
+  santuario: 'Invierno',
+  nexo: 'Nexo',
 };
 
 const ARMY_SHORT: Record<ArmyPackId, string> = {
+  chunky: 'Reino 3D',
+  chunky_orbital: 'Astro 3D',
+  chunky_infernal: 'Calaveras',
+  chunky_monumental: 'Guardianes',
+  doomsday: 'Destino',
   medieval: 'Medieval',
   orbital: 'Orbital',
   infernal: 'Infernal',

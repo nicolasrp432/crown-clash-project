@@ -10,7 +10,7 @@ import { PieceFigure } from '../scene/PieceFigure';
 import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
 import { useSettings } from '../settings';
 import { hasWebGL } from './LoadingScreen';
-import { IconCastle, IconCheck, IconColumns, IconFlame, IconOrbit, SceneIcon } from './Icons';
+import { IconBolt, IconCastle, IconCheck, IconColumns, IconFlame, IconOrbit, SceneIcon } from './Icons';
 
 const PREVIEW_PIECES: readonly (readonly [PieceSymbol, string, string])[] = [
   ['k', '♚', 'Rey'],
@@ -22,22 +22,24 @@ const PREVIEW_PIECES: readonly (readonly [PieceSymbol, string, string])[] = [
 ];
 
 const SCENE_SHORT: Record<SceneId, string> = {
-  reino: 'Reino',
-  orbital: 'Orbital',
-  cripta: 'Cripta',
-  santuario: 'Santuario',
+  reino: 'Pradera',
+  orbital: 'Base Lunar',
+  cripta: 'Volcán',
+  santuario: 'Invierno',
+  nexo: 'Nexo',
 };
 
 function PackIcon({ id }: { id: ArmyPackId }) {
-  if (id === 'orbital') return <IconOrbit size={14} />;
-  if (id === 'infernal') return <IconFlame size={14} />;
-  if (id === 'monumental') return <IconColumns size={14} />;
+  if (id === 'orbital' || id === 'chunky_orbital') return <IconOrbit size={14} />;
+  if (id === 'infernal' || id === 'chunky_infernal') return <IconFlame size={14} />;
+  if (id === 'monumental' || id === 'chunky_monumental') return <IconColumns size={14} />;
+  if (id === 'doomsday') return <IconBolt size={14} />;
   return <IconCastle size={14} />;
 }
 
 function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: Color; piece: PieceSymbol }) {
   const group = useRef<Group>(null);
-  const asset = assetFor(packId, piece);
+  const asset = assetFor(packId, piece, color);
   const faction = factionOf(packId, color);
   const fallback = <PieceFigure type={piece} color={color} />;
   useFrame((_, delta) => {
@@ -45,13 +47,17 @@ function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: 
   });
   return (
     <group position={[0, -0.56, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <ringGeometry args={[0.38, 0.46, 32]} />
-        <meshBasicMaterial color={faction.arcaneLight} transparent opacity={0.65} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <ringGeometry args={[0.38, 0.48, 32]} />
+        <meshBasicMaterial color={faction.arcaneLight} transparent opacity={0.78} />
       </mesh>
-      <mesh position={[0, -0.04, 0]}>
-        <cylinderGeometry args={[0.52, 0.58, 0.08, 28]} />
-        <meshStandardMaterial color="#161f2e" metalness={0.5} roughness={0.45} />
+      <mesh position={[0, -0.05, 0]}>
+        <cylinderGeometry args={[0.52, 0.56, 0.11, 28]} />
+        <meshPhysicalMaterial color="#233970" metalness={0.14} roughness={0.26} clearcoat={0.85} clearcoatRoughness={0.14} />
+      </mesh>
+      <mesh position={[0, -0.005, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.52, 0.025, 10, 32]} />
+        <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.2} clearcoat={0.85} />
       </mesh>
       <group ref={group} rotation={[0, Math.PI * 0.85, 0]}>
         {asset ? (
@@ -79,9 +85,11 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
 
   const [side, setSide] = useState<Color>('w');
   const [piece, setPiece] = useState<PieceSymbol>('k');
+  const [filter, setFilter] = useState<'all' | 'toy3d' | 'classic'>('all');
   const activePackId: ArmyPackId = side === 'w' ? whiteArmy : blackArmy;
   const activePack = ARMY_PACKS[activePackId];
   const activeFaction = activePack.factions[side];
+  const visiblePacks = ARMY_PACK_IDS.filter(id => filter === 'all' || ARMY_PACKS[id].collection === filter);
   const webgl = hasWebGL();
 
   useEffect(() => {
@@ -107,15 +115,15 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
               camera={{ position: [0, 0.65, 2.35], fov: 34, near: 0.1, far: 20 }}
               gl={{ antialias: true, alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
             >
-              <Environment resolution={64} frames={1} environmentIntensity={1.05}>
-                <Lightformer form="rect" intensity={2.8} color="#fff2de" position={[-3, 4, 4]} scale={[5, 3, 1]} target={[0, 0, 0]} />
-                <Lightformer form="rect" intensity={2.2} color={activeFaction.arcaneLight} position={[4, 2.5, -4]} scale={[4, 3, 1]} target={[0, 0, 0]} />
-                <Lightformer form="rect" intensity={1.5} color="#dcebff" position={[0, 6, 1]} scale={[6, 2, 1]} target={[0, 0, 0]} />
+              <Environment resolution={64} frames={1} environmentIntensity={1.12}>
+                <Lightformer form="rect" intensity={3.0} color="#FFF8E8" position={[-3.5, 5, 4.5]} scale={[6, 3.5, 1]} target={[0, 0, 0]} />
+                <Lightformer form="rect" intensity={2.2} color="#6FB8FF" position={[4, 3, -4]} scale={[4.5, 3.5, 1]} target={[0, 0, 0]} />
+                <Lightformer form="rect" intensity={1.8} color="#EEF5FF" position={[0, 6.5, 1]} scale={[7, 3, 1]} target={[0, 0, 0]} />
               </Environment>
-              <hemisphereLight args={['#dce6f5', '#151c2b', 0.72]} />
-              <directionalLight position={[-2.5, 5, 4]} intensity={2.5} color="#fff2de" />
-              <directionalLight position={[3, 2.5, -4]} intensity={1.6} color={activeFaction.arcaneLight} />
-              <directionalLight position={[2.8, 1.8, 3.2]} intensity={0.55} color="#c5dbff" />
+              <hemisphereLight args={['#FFFBF2', '#1B2A4A', 0.92]} />
+              <directionalLight position={[-3, 5.5, 4.5]} intensity={2.7} color="#FFF6E5" />
+              <directionalLight position={[3.5, 3, -4.5]} intensity={1.65} color="#68B8FF" />
+              <directionalLight position={[3, 2, 3.5]} intensity={0.72} color="#DCEBFF" />
               <TurntableFigure packId={activePackId} color={side} piece={piece} />
             </Canvas>
           ) : <div className="armory-no-webgl">{activeFaction.name}</div>}
@@ -142,8 +150,14 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
         </button>
       </div>
 
+      <div className="segmented compact-seg" role="group" aria-label="Filtrar estilo de piezas">
+        <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos ({ARMY_PACK_IDS.length})</button>
+        <button aria-pressed={filter === 'toy3d'} onClick={() => setFilter('toy3d')}>Nuevas Toy 3D (5)</button>
+        <button aria-pressed={filter === 'classic'} onClick={() => setFilter('classic')}>Anteriores (4)</button>
+      </div>
+
       <div className="armory-pack-grid">
-        {ARMY_PACK_IDS.map(id => {
+        {visiblePacks.map(id => {
           const p = ARMY_PACKS[id];
           const f = p.factions[side];
           const selected = activePackId === id;

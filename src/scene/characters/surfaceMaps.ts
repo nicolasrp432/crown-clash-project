@@ -1,7 +1,7 @@
 import { BufferAttribute, CanvasTexture, RepeatWrapping, SRGBColorSpace, type BufferGeometry } from 'three';
 import type { ShaderProfile } from '../../packs/types';
 
-export type SurfaceKind = 'metal' | 'stone' | 'bone' | 'cloth' | 'tech';
+export type SurfaceKind = 'metal' | 'stone' | 'bone' | 'cloth' | 'tech' | 'knit' | 'woodgrain';
 
 export type SurfaceMapSet = {
   /** Subtle neutral-white albedo grain (0.85..1.0) multiplied with material.color for rich tonal depth. */
@@ -47,7 +47,7 @@ function buildSet(kind: SurfaceKind): SurfaceMapSet {
   const [bc, bCtx] = makeCanvas(S);
   const [rc, rCtx] = makeCanvas(S);
   const rand = mulberry32(
-    kind === 'metal' ? 101 : kind === 'stone' ? 202 : kind === 'bone' ? 303 : kind === 'cloth' ? 404 : 505,
+    kind === 'metal' ? 101 : kind === 'stone' ? 202 : kind === 'bone' ? 303 : kind === 'cloth' ? 404 : kind === 'knit' ? 606 : kind === 'woodgrain' ? 707 : 505,
   );
 
   // Neutral starting tones: albedo stays bright (0.86..1.0) so faction colors stay faithful.
@@ -199,6 +199,72 @@ function buildSet(kind: SurfaceKind): SurfaceMapSet {
         rCtx.fillRect(x, y, 4, 4);
       }
     }
+  } else if (kind === 'knit') {
+    // Chunky toy thick knit/woven fabric micro-texture (chevron V-stitches, soft rounded yarn relief).
+    const stepX = 16;
+    const stepY = 12;
+    aCtx.fillStyle = '#efefef';
+    aCtx.fillRect(0, 0, S, S);
+    bCtx.fillStyle = '#686868';
+    bCtx.fillRect(0, 0, S, S);
+    rCtx.fillStyle = '#e0e0e0';
+    rCtx.fillRect(0, 0, S, S);
+    for (let y = 0; y < S; y += stepY) {
+      for (let x = 0; x < S; x += stepX) {
+        const j = Math.floor((rand() - 0.5) * 10);
+        // Left & right slanted yarn loops forming a thick knitted chevron stitch
+        const drawLoop = (ctx: CanvasRenderingContext2D, color: string, width: number) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x + 3, y + 2);
+          ctx.lineTo(x + stepX * 0.5 - 1, y + stepY - 2);
+          ctx.moveTo(x + stepX - 3, y + 2);
+          ctx.lineTo(x + stepX * 0.5 + 1, y + stepY - 2);
+          ctx.stroke();
+        };
+        drawLoop(aCtx, `rgb(${245 + j},${245 + j},${245 + j})`, 4.2);
+        drawLoop(bCtx, `rgb(${198 + j},${198 + j},${198 + j})`, 4.4);
+        drawLoop(rCtx, `rgb(${205 + j},${205 + j},${205 + j})`, 4.0);
+      }
+    }
+  } else if (kind === 'woodgrain') {
+    // Carved chunky wood-grain slabs for stylized sculpted hair & beards (ADR-0010).
+    aCtx.fillStyle = '#ededed';
+    aCtx.fillRect(0, 0, S, S);
+    bCtx.fillStyle = '#7e7e7e';
+    bCtx.fillRect(0, 0, S, S);
+    rCtx.fillStyle = '#cccccc';
+    rCtx.fillRect(0, 0, S, S);
+    for (let x = 0; x < S; x += 3) {
+      const wave = Math.sin((x / S) * Math.PI * 14) * 10 + (rand() - 0.5) * 12;
+      const av = Math.max(210, Math.min(252, Math.round(234 + wave * 0.9)));
+      const bv = Math.max(60, Math.min(205, Math.round(132 + wave * 2.8)));
+      const rv = Math.max(165, Math.min(238, Math.round(200 - wave * 1.4)));
+      aCtx.fillStyle = `rgb(${av},${av},${av})`;
+      aCtx.fillRect(x, 0, 3, S);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x, 0, 3, S);
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(x, 0, 3, S);
+    }
+    // Carved directional clump grooves
+    bCtx.lineWidth = 2.4;
+    aCtx.lineWidth = 1.6;
+    for (let i = 0; i < 18; i++) {
+      const x0 = rand() * S;
+      bCtx.strokeStyle = 'rgba(42,42,42,0.45)';
+      aCtx.strokeStyle = 'rgba(175,175,175,0.28)';
+      bCtx.beginPath(); aCtx.beginPath();
+      bCtx.moveTo(x0, 0); aCtx.moveTo(x0, 0);
+      for (let y = 16; y <= S; y += 16) {
+        const dx = Math.sin(y * 0.05 + i) * 5;
+        bCtx.lineTo(x0 + dx, y);
+        aCtx.lineTo(x0 + dx, y);
+      }
+      bCtx.stroke(); aCtx.stroke();
+    }
   } else {
     // Tech: sleek carbon-composite diagonal micro-weave + brushed titanium panel seams.
     for (let y = 0; y < S; y += 6) {
@@ -231,7 +297,7 @@ function buildSet(kind: SurfaceKind): SurfaceMapSet {
     albedo: finalize(ac, true),
     bump: finalize(bc, false),
     roughness: finalize(rc, false),
-    bumpScale: kind === 'stone' ? 0.026 : kind === 'bone' ? 0.022 : kind === 'metal' ? 0.017 : kind === 'tech' ? 0.016 : 0.015,
+    bumpScale: kind === 'stone' ? 0.026 : kind === 'knit' ? 0.024 : kind === 'woodgrain' ? 0.022 : kind === 'bone' ? 0.022 : kind === 'metal' ? 0.017 : kind === 'tech' ? 0.016 : 0.015,
   };
 }
 
@@ -248,7 +314,18 @@ export function getSurfaceMaps(kind: SurfaceKind): SurfaceMapSet | null {
 
 /** Chooses the physically plausible procedural texture archetype for a GLB material name + pack shader profile. */
 export function surfaceKindFor(materialName: string, profile: ShaderProfile): SurfaceKind | null {
-  if (materialName === 'CC_Glow' || materialName === 'CC_Skin' || materialName === 'CC_Gem' || materialName === 'CC_Pearl') return null;
+  if (materialName === 'CC_Glow' || materialName === 'CC_Skin' || materialName === 'CC_Blush' || materialName === 'CC_Gem' || materialName === 'CC_Pearl') return null;
+  if (profile === 'chunky-toy') {
+    // ADR-0010 chunky_toy_3d_game_art: thick knit cloth, carved wood-grain hair/beard/wood, smooth glossy clay/plastic/gold elsewhere.
+    if (materialName === 'CC_Cloth' || materialName === 'CC_Linen' || materialName === 'CC_Fur') return 'knit';
+    if (materialName === 'CC_Hair' || materialName === 'CC_Wood') return 'woodgrain';
+    return null;
+  }
+  if (profile === 'vinyl-toy') {
+    // Designer vinyl toys keep smooth satin vinyl surfaces; only metallic masks/weapons/trim get fine brushed grain.
+    if (materialName === 'CC_Steel' || materialName === 'CC_Trim') return 'metal';
+    return null;
+  }
   if (materialName === 'CC_Stone' || materialName === 'CC_Base') return profile === 'orbital-tech' ? 'tech' : 'stone';
   if (materialName === 'CC_Cloth' || materialName === 'CC_Leather' || materialName === 'CC_Fur' || materialName === 'CC_Linen' || materialName === 'CC_Hair') {
     if (profile === 'monumental-stone') return 'stone';

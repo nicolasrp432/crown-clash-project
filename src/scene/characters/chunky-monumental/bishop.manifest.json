@@ -1,0 +1,81 @@
+{
+  "asset": "ChunkyMonumentalBishop",
+  "generator": "tools/blender/pieces/bishop.py via cc_rig.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Shoulder_L",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Shoulder_R",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Staff_R",
+    "Orb",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R"
+  ],
+  "materials": [
+    "CC_Base",
+    "CC_Cloth",
+    "CC_Leather",
+    "CC_Armor",
+    "CC_Trim",
+    "CC_Linen",
+    "CC_Glow",
+    "CC_Stone",
+    "CC_Wood"
+  ],
+  "triangles": 5078,
+  "height": 1.201,
+  "clips": {
+    "Idle": {
+      "duration": 3.0,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.0,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.3333333333333333,
+      "loop": false,
+      "impactTime": 0.6666666666666666
+    },
+    "Hit": {
+      "duration": 0.5833333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.8333333333333333,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.5,
+      "loop": false
+    },
+    "Cast": {
+      "duration": 1.25,
+      "loop": false,
+      "impactTime": 0.625
+    },
+    "Block": {
+      "duration": 0.8333333333333334,
+      "loop": false,
+      "impactTime": 0.2916666666666667
+    }
+  },
+  "glbBytes": 380392
+}

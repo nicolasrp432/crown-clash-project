@@ -44,7 +44,7 @@ const KEY = 'crown-clash.settings';
 export function defaultSettings(coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches): Settings {
   return {
     battles: 'full', quality: coarse ? 'balanced' : 'high', hints: true, coordinates: true, rotate: false,
-    haptics: true, cameraLock: coarse, pieces: 'heroes', scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval',
+    haptics: true, cameraLock: coarse, pieces: 'heroes', scene: 'reino', whiteArmy: 'chunky', blackArmy: 'chunky',
   };
 }
 

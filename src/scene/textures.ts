@@ -16,7 +16,7 @@ function canvas(size: number) {
   return [c, c.getContext('2d')!] as const;
 }
 
-type StoneStyle = 'stone' | 'volcanic' | 'marble';
+type StoneStyle = 'stone' | 'volcanic' | 'marble' | 'nexus';
 const STONE_PALETTES: Record<StoneStyle, { light: { base: number[]; tone: number[]; vein: number[] }; dark: { base: number[]; tone: number[]; vein: number[] }; joint: string }> = {
   stone: {
     light: { base: [222, 208, 180], tone: [198, 182, 150], vein: [150, 128, 98] },
@@ -32,6 +32,11 @@ const STONE_PALETTES: Record<StoneStyle, { light: { base: number[]; tone: number
     light: { base: [236, 238, 232], tone: [212, 216, 208], vein: [148, 164, 156] },
     dark: { base: [38, 74, 68], tone: [24, 52, 48], vein: [212, 178, 106] },
     joint: 'rgba(14,24,22,0.75)',
+  },
+  nexus: {
+    light: { base: [164, 180, 178], tone: [130, 148, 146], vein: [214, 182, 98] },
+    dark: { base: [20, 40, 34], tone: [12, 26, 22], vein: [38, 224, 128] },
+    joint: 'rgba(34,235,132,0.72)',
   },
 };
 const rgb = (c: number[], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -65,7 +70,7 @@ export function createBoardTextures(size = 1024, style: StoneStyle = 'stone'): {
   const [colorCanvas, ctx] = canvas(size);
   const [bumpCanvas, bctx] = canvas(size);
   const palSet = STONE_PALETTES[style];
-  const rand = mulberry32(style === 'volcanic' ? 2026 : style === 'marble' ? 1997 : 1988);
+  const rand = mulberry32(style === 'volcanic' ? 2026 : style === 'marble' ? 1997 : style === 'nexus' ? 2099 : 1988);
   const cell = size / 8;
 
   bctx.fillStyle = '#808080';
@@ -158,12 +163,12 @@ export function createBoardTextures(size = 1024, style: StoneStyle = 'stone'): {
   bumpMap.colorSpace = NoColorSpace;
 
   let emissive: Texture | null = null;
-  if (style === 'volcanic') {
+  if (style === 'volcanic' || style === 'nexus') {
     const [emCanvas, ectx] = canvas(size);
     ectx.fillStyle = '#000000';
     ectx.fillRect(0, 0, size, size);
-    ectx.strokeStyle = '#ff4b18';
-    ectx.lineWidth = 2.6;
+    ectx.strokeStyle = style === 'nexus' ? '#20e87a' : '#ff4b18';
+    ectx.lineWidth = style === 'nexus' ? 2.4 : 2.6;
     for (let i = 0; i <= 8; i++) {
       const p = Math.round(i * cell);
       ectx.beginPath(); ectx.moveTo(p, 0); ectx.lineTo(p, size); ectx.stroke();
@@ -535,5 +540,54 @@ export function createPlanetTexture(width = 512, height = 256): Texture {
   g.addColorStop(0, 'rgba(255,170,210,0.7)'); g.addColorStop(1, 'rgba(255,120,180,0)');
   ctx.fillStyle = g;
   ctx.fillRect(width * 0.62 - 40, height * 0.6 - 20, 80, 40);
+  return texture(c);
+}
+
+/**
+ * Clean transparent coordinate collar texture for the floating chunky 3D diorama board (ADR-0010).
+ * Draws bold, friendly rounded typography on the beveled outer bezel around the 8x8 tile island.
+ */
+export function createDioramaCoordTexture(
+  frameWorld: number,
+  size = 1024,
+  flip = false,
+  labels = true,
+  color = '#FFF4D6',
+  pillBg = 'rgba(11, 18, 48, 0.34)',
+): Texture {
+  const [c, ctx] = canvas(size);
+  ctx.clearRect(0, 0, size, size);
+  if (!labels) return texture(c);
+  const px = size / frameWorld;
+  const inner = 8 * px;
+  const margin = (size - inner) / 2;
+  const mid = margin * 0.46;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.round(px * 0.24)}px "DM Sans", system-ui, sans-serif`;
+
+  const drawBadge = (text: string, x: number, y: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.rotate(Math.PI);
+    const r = px * 0.16;
+    ctx.fillStyle = pillBg;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillText(text, 0, 1.5);
+    ctx.fillStyle = color;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  };
+
+  for (let i = 0; i < 8; i++) {
+    const center = margin + (i + 0.5) * px;
+    drawBadge('ABCDEFGH'[i], center, size - mid);
+    drawBadge('ABCDEFGH'[i], center, mid);
+    drawBadge(String(8 - i), mid, center);
+    drawBadge(String(8 - i), size - mid, center);
+  }
   return texture(c);
 }

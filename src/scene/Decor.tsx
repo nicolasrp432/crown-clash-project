@@ -1,31 +1,58 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { AdditiveBlending, BackSide, DoubleSide, BufferAttribute, BufferGeometry, Color, type Group, type Mesh, type Points, type ShaderMaterial } from 'three';
-import { createGlowTexture, createPlanetTexture } from './textures';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, type Group, type Mesh, type ShaderMaterial } from 'three';
+import { createBeveledBlockGeometry, SURFACE_Y } from './Board';
+import { createGlowTexture } from './textures';
 import type { SceneId } from './themes';
 import { prefersReducedMotion } from './sceneBus';
 
 const noRaycast = () => null;
 
-/**
- * Stars on a far sphere, twinkling in a small shader (one draw call). Not fogged: they sit far
- * beyond the fog that swallows the deck.
- */
-function Starfield({ count = 1600 }: { count?: number }) {
+/** Shared chunky floating corner outcrop pad (1.9x1.9 beveled biome block with soil/rock sub-layer). */
+function OutcropPad({
+  position,
+  topColor,
+  subColor,
+  size = 1.9,
+}: {
+  position: [number, number, number];
+  topColor: string;
+  subColor: string;
+  size?: number;
+}) {
+  const geos = useMemo(() => ({
+    top: createBeveledBlockGeometry(size, 0.24, 0.18, 0.06, 0.05, 3),
+    sub: createBeveledBlockGeometry(size * 0.96, 0.44, 0.16, 0.05, 0.045, 2),
+  }), [size]);
+  useEffect(() => () => { geos.top.dispose(); geos.sub.dispose(); }, [geos]);
+  return (
+    <group position={position}>
+      <mesh geometry={geos.top} position={[0, 0, 0]} castShadow receiveShadow raycast={noRaycast}>
+        <meshPhysicalMaterial color={topColor} roughness={0.26} clearcoat={0.75} clearcoatRoughness={0.16} />
+      </mesh>
+      <mesh geometry={geos.sub} position={[0, -0.18, 0]} raycast={noRaycast}>
+        <meshPhysicalMaterial color={subColor} roughness={0.62} clearcoat={0.2} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Soft twinkling studio dust / stars over the deep navy backdrop (1 draw call). */
+function StudioSparkles({ count = 420, palette }: { count?: number; palette: string[] }) {
   const material = useRef<ShaderMaterial>(null);
   const geometry = useMemo(() => {
     const g = new BufferGeometry();
     const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), seed = new Float32Array(count);
-    const tints = [new Color('#ffffff'), new Color('#bfe6ff'), new Color('#ffd9f0'), new Color('#cfd8ff')];
+    const tints = palette.map(c => new Color(c));
     let s = 1234567;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < count; i++) {
-      // Upper hemisphere mostly; a few below the horizon for the low shots.
-      const u = rnd() * 2 - 0.6, a = rnd() * Math.PI * 2, r = 60 + rnd() * 10;
-      const y = Math.max(-0.4, Math.min(1, u)), h = Math.sqrt(1 - y * y);
-      pos.set([Math.cos(a) * h * r, y * r, Math.sin(a) * h * r], i * 3);
+      const a = rnd() * Math.PI * 2;
+      const r = 8.5 + rnd() * 24;
+      const y = -2 + rnd() * 14;
+      pos.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3);
       const t = tints[Math.floor(rnd() * tints.length)];
-      const b = 0.35 + rnd() * 0.65;
+      const b = 0.45 + rnd() * 0.55;
       col.set([t.r * b, t.g * b, t.b * b], i * 3);
       seed[i] = rnd() * 100;
     }
@@ -33,348 +60,435 @@ function Starfield({ count = 1600 }: { count?: number }) {
     g.setAttribute('color', new BufferAttribute(col, 3));
     g.setAttribute('seed', new BufferAttribute(seed, 1));
     return g;
-  }, [count]);
+  }, [count, palette]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useFrame(({ clock }) => { if (material.current) material.current.uniforms.time.value = clock.elapsedTime; });
-  return <points geometry={geometry} raycast={noRaycast} frustumCulled={false} renderOrder={-2}>
-    <shaderMaterial ref={material} transparent depthWrite={false} blending={AdditiveBlending} fog={false}
-      uniforms={{ time: { value: 0 }, still: { value: prefersReducedMotion() ? 1 : 0 } }}
-      vertexShader={`attribute float seed; attribute vec3 color; varying vec3 vColor; varying float vTw; uniform float time; uniform float still;
-        void main() { vColor = color; vTw = mix(0.65 + 0.35 * sin(time * (0.8 + fract(seed) * 2.2) + seed), 1.0, still);
-          vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = (1.2 + fract(seed * 7.0) * 2.2); }`}
-      fragmentShader={`varying vec3 vColor; varying float vTw;
-        void main() { vec2 p = gl_PointCoord - 0.5; float d = length(p); if (d > 0.5) discard; gl_FragColor = vec4(vColor * vTw, smoothstep(0.5, 0.0, d)); }`} />
-  </points>;
+  return (
+    <points geometry={geometry} raycast={noRaycast} frustumCulled={false} renderOrder={-1}>
+      <shaderMaterial
+        ref={material}
+        transparent
+        depthWrite={false}
+        blending={AdditiveBlending}
+        fog={false}
+        uniforms={{ time: { value: 0 }, still: { value: prefersReducedMotion() ? 1 : 0 } }}
+        vertexShader={`attribute float seed; attribute vec3 color; varying vec3 vColor; varying float vTw; uniform float time; uniform float still;
+          void main() {
+            vColor = color;
+            vTw = mix(0.55 + 0.45 * sin(time * (1.0 + fract(seed) * 1.8) + seed), 1.0, still);
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mv;
+            gl_PointSize = (1.8 + fract(seed * 7.0) * 2.6);
+          }`}
+        fragmentShader={`varying vec3 vColor; varying float vTw;
+          void main() {
+            vec2 p = gl_PointCoord - 0.5;
+            float d = length(p);
+            if (d > 0.5) discard;
+            gl_FragColor = vec4(vColor * vTw, smoothstep(0.5, 0.0, d) * 0.7);
+          }`}
+      />
+    </points>
+  );
 }
 
-/** A banded gas giant low on the horizon, with a thin glowing atmosphere. */
-function Planet() {
-  const planet = useRef<Mesh>(null);
-  const map = useMemo(() => createPlanetTexture(), []);
-  useEffect(() => () => map.dispose(), [map]);
-  useFrame((_, dt) => { if (planet.current && !prefersReducedMotion()) planet.current.rotation.y += dt * 0.01; });
-  return <group position={[-34, -14, -52]} rotation={[0.25, 0, -0.32]}>
-    <mesh ref={planet} raycast={noRaycast}>
-      <sphereGeometry args={[22, 48, 32]} />
-      <meshStandardMaterial map={map} roughness={0.9} metalness={0} emissive="#1a0f33" emissiveIntensity={0.6} fog={false} />
-    </mesh>
-    <mesh raycast={noRaycast} scale={1.06}>
-      <sphereGeometry args={[22, 48, 32]} />
-      <meshBasicMaterial color="#6a8dff" transparent opacity={0.18} side={BackSide} blending={AdditiveBlending} depthWrite={false} fog={false} />
-    </mesh>
-    {/* Its ring, edge-on enough to read as a sweep of light. */}
-    <mesh raycast={noRaycast} rotation={[Math.PI / 2 - 0.18, 0, 0]}>
-      <ringGeometry args={[27, 36, 96]} />
-      <meshBasicMaterial color="#b9a2ff" transparent opacity={0.16} side={DoubleSide} blending={AdditiveBlending} depthWrite={false} fog={false} />
-    </mesh>
-  </group>;
-}
-
-/**
- * Hologram rings round the platform, turning slowly in opposite directions, and the thrusters' glow
- * under it: the station is floating.
- */
-function HoloRings() {
-  const a = useRef<Group>(null);
-  const b = useRef<Group>(null);
-  const glow = useMemo(() => createGlowTexture(128), []);
-  useEffect(() => () => glow.dispose(), [glow]);
-  useFrame(({ clock }) => {
-    if (prefersReducedMotion()) return;
-    const t = clock.elapsedTime;
-    if (a.current) a.current.rotation.y = t * 0.06;
-    if (b.current) b.current.rotation.y = -t * 0.035;
-  });
-  const dashes = useMemo(() => Array.from({ length: 24 }, (_, i) => i), []);
-  return <>
-    <group ref={a} position={[0, -0.72, 0]}>
-      <mesh rotation={[Math.PI / 2, 0, 0]} raycast={noRaycast}>
-        <torusGeometry args={[7.1, 0.018, 6, 160]} />
-        <meshBasicMaterial color="#3fe0ff" toneMapped={false} />
+/** Blobby glossy cartoon tree (straight out of Forest/Jungle in the reference). */
+function BlobbyTree({ position, scale = 1, leafColor = '#7ED321', leafHi = '#9AE63E' }: { position: [number, number, number]; scale?: number; leafColor?: string; leafHi?: string }) {
+  return (
+    <group position={position} scale={scale}>
+      <mesh position={[0, 0.36, 0]} castShadow raycast={noRaycast}>
+        <cylinderGeometry args={[0.13, 0.21, 0.72, 12]} />
+        <meshPhysicalMaterial color="#8A5A3C" roughness={0.48} clearcoat={0.25} />
       </mesh>
-      {dashes.map(i => (
-        <mesh key={i} position={[Math.sin((i / 24) * Math.PI * 2) * 7.45, 0, Math.cos((i / 24) * Math.PI * 2) * 7.45]} rotation={[0, (i / 24) * Math.PI * 2, 0]} raycast={noRaycast}>
-          <boxGeometry args={[0.32, 0.02, 0.05]} />
-          <meshBasicMaterial color={i % 6 === 0 ? '#ff4fa8' : '#3fa9ff'} toneMapped={false} />
-        </mesh>
-      ))}
-    </group>
-    <group ref={b} position={[0, -1.25, 0]}>
-      <mesh rotation={[Math.PI / 2, 0, 0]} raycast={noRaycast}>
-        <torusGeometry args={[8.3, 0.012, 6, 160]} />
-        <meshBasicMaterial color="#8a5bff" toneMapped={false} transparent opacity={0.7} />
+      <mesh position={[0, 0.96, 0]} castShadow raycast={noRaycast}>
+        <sphereGeometry args={[0.48, 16, 12]} />
+        <meshPhysicalMaterial color={leafColor} roughness={0.28} clearcoat={0.65} clearcoatRoughness={0.2} />
+      </mesh>
+      <mesh position={[-0.3, 0.82, 0.16]} castShadow raycast={noRaycast}>
+        <sphereGeometry args={[0.32, 14, 10]} />
+        <meshPhysicalMaterial color={leafHi} roughness={0.28} clearcoat={0.68} clearcoatRoughness={0.2} />
+      </mesh>
+      <mesh position={[0.28, 0.86, -0.14]} castShadow raycast={noRaycast}>
+        <sphereGeometry args={[0.34, 14, 10]} />
+        <meshPhysicalMaterial color={leafColor} roughness={0.3} clearcoat={0.65} clearcoatRoughness={0.2} />
       </mesh>
     </group>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.32, 0]} raycast={noRaycast}>
-      <planeGeometry args={[14, 14]} />
-      <meshBasicMaterial map={glow} color="#2a7dff" transparent opacity={0.55} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </mesh>
-  </>;
+  );
 }
 
-/** Drifting warm golden or volcanic crimson embers rising around the arena (1 draw call). */
-function EmberField({ count = 140, volcanic = false }: { count?: number; volcanic?: boolean }) {
-  const material = useRef<ShaderMaterial>(null);
-  const geometry = useMemo(() => {
-    const g = new BufferGeometry();
-    const pos = new Float32Array(count * 3), seed = new Float32Array(count);
-    let s = 918273;
-    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < count; i++) {
-      // Distributed around the board perimeter and braziers, never blocking the middle squares.
-      const angle = rnd() * Math.PI * 2;
-      const radius = 4.9 + rnd() * 4.4;
-      pos.set([Math.cos(angle) * radius, -0.4 + rnd() * 5.2, Math.sin(angle) * radius], i * 3);
-      seed[i] = rnd() * 100;
-    }
-    g.setAttribute('position', new BufferAttribute(pos, 3));
-    g.setAttribute('seed', new BufferAttribute(seed, 1));
-    return g;
-  }, [count]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useFrame(({ clock }) => { if (material.current) material.current.uniforms.time.value = clock.elapsedTime; });
-  return <points geometry={geometry} raycast={noRaycast} frustumCulled={false} renderOrder={2}>
-    <shaderMaterial ref={material} transparent depthWrite={false} blending={AdditiveBlending}
-      uniforms={{ time: { value: 0 }, still: { value: prefersReducedMotion() ? 1 : 0 }, volcanic: { value: volcanic ? 1 : 0 } }}
-      vertexShader={`attribute float seed; varying float vAlpha; varying float vWarm; uniform float time; uniform float still;
-        void main() {
-          float t = time * (0.28 + fract(seed * 3.1) * 0.25) * (1.0 - still);
-          vec3 p = position;
-          float cycle = fract((p.y + 0.4 + t) / 5.4);
-          p.y = -0.4 + cycle * 5.4;
-          p.x += sin(time * 0.9 + seed) * 0.16 * (1.0 - still);
-          p.z += cos(time * 0.8 + seed * 1.7) * 0.16 * (1.0 - still);
-          vAlpha = sin(cycle * 3.14159) * (0.55 + 0.45 * sin(time * 3.2 + seed * 5.0));
-          vWarm = fract(seed * 11.3);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_Position = projectionMatrix * mv;
-          gl_PointSize = (2.4 + fract(seed * 5.7) * 2.6) * (14.0 / max(4.0, -mv.z));
-        }`}
-      fragmentShader={`varying float vAlpha; varying float vWarm; uniform float volcanic;
-        void main() {
-          float d = length(gl_PointCoord - 0.5);
-          if (d > 0.5) discard;
-          vec3 gold = mix(vec3(1.0, 0.54, 0.18), vec3(1.0, 0.86, 0.48), vWarm);
-          vec3 lava = mix(vec3(1.0, 0.22, 0.08), vec3(1.0, 0.62, 0.18), vWarm);
-          vec3 col = mix(gold, lava, volcanic);
-          float core = smoothstep(0.5, 0.0, d);
-          gl_FragColor = vec4(col, core * core * vAlpha * 0.85);
-        }`} />
-  </points>;
+/** Chunky miniature rounded castle tower with candy flag. */
+function MiniCastleTower({ position, flagColor = '#D9534F' }: { position: [number, number, number]; flagColor?: string }) {
+  return (
+    <group position={position}>
+      {/* Tower body */}
+      <mesh position={[0, 0.56, 0]} castShadow raycast={noRaycast}>
+        <cylinderGeometry args={[0.36, 0.44, 1.12, 16]} />
+        <meshPhysicalMaterial color="#E6DDD0" roughness={0.36} clearcoat={0.45} />
+      </mesh>
+      {/* Rounded battlement collar */}
+      <mesh position={[0, 1.14, 0]} castShadow raycast={noRaycast}>
+        <cylinderGeometry args={[0.45, 0.41, 0.24, 16]} />
+        <meshPhysicalMaterial color="#D5C8B8" roughness={0.34} clearcoat={0.48} />
+      </mesh>
+      {/* Conical candy roof */}
+      <mesh position={[0, 1.56, 0]} castShadow raycast={noRaycast}>
+        <coneGeometry args={[0.44, 0.66, 16]} />
+        <meshPhysicalMaterial color="#3A5FC0" roughness={0.24} clearcoat={0.8} />
+      </mesh>
+      {/* Gold finial + flag */}
+      <mesh position={[0, 1.95, 0]} raycast={noRaycast}>
+        <sphereGeometry args={[0.075, 10, 8]} />
+        <meshPhysicalMaterial color="#E8A92E" metalness={0.78} roughness={0.2} clearcoat={0.8} />
+      </mesh>
+      <mesh position={[0.16, 1.88, 0]} rotation={[0, 0, -0.12]} raycast={noRaycast}>
+        <boxGeometry args={[0.28, 0.14, 0.04]} />
+        <meshPhysicalMaterial color={flagColor} roughness={0.32} clearcoat={0.55} />
+      </mesh>
+    </group>
+  );
 }
 
-const BRAZIERS: readonly [number, number, number][] = [
-  [-5.75, -0.35, -1.6],
-  [5.75, -0.35, -1.6],
-  [-5.65, -0.35, -5.25],
-  [5.65, -0.35, -5.25],
-];
+/** Cute chunky mushroom prop. */
+function CuteMushroom({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  return (
+    <group position={position} scale={scale}>
+      <mesh position={[0, 0.1, 0]} raycast={noRaycast}>
+        <cylinderGeometry args={[0.08, 0.11, 0.2, 10]} />
+        <meshPhysicalMaterial color="#FFF1D6" roughness={0.36} clearcoat={0.4} />
+      </mesh>
+      <mesh position={[0, 0.22, 0]} scale={[1, 0.68, 1]} raycast={noRaycast}>
+        <sphereGeometry args={[0.18, 12, 8]} />
+        <meshPhysicalMaterial color="#D9534F" roughness={0.22} clearcoat={0.85} />
+      </mesh>
+    </group>
+  );
+}
 
-const PILLARS: readonly [number, number, number][] = [
-  [-7.2, -0.4, -5.6],
-  [7.2, -0.4, -5.6],
-  [-7.4, -0.4, 2.8],
-  [7.4, -0.4, 2.8],
-];
-
-/** Carved stone braziers with soft layered fire, distant sanctum pillars and drifting embers (CC-181). */
+/** 1. PRADERA DEL REINO: chunky meadow islands with blobby trees, mini castle towers & mushrooms. */
 function KingdomDiorama({ low }: { low: boolean }) {
-  const flames = useRef<(Group | null)[]>([]);
-  const glow = useMemo(() => createGlowTexture(64), []);
-  useEffect(() => () => glow.dispose(), [glow]);
-  useFrame(({ clock }) => {
-    if (prefersReducedMotion()) return;
-    const t = clock.elapsedTime;
-    flames.current.forEach((f, i) => {
-      if (!f) return;
-      const flick = 0.9 + 0.14 * Math.sin(t * 9.3 + i * 2.1) + 0.08 * Math.sin(t * 17.1 + i * 3.7);
-      f.scale.set(0.94 + 0.06 * Math.sin(t * 11 + i), flick, 0.94 + 0.06 * Math.cos(t * 10 + i));
-    });
-  });
-  return <group>
-    {/* Ornate corner braziers feeding the warm side lighting */}
-    {BRAZIERS.map(([x, y, z], i) => (
-      <group key={`brazier-${i}`} position={[x, y, z]}>
-        {/* Pedestal */}
-        <mesh position={[0, 0.24, 0]} raycast={noRaycast}>
-          <boxGeometry args={[0.92, 0.48, 0.92]} />
-          <meshStandardMaterial color="#252831" roughness={0.86} metalness={0.08} />
-        </mesh>
-        {/* Bronze bowl */}
-        <mesh position={[0, 0.64, 0]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.48, 0.28, 0.34, 12]} />
-          <meshStandardMaterial color="#876533" roughness={0.42} metalness={0.78} />
-        </mesh>
-        {/* Dark wrought-iron lip ring */}
-        <mesh position={[0, 0.81, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={noRaycast}>
-          <torusGeometry args={[0.46, 0.035, 8, 16]} />
-          <meshStandardMaterial color="#2a2420" roughness={0.55} metalness={0.7} />
-        </mesh>
-        {/* Glowing coal bed */}
-        <mesh position={[0, 0.78, 0]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.38, 0.34, 0.08, 12]} />
-          <meshBasicMaterial color="#e85818" toneMapped={false} />
-        </mesh>
-        {/* Soft layered organic flame sprites (warm outer plume + bright golden-white core) */}
-        <group ref={el => { flames.current[i] = el; }} position={[0, 0.86, 0]}>
-          <sprite position={[0, 0.26, 0]} scale={[1.35, 1.5, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#ff7a1f" transparent opacity={0.62} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </sprite>
-          <sprite position={[0, 0.22, 0]} scale={[0.78, 0.96, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#ffd06b" transparent opacity={0.88} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </sprite>
-          <sprite position={[0, 0.14, 0]} scale={[0.42, 0.48, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#fff6d6" transparent opacity={0.95} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </sprite>
-        </group>
+  return (
+    <group>
+      {/* Back-left meadow island: blobby forest cluster + mushroom */}
+      <OutcropPad position={[-5.75, SURFACE_Y - 0.14, -3.55]} topColor="#7ED321" subColor="#8A5A3C" size={2.05} />
+      <group position={[-5.75, SURFACE_Y - 0.14, -3.55]}>
+        <BlobbyTree position={[-0.25, 0, -0.2]} scale={1.15} leafColor="#7ED321" leafHi="#9BE838" />
+        <BlobbyTree position={[0.45, 0, 0.28]} scale={0.78} leafColor="#5EB81E" leafHi="#7ED321" />
+        <CuteMushroom position={[-0.45, 0, 0.48]} scale={1.0} />
       </group>
-    ))}
-    {/* Distant sanctum stone pillars emerging from the midnight fog */}
-    {!low && PILLARS.map(([x, y, z], i) => (
-      <group key={`pillar-${i}`} position={[x, y, z]}>
-        <mesh position={[0, 0.35, 0]} raycast={noRaycast}>
-          <boxGeometry args={[1.4, 0.7, 1.4]} />
-          <meshStandardMaterial color="#1f2531" roughness={0.9} metalness={0.05} />
-        </mesh>
-        <mesh position={[0, 3.1, 0]} raycast={noRaycast}>
-          <boxGeometry args={[1.05, 5.2, 1.05]} />
-          <meshStandardMaterial color="#1a202c" roughness={0.92} metalness={0.04} />
-        </mesh>
-        <mesh position={[0, 5.75, 0]} raycast={noRaycast}>
-          <boxGeometry args={[1.38, 0.36, 1.38]} />
-          <meshStandardMaterial color="#262d3b" roughness={0.85} metalness={0.12} />
-        </mesh>
+
+      {/* Back-right meadow island: chunky mini castle tower + tree */}
+      <OutcropPad position={[5.75, SURFACE_Y - 0.14, -3.55]} topColor="#F2C48D" subColor="#8A5A3C" size={2.05} />
+      <group position={[5.75, SURFACE_Y - 0.14, -3.55]}>
+        <MiniCastleTower position={[0.15, 0, -0.15]} flagColor="#D9534F" />
+        <BlobbyTree position={[-0.55, 0, 0.35]} scale={0.72} leafColor="#7ED321" leafHi="#A2F042" />
       </group>
-    ))}
-    <EmberField count={low ? 55 : 140} />
-  </group>;
+
+      {/* Front-side small stepping islands for rich floating composition */}
+      {!low && (
+        <>
+          <OutcropPad position={[-5.85, SURFACE_Y - 0.28, 2.35]} topColor="#7ED321" subColor="#8A5A3C" size={1.25} />
+          <group position={[-5.85, SURFACE_Y - 0.28, 2.35]}>
+            <mesh position={[0.1, 0.16, -0.1]} scale={[1.2, 0.72, 1]} raycast={noRaycast}>
+              <sphereGeometry args={[0.26, 12, 8]} />
+              <meshPhysicalMaterial color="#A8B0BC" roughness={0.4} clearcoat={0.4} />
+            </mesh>
+            <CuteMushroom position={[-0.24, 0, 0.2]} scale={0.9} />
+          </group>
+
+          <OutcropPad position={[5.85, SURFACE_Y - 0.28, 2.35]} topColor="#F2C48D" subColor="#8A5A3C" size={1.25} />
+          <group position={[5.85, SURFACE_Y - 0.28, 2.35]}>
+            <mesh position={[0, 0.14, 0]} scale={[1.1, 0.65, 0.9]} raycast={noRaycast}>
+              <sphereGeometry args={[0.24, 12, 8]} />
+              <meshPhysicalMaterial color="#9BA6B5" roughness={0.4} clearcoat={0.4} />
+            </mesh>
+            <mesh position={[0.28, 0.1, 0.18]} scale={[0.8, 0.6, 0.8]} raycast={noRaycast}>
+              <sphereGeometry args={[0.18, 10, 8]} />
+              <meshPhysicalMaterial color="#7ED321" roughness={0.3} clearcoat={0.65} />
+            </mesh>
+          </group>
+        </>
+      )}
+      <StudioSparkles count={low ? 140 : 320} palette={['#FFF6D6', '#8FC8FF', '#FFE18C']} />
+    </group>
+  );
 }
 
-/** Volcanic Obsidian Crypt diorama: basalt obelisks, magma glow chasm, blazing braziers & ember storm (CC-211). */
+/** 2. VOLCÁN DE LAVA: chunky rounded volcano cone with glossy pink-orange-yellow lava & basalt boulders. */
 function VolcanicDiorama({ low }: { low: boolean }) {
-  const flames = useRef<(Group | null)[]>([]);
   const glow = useMemo(() => createGlowTexture(64), []);
+  const craterGlow = useRef<Mesh>(null);
   useEffect(() => () => glow.dispose(), [glow]);
   useFrame(({ clock }) => {
+    if (prefersReducedMotion() || !craterGlow.current) return;
+    const s = 1 + 0.08 * Math.sin(clock.elapsedTime * 3.5);
+    craterGlow.current.scale.set(s, s, 1);
+  });
+  return (
+    <group>
+      {/* Back-left chunky volcano island (directly inspired by Volcano in the reference) */}
+      <OutcropPad position={[-5.8, SURFACE_Y - 0.14, -3.55]} topColor="#4A3E5C" subColor="#6E3B4A" size={2.2} />
+      <group position={[-5.8, SURFACE_Y - 0.14, -3.55]}>
+        <mesh position={[0, 0.72, 0]} castShadow raycast={noRaycast}>
+          <cylinderGeometry args={[0.38, 0.95, 1.44, 16]} />
+          <meshPhysicalMaterial color="#4B3E59" roughness={0.36} clearcoat={0.5} />
+        </mesh>
+        {/* Molten candy lava cap & drips */}
+        <mesh position={[0, 1.44, 0]} scale={[1, 0.35, 1]} raycast={noRaycast}>
+          <sphereGeometry args={[0.42, 14, 10]} />
+          <meshPhysicalMaterial color="#FFD23F" emissive="#FF8C1A" emissiveIntensity={1.4} roughness={0.18} clearcoat={0.95} />
+        </mesh>
+        <mesh position={[0.24, 1.04, 0.32]} rotation={[0.38, 0, -0.3]} raycast={noRaycast}>
+          <capsuleGeometry args={[0.13, 0.56, 8, 12]} />
+          <meshPhysicalMaterial color="#FF5E6C" emissive="#FF4A3D" emissiveIntensity={0.85} roughness={0.2} clearcoat={0.92} />
+        </mesh>
+        <mesh position={[-0.22, 1.12, 0.28]} rotation={[0.35, 0, 0.28]} raycast={noRaycast}>
+          <capsuleGeometry args={[0.11, 0.36, 8, 12]} />
+          <meshPhysicalMaterial color="#FF8C32" emissive="#FF6A1A" emissiveIntensity={0.9} roughness={0.2} clearcoat={0.92} />
+        </mesh>
+        <mesh ref={craterGlow} rotation={[-Math.PI / 2, 0, 0]} position={[0, 1.54, 0]} raycast={noRaycast}>
+          <planeGeometry args={[1.6, 1.6]} />
+          <meshBasicMaterial map={glow} color="#FFA834" transparent opacity={0.65} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* Back-right lava waterfall rock stack (inspired by Lava in the reference) */}
+      <OutcropPad position={[5.8, SURFACE_Y - 0.14, -3.55]} topColor="#F5A65B" subColor="#6E3B4A" size={2.1} />
+      <group position={[5.8, SURFACE_Y - 0.14, -3.55]}>
+        <mesh position={[0.18, 0.52, -0.18]} scale={[1.1, 1.3, 0.95]} castShadow raycast={noRaycast}>
+          <sphereGeometry args={[0.52, 14, 10]} />
+          <meshPhysicalMaterial color="#58496B" roughness={0.34} clearcoat={0.55} />
+        </mesh>
+        <mesh position={[-0.3, 0.34, 0.18]} scale={[1.05, 0.9, 1]} castShadow raycast={noRaycast}>
+          <sphereGeometry args={[0.38, 14, 10]} />
+          <meshPhysicalMaterial color="#463957" roughness={0.36} clearcoat={0.5} />
+        </mesh>
+        {/* Glowing amber lava cascade */}
+        <mesh position={[0.04, 0.45, 0.24]} rotation={[0.22, 0, 0]} raycast={noRaycast}>
+          <capsuleGeometry args={[0.16, 0.62, 8, 12]} />
+          <meshPhysicalMaterial color="#FFB830" emissive="#FF7B1C" emissiveIntensity={1.25} roughness={0.16} clearcoat={0.95} />
+        </mesh>
+      </group>
+
+      {!low && (
+        <>
+          <OutcropPad position={[-5.85, SURFACE_Y - 0.28, 2.35]} topColor="#4A3E5C" subColor="#31233B" size={1.25} />
+          <OutcropPad position={[5.85, SURFACE_Y - 0.28, 2.35]} topColor="#F5A65B" subColor="#6E3B4A" size={1.25} />
+        </>
+      )}
+      <StudioSparkles count={low ? 160 : 360} palette={['#FFB84D', '#FF6B4A', '#FFE39E']} />
+    </group>
+  );
+}
+
+/** Layered chunky snowy pine tree (inspired by Winter in the reference). */
+function SnowyPine({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  return (
+    <group position={position} scale={scale}>
+      <mesh position={[0, 0.18, 0]} raycast={noRaycast}>
+        <cylinderGeometry args={[0.1, 0.13, 0.36, 10]} />
+        <meshPhysicalMaterial color="#8A5A3C" roughness={0.46} clearcoat={0.25} />
+      </mesh>
+      <mesh position={[0, 0.56, 0]} castShadow raycast={noRaycast}>
+        <coneGeometry args={[0.42, 0.58, 14]} />
+        <meshPhysicalMaterial color="#2D9B6E" roughness={0.28} clearcoat={0.65} />
+      </mesh>
+      <mesh position={[0, 0.92, 0]} castShadow raycast={noRaycast}>
+        <coneGeometry args={[0.33, 0.52, 14]} />
+        <meshPhysicalMaterial color="#38B580" roughness={0.28} clearcoat={0.68} />
+      </mesh>
+      <mesh position={[0, 1.18, 0]} castShadow raycast={noRaycast}>
+        <coneGeometry args={[0.23, 0.38, 14]} />
+        <meshPhysicalMaterial color="#F4F9FF" roughness={0.22} clearcoat={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+/** 3. SANTUARIO INVERNAL: cute chunky rounded igloo, layered snowy pines & candy ice crystals. */
+function SanctuaryDiorama({ low }: { low: boolean }) {
+  return (
+    <group>
+      {/* Back-left winter island: chunky white igloo with cozy warm entrance (reference: Winter) */}
+      <OutcropPad position={[-5.8, SURFACE_Y - 0.14, -3.55]} topColor="#F4F8FF" subColor="#2D6EC8" size={2.15} />
+      <group position={[-5.8, SURFACE_Y - 0.14, -3.55]}>
+        <mesh position={[0, 0.04, -0.05]} scale={[1, 0.88, 1]} castShadow raycast={noRaycast}>
+          <sphereGeometry args={[0.68, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshPhysicalMaterial color="#EFF6FF" roughness={0.24} clearcoat={0.82} />
+        </mesh>
+        {/* Igloo arched entry tunnel */}
+        <mesh position={[0.18, 0.24, 0.52]} rotation={[Math.PI / 2, 0, 0.3]} castShadow raycast={noRaycast}>
+          <cylinderGeometry args={[0.25, 0.26, 0.42, 14]} />
+          <meshPhysicalMaterial color="#DCEBFF" roughness={0.26} clearcoat={0.8} />
+        </mesh>
+        <mesh position={[0.24, 0.22, 0.68]} raycast={noRaycast}>
+          <sphereGeometry args={[0.18, 12, 10]} />
+          <meshPhysicalMaterial color="#FFB84D" emissive="#FF9924" emissiveIntensity={1.5} roughness={0.2} />
+        </mesh>
+        <SnowyPine position={[-0.64, 0, -0.45]} scale={0.78} />
+      </group>
+
+      {/* Back-right winter island: snowy pine cluster & glossy ice crystals */}
+      <OutcropPad position={[5.8, SURFACE_Y - 0.14, -3.55]} topColor="#4BA4FF" subColor="#2D6EC8" size={2.1} />
+      <group position={[5.8, SURFACE_Y - 0.14, -3.55]}>
+        <SnowyPine position={[0.15, 0, -0.25]} scale={1.15} />
+        <SnowyPine position={[-0.45, 0, 0.22]} scale={0.82} />
+        <mesh position={[0.52, 0.32, 0.35]} rotation={[0.15, 0.3, -0.2]} raycast={noRaycast}>
+          <octahedronGeometry args={[0.24, 0]} />
+          <meshPhysicalMaterial color="#9EE8FF" emissive="#2F8BFF" emissiveIntensity={0.45} roughness={0.12} clearcoat={0.95} />
+        </mesh>
+      </group>
+
+      {!low && (
+        <>
+          <OutcropPad position={[-5.85, SURFACE_Y - 0.28, 2.35]} topColor="#F4F8FF" subColor="#2D6EC8" size={1.25} />
+          <OutcropPad position={[5.85, SURFACE_Y - 0.28, 2.35]} topColor="#4BA4FF" subColor="#1E4387" size={1.25} />
+        </>
+      )}
+      <StudioSparkles count={low ? 150 : 360} palette={['#FFFFFF', '#8AD4FF', '#D6F0FF']} />
+    </group>
+  );
+}
+
+/** 4. BASE LUNAR (orbital): chunky white-and-gold moon dome habitat & radar dish (reference: Moon). */
+function OrbitalDiorama({ low }: { low: boolean }) {
+  const dish = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (prefersReducedMotion() || !dish.current) return;
+    dish.current.rotation.y = Math.sin(clock.elapsedTime * 0.7) * 0.65;
+  });
+  return (
+    <group>
+      {/* Back-left moon habitat dome (directly inspired by Moon in the reference) */}
+      <OutcropPad position={[-5.8, SURFACE_Y - 0.14, -3.55]} topColor="#E4ECF8" subColor="#55698F" size={2.15} />
+      <group position={[-5.8, SURFACE_Y - 0.14, -3.55]}>
+        <mesh position={[0, 0.36, 0]} castShadow raycast={noRaycast}>
+          <cylinderGeometry args={[0.62, 0.68, 0.72, 20]} />
+          <meshPhysicalMaterial color="#F2F6FC" roughness={0.22} clearcoat={0.9} />
+        </mesh>
+        <mesh position={[0, 0.72, 0]} scale={[1, 0.52, 1]} castShadow raycast={noRaycast}>
+          <sphereGeometry args={[0.62, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshPhysicalMaterial color="#FFFFFF" roughness={0.18} clearcoat={0.94} />
+        </mesh>
+        {/* Gold beveled trim ring & glossy visor band */}
+        <mesh position={[0, 0.52, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={noRaycast}>
+          <torusGeometry args={[0.64, 0.065, 10, 28]} />
+          <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.18} clearcoat={0.85} />
+        </mesh>
+        <mesh position={[0, 0.3, 0.45]} raycast={noRaycast}>
+          <boxGeometry args={[0.48, 0.24, 0.38]} />
+          <meshPhysicalMaterial color="#2F8BFF" emissive="#2F8BFF" emissiveIntensity={0.85} roughness={0.14} clearcoat={0.95} />
+        </mesh>
+      </group>
+
+      {/* Back-right radar & chunky supply station */}
+      <OutcropPad position={[5.8, SURFACE_Y - 0.14, -3.55]} topColor="#3A5FC0" subColor="#28385E" size={2.1} />
+      <group position={[5.8, SURFACE_Y - 0.14, -3.55]}>
+        <mesh position={[0.1, 0.36, -0.1]} castShadow raycast={noRaycast}>
+          <cylinderGeometry args={[0.24, 0.36, 0.72, 14]} />
+          <meshPhysicalMaterial color="#DCE6F5" roughness={0.24} clearcoat={0.88} />
+        </mesh>
+        <group ref={dish} position={[0.1, 0.88, -0.1]}>
+          <mesh rotation={[0.55, 0, 0]} castShadow raycast={noRaycast}>
+            <sphereGeometry args={[0.52, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.42]} />
+            <meshPhysicalMaterial color="#FFFFFF" roughness={0.2} clearcoat={0.92} />
+          </mesh>
+          <mesh position={[0, 0.18, 0.26]} raycast={noRaycast}>
+            <sphereGeometry args={[0.09, 10, 8]} />
+            <meshPhysicalMaterial color="#2F8BFF" emissive="#2F8BFF" emissiveIntensity={1.5} roughness={0.15} />
+          </mesh>
+        </group>
+        {/* Cute chunky bevelled crates */}
+        <mesh position={[-0.48, 0.22, 0.38]} castShadow raycast={noRaycast}>
+          <boxGeometry args={[0.42, 0.42, 0.42]} />
+          <meshPhysicalMaterial color="#E8A92E" roughness={0.28} clearcoat={0.7} />
+        </mesh>
+      </group>
+
+      {!low && (
+        <>
+          <OutcropPad position={[-5.85, SURFACE_Y - 0.28, 2.35]} topColor="#3A5FC0" subColor="#28385E" size={1.25} />
+          <OutcropPad position={[5.85, SURFACE_Y - 0.28, 2.35]} topColor="#E4ECF8" subColor="#55698F" size={1.25} />
+        </>
+      )}
+      <StudioSparkles count={low ? 180 : 420} palette={['#FFFFFF', '#78C8FF', '#B8D4FF']} />
+    </group>
+  );
+}
+
+/** 5. ISLA DEL NEXO: chunky floating beveled gold blocks, glowing crystal clusters & candy portal ring. */
+function NexusDiorama({ low }: { low: boolean }) {
+  const ring = useRef<Mesh>(null);
+  const floaters = useRef<(Group | null)[]>([]);
+  const glow = useMemo(() => createGlowTexture(64), []);
+  const monoGeo = useMemo(() => createBeveledBlockGeometry(0.62, 0.62, 0.12, 0.06, 0.06, 3), []);
+  useEffect(() => () => { glow.dispose(); monoGeo.dispose(); }, [glow, monoGeo]);
+
+  useFrame(({ clock }, dt) => {
     if (prefersReducedMotion()) return;
     const t = clock.elapsedTime;
-    flames.current.forEach((f, i) => {
-      if (!f) return;
-      const flick = 0.92 + 0.18 * Math.sin(t * 11.2 + i * 1.9) + 0.09 * Math.sin(t * 19.3 + i * 3.1);
-      f.scale.set(0.95 + 0.07 * Math.sin(t * 12 + i), flick, 0.95 + 0.07 * Math.cos(t * 11 + i));
+    if (ring.current) ring.current.rotation.z += dt * 0.35;
+    floaters.current.forEach((g, i) => {
+      if (!g) return;
+      g.position.y = 0.72 + Math.sin(t * 1.6 + i * 2.1) * 0.18;
+      g.rotation.y += dt * (0.45 + i * 0.12);
     });
   });
-  return <group>
-    {/* Molten lava glow under the obsidian plinth */}
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.3, 0]} raycast={noRaycast}>
-      <planeGeometry args={[18, 18]} />
-      <meshBasicMaterial map={glow} color="#ff4214" transparent opacity={0.55} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </mesh>
-    {BRAZIERS.map(([x, y, z], i) => (
-      <group key={`vbrazier-${i}`} position={[x, y, z]}>
-        <mesh position={[0, 0.35, 0]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.38, 0.56, 0.72, 6]} />
-          <meshStandardMaterial color="#1d1416" roughness={0.82} metalness={0.22} />
+
+  return (
+    <group>
+      {/* Floating chunky beveled gold monoliths on back crystal islands */}
+      <OutcropPad position={[-5.8, SURFACE_Y - 0.14, -3.55]} topColor="#26C99B" subColor="#284587" size={2.1} />
+      <group position={[-5.8, SURFACE_Y - 0.14, -3.55]}>
+        <group ref={el => { floaters.current[0] = el; }} position={[0, 0.72, 0]}>
+          <mesh geometry={monoGeo} position={[0, 0.31, 0]} castShadow raycast={noRaycast}>
+            <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.18} clearcoat={0.9} />
+          </mesh>
+        </group>
+        <mesh position={[-0.45, 0.28, 0.42]} rotation={[0.2, 0.4, 0.15]} raycast={noRaycast}>
+          <octahedronGeometry args={[0.26, 0]} />
+          <meshPhysicalMaterial color="#38F2B8" emissive="#20D896" emissiveIntensity={0.9} roughness={0.14} clearcoat={0.95} />
         </mesh>
-        <mesh position={[0, 0.74, 0]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.42, 0.36, 0.1, 6]} />
-          <meshBasicMaterial color="#ff4a18" toneMapped={false} />
+      </group>
+
+      <OutcropPad position={[5.8, SURFACE_Y - 0.14, -3.55]} topColor="#F7E7C4" subColor="#284587" size={2.1} />
+      <group position={[5.8, SURFACE_Y - 0.14, -3.55]}>
+        <group ref={el => { floaters.current[1] = el; }} position={[0, 0.72, 0]}>
+          <mesh geometry={monoGeo} position={[0, 0.31, 0]} castShadow raycast={noRaycast}>
+            <meshPhysicalMaterial color="#2CE8A8" metalness={0.35} roughness={0.16} clearcoat={0.95} emissive="#1DC48C" emissiveIntensity={0.55} />
+          </mesh>
+        </group>
+        <mesh position={[0.45, 0.26, 0.36]} rotation={[-0.18, 0.2, -0.2]} raycast={noRaycast}>
+          <octahedronGeometry args={[0.24, 0]} />
+          <meshPhysicalMaterial color="#FFD25A" emissive="#E8A92E" emissiveIntensity={0.75} roughness={0.16} clearcoat={0.95} />
         </mesh>
-        <group ref={el => { flames.current[i] = el; }} position={[0, 0.84, 0]}>
-          <sprite position={[0, 0.32, 0]} scale={[1.6, 1.8, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#ff3b14" transparent opacity={0.68} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </sprite>
-          <sprite position={[0, 0.24, 0]} scale={[0.9, 1.12, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#ff962e" transparent opacity={0.9} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </sprite>
-          <sprite position={[0, 0.15, 0]} scale={[0.46, 0.54, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#fff2c2" transparent opacity={0.95} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </group>
+
+      {/* Glossy floating portal ring behind the far side of the island */}
+      {!low && (
+        <group position={[0, 2.5, -8.2]}>
+          <mesh ref={ring} raycast={noRaycast}>
+            <torusGeometry args={[2.5, 0.18, 14, 48]} />
+            <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.18} clearcoat={0.9} />
+          </mesh>
+          <mesh raycast={noRaycast}>
+            <torusGeometry args={[2.12, 0.08, 10, 44]} />
+            <meshBasicMaterial color="#2CE8A8" toneMapped={false} />
+          </mesh>
+          <sprite scale={[5.4, 5.4, 1]} raycast={noRaycast}>
+            <spriteMaterial map={glow} color="#2CE8A8" transparent opacity={0.32} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
           </sprite>
         </group>
-      </group>
-    ))}
-    {!low && PILLARS.map(([x, y, z], i) => (
-      <group key={`spire-${i}`} position={[x, y, z]}>
-        <mesh position={[0, 2.8, 0]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.25, 0.85, 6.0, 6]} />
-          <meshStandardMaterial color="#181012" roughness={0.88} metalness={0.18} />
-        </mesh>
-        <mesh position={[0, 1.4, 0]} raycast={noRaycast}>
-          <boxGeometry args={[0.16, 2.6, 1.1]} />
-          <meshBasicMaterial color="#ff4d1a" transparent opacity={0.55} toneMapped={false} />
-        </mesh>
-      </group>
-    ))}
-    <EmberField count={low ? 75 : 210} volcanic />
-  </group>;
+      )}
+      <StudioSparkles count={low ? 160 : 380} palette={['#7CFFD6', '#FFE28A', '#8CC8FF']} />
+    </group>
+  );
 }
 
-const CANDLES: readonly [number, number, number][] = Array.from({ length: 16 }, (_, i) => {
-  // Arc across left, back and right flanks so floating candles frame the hall without ever blocking the camera sightline.
-  const a = Math.PI * 0.92 + (i / 15) * (Math.PI * 1.16);
-  const r = 6.2 + (i % 3) * 0.95;
-  const h = 1.85 + ((i * 7) % 5) * 0.55;
-  return [Math.cos(a) * r, h, Math.sin(a) * r] as const;
-});
-
-/** Moonlit Gothic Marble Sanctuary diorama with marble columns & floating enchanted candles (CC-211). */
-function SanctuaryDiorama({ low }: { low: boolean }) {
-  const candles = useRef<(Group | null)[]>([]);
-  const glow = useMemo(() => createGlowTexture(64), []);
-  useEffect(() => () => glow.dispose(), [glow]);
-  useFrame(({ clock }) => {
-    if (prefersReducedMotion()) return;
-    const t = clock.elapsedTime;
-    candles.current.forEach((g, i) => {
-      if (!g) return;
-      g.position.y = CANDLES[i][1] + Math.sin(t * 1.4 + i * 1.3) * 0.14;
-    });
-  });
-  return <group>
-    {/* Floating enchanted candles hovering around the marble sanctuary */}
-    {(low ? CANDLES.slice(0, 10) : CANDLES).map(([x, y, z], i) => (
-      <group key={`candle-${i}`} ref={el => { candles.current[i] = el; }} position={[x, y, z]}>
-        <mesh raycast={noRaycast}>
-          <cylinderGeometry args={[0.055, 0.06, 0.42, 8]} />
-          <meshStandardMaterial color="#efe8d5" roughness={0.65} emissive="#ffcf7a" emissiveIntensity={0.18} />
-        </mesh>
-        <sprite position={[0, 0.34, 0]} scale={[0.62, 0.72, 1]} raycast={noRaycast}>
-          <spriteMaterial map={glow} color="#ffcf6e" transparent opacity={0.85} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </sprite>
-        <sprite position={[0, 0.28, 0]} scale={[0.24, 0.32, 1]} raycast={noRaycast}>
-          <spriteMaterial map={glow} color="#fff9e2" transparent opacity={0.95} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </sprite>
-      </group>
-    ))}
-    {/* Fluted moonlit marble colonnade pillars with antique gold capitals */}
-    {!low && PILLARS.map(([x, y, z], i) => (
-      <group key={`mpillar-${i}`} position={[x, y, z]}>
-        <mesh position={[0, 0.35, 0]} raycast={noRaycast}>
-          <boxGeometry args={[1.38, 0.7, 1.38]} />
-          <meshStandardMaterial color="#273936" roughness={0.72} metalness={0.1} />
-        </mesh>
-        <mesh position={[0, 3.1, 0]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.52, 0.56, 5.2, 12]} />
-          <meshStandardMaterial color="#c8d4ce" roughness={0.55} metalness={0.05} />
-        </mesh>
-        <mesh position={[0, 5.75, 0]} raycast={noRaycast}>
-          <boxGeometry args={[1.34, 0.34, 1.34]} />
-          <meshStandardMaterial color="#b48f4c" roughness={0.38} metalness={0.78} />
-        </mesh>
-      </group>
-    ))}
-    <EmberField count={low ? 40 : 95} />
-  </group>;
-}
-
-/** The scenery around the board for each scene (4 playable 3D arenas). */
+/** The floating diorama island scenery around the 8x8 board for all 5 biomes (ADR-0010). */
 export function Decor({ scene, low }: { scene: SceneId; low: boolean }) {
   if (scene === 'reino') return <KingdomDiorama low={low} />;
   if (scene === 'cripta') return <VolcanicDiorama low={low} />;
   if (scene === 'santuario') return <SanctuaryDiorama low={low} />;
-  return <>
-    <Starfield count={low ? 700 : 1600} />
-    <Planet />
-    <HoloRings />
-  </>;
+  if (scene === 'nexo') return <NexusDiorama low={low} />;
+  return <OrbitalDiorama low={low} />;
 }

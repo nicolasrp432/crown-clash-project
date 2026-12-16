@@ -1102,6 +1102,76 @@ const scenarios = {
 
     await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'medieval', blackArmy: 'medieval' })`);
   },
+  async phaseH() {
+    // CC-224..226: Monopoly GO! Vinyl-Toy Doomsday asymmetric pack (Heroes vs Doom Legion) + Nexo del Destino arena.
+    await evaluate(`(() => {
+      window.__cc.settings.getState().set({ scene: 'nexo', pieces: 'heroes', whiteArmy: 'doomsday', blackArmy: 'doomsday' });
+      window.__cc.ui.getState().setMenu(true, 'armory');
+    })()`);
+    await sleep(1600);
+    await shot('phaseH-armory-hero');
+
+    // Switch Armory preview to Black side to inspect Soberano del Destino (Doctor Doom homage) on turntable!
+    await evaluate(`Array.from(document.querySelectorAll('.armory-side-tabs button'))[1]?.click()`);
+    await sleep(1600);
+    await shot('phaseH-armory-doom');
+
+    // Close menu to inspect full 32-piece Doomsday Heroes vs Doom Legion on Nexo del Destino arena!
+    await evaluate(`window.__cc.ui.getState().setMenu(false)`);
+    await sleep(1800);
+    console.log('nexo + doomsday renderInfo:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await shot('phaseH-nexo-arena');
+
+    // Live Doomsday duel: Vanguard Pawn vs Latverian Doombot Pawn!
+    await move('e2', 'e4'); await waitIdle();
+    await move('d7', 'd5'); await waitIdle();
+    await move('e4', 'd5');
+    await sleep(2300);
+    await shot('phaseH-doomsday-duel');
+    await waitIdle(9000); await sleep(400);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after doomsday duel:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('doomsday duel left actors out of place');
+
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'chunky', blackArmy: 'chunky' })`);
+  },
+  async phaseK() {
+    // Phase K (CC-236..238): Verify all 3 new Chunky Toy 3D packs (Orbital, Infernal, Monumental),
+    // preserved Original Medieval edition, boosted board contrast, and a Mix & Match duel.
+    const combos = [
+      ['orbital', 'chunky_orbital', 'phaseK-chunky-orbital'],
+      ['cripta', 'chunky_infernal', 'phaseK-chunky-infernal'],
+      ['santuario', 'chunky_monumental', 'phaseK-chunky-monumental'],
+      ['reino', 'medieval', 'phaseK-original-medieval'],
+    ];
+    for (const [scene, army, label] of combos) {
+      await evaluate(`(() => {
+        window.__cc.settings.getState().set({ scene: '${scene}', pieces: 'heroes', whiteArmy: '${army}', blackArmy: '${army}' });
+        window.__cc.ui.getState().setMenu(false);
+      })()`);
+      await sleep(1700);
+      console.log(`${label} renderInfo:`, await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+      await shot(label);
+    }
+
+    // Live Mix & Match duel: Calaveras Brasa (chunky_infernal) vs Bots Galácticos (chunky_orbital) on Volcán!
+    await evaluate(`(() => {
+      window.__cc.settings.getState().set({ scene: 'cripta', pieces: 'heroes', whiteArmy: 'chunky_infernal', blackArmy: 'chunky_orbital' });
+      window.__cc.store.getState().newGame({ kind: 'local' });
+    })()`);
+    await sleep(1500);
+    await move('e2', 'e4'); await waitIdle();
+    await move('d7', 'd5'); await waitIdle();
+    await move('e4', 'd5');
+    await sleep(2200);
+    await shot('phaseK-mixmatch-duel');
+    await waitIdle(9000); await sleep(400);
+    const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    console.log('after phaseK duel:', await evaluate('JSON.stringify(window.__cc.store.getState().history)'), 'misplaced', JSON.stringify(misplaced));
+    if (misplaced.length) throw new Error('phaseK duel left actors out of place');
+
+    await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'chunky', blackArmy: 'chunky' })`);
+  },
 };
 
 try {

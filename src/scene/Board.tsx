@@ -1,17 +1,28 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { AdditiveBlending, Object3D, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, type Texture } from 'three';
+import {
+  AdditiveBlending,
+  Color,
+  ExtrudeGeometry,
+  Object3D,
+  Shape,
+  type Group,
+  type InstancedMesh,
+  type Mesh,
+  type MeshBasicMaterial,
+  type Texture,
+} from 'three';
 import { gsap } from 'gsap';
 import type { Square } from 'chess.js';
 import { squareToWorld } from '../chess/coords';
 import { useSettings } from '../settings';
-import { createBoardTextures, createFrameTexture, createGlowTexture, createGridTexture, createOrbitalBoardTextures, createOrbitalFrameTexture, createRingTexture } from './textures';
+import { createDioramaCoordTexture, createGlowTexture, createRingTexture } from './textures';
 import { useTheme } from './useTheme';
-import type { SceneTheme } from './themes';
+import type { DioramaLook } from './themes';
 import { camera, prefersReducedMotion } from './sceneBus';
 
 export const SURFACE_Y = 0.08;
-const FRAME_OUTER = 9.3;
+const FRAME_OUTER = 9.04;
 
 export type LegalTarget = { square: Square; capture: boolean };
 
@@ -42,41 +53,227 @@ export function pointToSquare(x: number, z: number): Square | null {
 
 /** Ignore clicks that were really orbit drags. */
 const isTap = (e: ThreeEvent<MouseEvent>) => e.delta < 6;
-
 const noRaycast = () => null;
 
-type BoardTextures = { map: Texture; bump: Texture | null; emissive: Texture | null; frame: Texture; frameEmissive: Texture | null; glow: Texture; ring: Texture };
+/**
+ * Builds a chunky rounded-square block geometry with softly beveled top & bottom rims (ADR-0010).
+ * Top surface sits at y = 0; body extends downward to y = -totalHeight so tiles align at SURFACE_Y.
+ */
+export function createBeveledBlockGeometry(
+  innerSize: number,
+  bodyHeight: number,
+  cornerRadius: number,
+  bevelSize: number,
+  bevelThickness: number,
+  bevelSegments = 3,
+): ExtrudeGeometry {
+  const h = innerSize / 2;
+  const r = Math.min(cornerRadius, h * 0.48);
+  const shape = new Shape();
+  shape.moveTo(-h + r, -h);
+  shape.lineTo(h - r, -h);
+  shape.quadraticCurveTo(h, -h, h, -h + r);
+  shape.lineTo(h, h - r);
+  shape.quadraticCurveTo(h, h, h - r, h);
+  shape.lineTo(-h + r, h);
+  shape.quadraticCurveTo(-h, h, -h, h - r);
+  shape.lineTo(-h, -h + r);
+  shape.quadraticCurveTo(-h, -h, -h + r, -h);
 
-/** The board's textures for the scene: veined stone, or the orbital deck plates with lit seams (F13). */
-function useSharedTextures(flip: boolean, labels: boolean, kind: SceneTheme['board']['kind']): BoardTextures {
-  const markers = useMemo(() => ({ glow: createGlowTexture(), ring: createRingTexture() }), []);
-  const surface = useMemo(() => {
-    if (kind === 'deck') { const t = createOrbitalBoardTextures(); return { map: t.map, bump: null, emissive: t.emissive }; }
-    const t = createBoardTextures(1024, kind);
-    return { map: t.map, bump: t.bump, emissive: t.emissive };
-  }, [kind]);
-  // Coordinates use Cinzel (stone) or DM Sans (deck); build the frame once the webfont is ready.
-  const makeFrame = () => (kind === 'deck'
-    ? createOrbitalFrameTexture(FRAME_OUTER, 1024, flip, labels)
-    : { map: createFrameTexture(FRAME_OUTER, 1024, flip, labels), emissive: null });
-  const [frame, setFrame] = useState<{ map: Texture; emissive: Texture | null }>(makeFrame);
-  useEffect(() => {
-    let alive = true;
-    setFrame(makeFrame());
-    const font = kind === 'deck' ? '600 32px "DM Sans"' : '600 32px Cinzel';
-    document.fonts?.load(font).then(() => { if (alive) setFrame(makeFrame()); }).catch(() => {});
-    return () => { alive = false; };
-  }, [flip, labels, kind]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { frame.map.dispose(); frame.emissive?.dispose(); }, [frame]);
-  useEffect(() => () => { surface.map.dispose(); surface.bump?.dispose(); surface.emissive?.dispose(); }, [surface]);
-  useEffect(() => () => { markers.glow.dispose(); markers.ring.dispose(); }, [markers]);
-  return { ...surface, ...markers, frame: frame.map, frameEmissive: frame.emissive };
+  const geo = new ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, bodyHeight - bevelThickness * 2),
+    bevelEnabled: true,
+    bevelSegments,
+    steps: 1,
+    bevelSize,
+    bevelThickness,
+    curveSegments: 8,
+  });
+  // Rotate so extrusion runs vertically along -Y with top cap cleanly at y = 0.
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, -bevelThickness, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Deterministic subtle per-tile variation so the 64 chunky blocks feel handcrafted. */
+function tileNoise(file: number, rank: number): number {
+  const n = Math.sin((file + 1) * 12.9898 + (rank + 1) * 78.233) * 43758.5453;
+  return n - Math.floor(n);
 }
 
 /**
- * The deck's answer to a move (F13): a ring of light runs out across the plates from the square a
- * piece lands on, and fades.
+ * Floating 8x8 chunky beveled block diorama island (ADR-0010):
+ * - 64 individual glossy beveled top blocks (2 InstancedMeshes: light & dark)
+ * - 64 layered cross-section soil/rock/ice/magma sub-blocks (2 InstancedMeshes)
+ * - Chunky beveled outer collar bezel with gold/neon accent band and soft studio under-glow.
  */
+function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex: Texture }) {
+  const lightRef = useRef<InstancedMesh>(null);
+  const darkRef = useRef<InstancedMesh>(null);
+  const subARef = useRef<InstancedMesh>(null);
+  const subBRef = useRef<InstancedMesh>(null);
+
+  const geos = useMemo(() => ({
+    // Top glossy biome cap (footprint ~0.97 with rounded bevel rims -> crisp micro-crevice seams)
+    cap: createBeveledBlockGeometry(0.87, 0.22, 0.11, 0.048, 0.046, 3),
+    // Middle terrain cross-section layer (soil / ice / volcanic rock / steel)
+    subA: createBeveledBlockGeometry(0.90, 0.28, 0.10, 0.036, 0.034, 2),
+    // Bottom bedrock layer with chunky island silhouette
+    subB: createBeveledBlockGeometry(0.86, 0.30, 0.11, 0.04, 0.038, 2),
+    // Outer chunky beveled collar holding coordinates around the 8x8 island
+    collar: createBeveledBlockGeometry(FRAME_OUTER - 0.18, 0.34, 0.36, 0.09, 0.075, 3),
+    // Glossy beveled gold/accent wrap band under the collar
+    band: createBeveledBlockGeometry(FRAME_OUTER - 0.06, 0.14, 0.38, 0.055, 0.045, 2),
+    // Thick tapered diorama bedrock underside
+    plinth: createBeveledBlockGeometry(FRAME_OUTER - 0.34, 0.38, 0.34, 0.08, 0.075, 3),
+  }), []);
+
+  useEffect(() => () => { Object.values(geos).forEach(g => g.dispose()); }, [geos]);
+
+  useLayoutEffect(() => {
+    const dummy = new Object3D();
+    const cLightA = new Color(look.lightTile);
+    const cLightB = new Color(look.lightTileAlt);
+    const cDarkA = new Color(look.darkTile);
+    const cDarkB = new Color(look.darkTileAlt);
+    const cSubA = new Color(look.subLayerA);
+    const cSubB = new Color(look.subLayerB);
+    const tmp = new Color();
+
+    let li = 0;
+    let di = 0;
+    let si = 0;
+
+    for (let rank = 0; rank < 8; rank++) {
+      for (let file = 0; file < 8; file++) {
+        const x = file - 3.5;
+        const z = 3.5 - rank;
+        const n = tileNoise(file, rank);
+        const isLight = (file + rank + 1) % 2 === 0; // h1 (file 7, rank 0) => light!
+
+        // Keep top playing surface tightly level at SURFACE_Y (tiny ±0.004 hand-carved relief).
+        dummy.position.set(x, SURFACE_Y + (n - 0.5) * 0.006, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+
+        if (isLight && lightRef.current) {
+          lightRef.current.setMatrixAt(li, dummy.matrix);
+          tmp.copy(cLightA).lerp(cLightB, n);
+          lightRef.current.setColorAt(li, tmp);
+          li++;
+        } else if (!isLight && darkRef.current) {
+          darkRef.current.setMatrixAt(di, dummy.matrix);
+          tmp.copy(cDarkA).lerp(cDarkB, n);
+          darkRef.current.setColorAt(di, tmp);
+          di++;
+        }
+
+        // Cross-section middle layer (visible around perimeter & through micro-seams).
+        if (subARef.current) {
+          dummy.position.set(x, SURFACE_Y - 0.16, z);
+          dummy.scale.set(1, 1 + (n - 0.5) * 0.08, 1);
+          dummy.updateMatrix();
+          subARef.current.setMatrixAt(si, dummy.matrix);
+          tmp.copy(cSubA).offsetHSL(0, 0, (n - 0.5) * 0.06);
+          subARef.current.setColorAt(si, tmp);
+        }
+
+        // Cross-section lower bedrock layer with slight organic depth stagger.
+        if (subBRef.current) {
+          dummy.position.set(x, SURFACE_Y - 0.42 - n * 0.04, z);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          subBRef.current.setMatrixAt(si, dummy.matrix);
+          tmp.copy(cSubB).offsetHSL(0, 0, (n - 0.5) * 0.05);
+          subBRef.current.setColorAt(si, tmp);
+        }
+        si++;
+      }
+    }
+
+    for (const ref of [lightRef, darkRef, subARef, subBRef]) {
+      if (!ref.current) continue;
+      ref.current.instanceMatrix.needsUpdate = true;
+      if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
+    }
+  }, [look]);
+
+  return (
+    <group>
+      {/* 32 light glossy beveled clay/plastic tiles */}
+      <instancedMesh ref={lightRef} args={[geos.cap, undefined, 32]} castShadow receiveShadow raycast={noRaycast}>
+        <meshPhysicalMaterial
+          color="#ffffff"
+          roughness={look.tileRoughness}
+          metalness={look.tileMetalness}
+          clearcoat={look.tileClearcoat}
+          clearcoatRoughness={0.14}
+        />
+      </instancedMesh>
+
+      {/* 32 dark saturated biome beveled tiles */}
+      <instancedMesh ref={darkRef} args={[geos.cap, undefined, 32]} castShadow receiveShadow raycast={noRaycast}>
+        <meshPhysicalMaterial
+          color="#ffffff"
+          roughness={look.tileRoughness}
+          metalness={look.tileMetalness}
+          clearcoat={look.tileClearcoat}
+          clearcoatRoughness={0.15}
+          emissive={look.darkEmissive ?? '#000000'}
+          emissiveIntensity={look.darkEmissiveIntensity ?? 0}
+        />
+      </instancedMesh>
+
+      {/* 64 middle cross-section terrain blocks (soil / ice / rock / steel) */}
+      <instancedMesh ref={subARef} args={[geos.subA, undefined, 64]} castShadow receiveShadow raycast={noRaycast}>
+        <meshPhysicalMaterial color="#ffffff" roughness={0.58} metalness={0.04} clearcoat={0.22} clearcoatRoughness={0.35} />
+      </instancedMesh>
+
+      {/* 64 lower bedrock blocks */}
+      <instancedMesh ref={subBRef} args={[geos.subB, undefined, 64]} raycast={noRaycast}>
+        <meshStandardMaterial color="#ffffff" roughness={0.72} metalness={0.06} />
+      </instancedMesh>
+
+      {/* Chunky beveled outer collar bezel (sits slightly recessed so the 64 tiles stand proud) */}
+      <mesh geometry={geos.collar} position={[0, SURFACE_Y - 0.05, 0]} castShadow receiveShadow raycast={noRaycast}>
+        <meshPhysicalMaterial
+          color={look.frameColor}
+          roughness={0.38}
+          metalness={0.08}
+          clearcoat={0.48}
+          clearcoatRoughness={0.24}
+        />
+      </mesh>
+
+      {/* Crisp rounded coordinate badges on the beveled collar */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 0.046, 0]} raycast={noRaycast} renderOrder={1}>
+        <planeGeometry args={[FRAME_OUTER, FRAME_OUTER]} />
+        <meshBasicMaterial map={coordsTex} transparent depthWrite={false} />
+      </mesh>
+
+      {/* Glossy beveled gold / neon accent band wrapping the floating island */}
+      <mesh geometry={geos.band} position={[0, SURFACE_Y - 0.36, 0]} raycast={noRaycast}>
+        <meshPhysicalMaterial
+          color={look.accentBand}
+          roughness={0.22}
+          metalness={look.accentEmissive ? 0.38 : 0.78}
+          clearcoat={0.85}
+          clearcoatRoughness={0.12}
+          emissive={look.accentEmissive ?? '#000000'}
+          emissiveIntensity={look.accentEmissive ? 1.15 : 0}
+        />
+      </mesh>
+
+      {/* Thick rounded floating island underside */}
+      <mesh geometry={geos.plinth} position={[0, SURFACE_Y - 0.48, 0]} receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial color={look.subLayerB} roughness={0.74} metalness={0.08} />
+      </mesh>
+    </group>
+  );
+}
+
 function Pulse({ square, color, ring }: { square: Square; color: string; ring: Texture }) {
   const mesh = useRef<Mesh>(null);
   const [x, , z] = squareToWorld(square);
@@ -87,30 +284,18 @@ function Pulse({ square, color, ring }: { square: Square; color: string; ring: T
     m.visible = true;
     const tl = gsap.timeline({ onComplete: () => { m.visible = false; } });
     tl.fromTo(m.scale, { x: 0.6, y: 0.6, z: 0.6 }, { x: 9, y: 9, z: 9, duration: 1.1, ease: 'power2.out' }, 0.05)
-      .fromTo(material, { opacity: 0.9 }, { opacity: 0, duration: 1.1, ease: 'power1.in' }, 0.05);
+      .fromTo(material, { opacity: 0.85 }, { opacity: 0, duration: 1.1, ease: 'power1.in' }, 0.05);
     return () => { tl.kill(); m.visible = false; };
   }, [square]);
   return (
-    <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[x, SURFACE_Y + 0.007, z]} visible={false} raycast={noRaycast} renderOrder={2}>
+    <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[x, SURFACE_Y + 0.012, z]} visible={false} raycast={noRaycast} renderOrder={2}>
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial map={ring} color={color} transparent opacity={0} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
     </mesh>
   );
 }
 
-/** The deck the station floats over: an endless lit grid that the fog swallows (F13). */
-function GridFloor({ color, opacity }: { color: string; opacity: number }) {
-  const grid = useMemo(() => { const t = createGridTexture(); t.repeat.set(40, 40); return t; }, []);
-  useEffect(() => () => grid.dispose(), [grid]);
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 2.6, 0]} raycast={noRaycast}>
-      <planeGeometry args={[80, 80]} />
-      <meshBasicMaterial map={grid} color={color} transparent opacity={opacity} blending={AdditiveBlending} depthWrite={false} />
-    </mesh>
-  );
-}
-
-function Glow({ texture, color, size, opacity, y = SURFACE_Y + 0.004 }: { texture: Texture; color: string; size: number; opacity: number; y?: number }) {
+function Glow({ texture, color, size, opacity, y = SURFACE_Y + 0.008 }: { texture: Texture; color: string; size: number; opacity: number; y?: number }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} raycast={noRaycast} renderOrder={2}>
       <planeGeometry args={[size, size]} />
@@ -122,8 +307,8 @@ function Glow({ texture, color, size, opacity, y = SURFACE_Y + 0.004 }: { textur
 function SquareTint({ square, color, opacity }: { square: Square; color: string; opacity: number }) {
   const [x, , z] = squareToWorld(square);
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, SURFACE_Y + 0.002, z]} raycast={noRaycast} renderOrder={1}>
-      <planeGeometry args={[0.97, 0.97]} />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, SURFACE_Y + 0.006, z]} raycast={noRaycast} renderOrder={1}>
+      <planeGeometry args={[0.88, 0.88]} />
       <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
     </mesh>
   );
@@ -143,14 +328,14 @@ function SelectionMarker({ square, glow, ring }: { square: Square; glow: Texture
     const t = clock.elapsedTime;
     if (ringRef.current) {
       ringRef.current.rotation.z = t * 0.6;
-      (ringRef.current.material as MeshBasicMaterial).opacity = 0.75 + 0.25 * Math.sin(t * 4);
+      (ringRef.current.material as MeshBasicMaterial).opacity = 0.82 + 0.18 * Math.sin(t * 4);
     }
   });
   return (
     <group ref={group} position={[x, 0, z]}>
-      <Glow texture={glow} color={markers.select} size={1.35} opacity={0.5} />
-      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.006, 0]} raycast={noRaycast} renderOrder={3}>
-        <planeGeometry args={[1.02, 1.02]} />
+      <Glow texture={glow} color={markers.select} size={1.25} opacity={0.52} />
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.011, 0]} raycast={noRaycast} renderOrder={3}>
+        <planeGeometry args={[0.96, 0.96]} />
         <meshBasicMaterial map={ring} color={markers.selectRing} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
@@ -181,7 +366,7 @@ function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | nu
     captureRefs.current.forEach((m, i) => {
       if (!m) return;
       m.rotation.z = -t * 0.9 + i;
-      (m.material as MeshBasicMaterial).opacity = 0.7 + 0.3 * Math.sin(t * 5 + i);
+      (m.material as MeshBasicMaterial).opacity = 0.78 + 0.22 * Math.sin(t * 5 + i);
     });
   });
 
@@ -191,14 +376,18 @@ function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | nu
       return (
         <group key={target.square} ref={el => { refs.current[i] = el; }} position={[x, 0, z]}>
           {target.capture ? <>
-            <Glow texture={glow} color={markers.capture} size={1.3} opacity={0.45} />
-            <mesh ref={el => { captureRefs.current[i] = el; }} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.006, 0]} raycast={noRaycast} renderOrder={3}>
-              <planeGeometry args={[1.0, 1.0]} />
+            <Glow texture={glow} color={markers.capture} size={1.25} opacity={0.5} />
+            <mesh ref={el => { captureRefs.current[i] = el; }} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.011, 0]} raycast={noRaycast} renderOrder={3}>
+              <planeGeometry args={[0.96, 0.96]} />
               <meshBasicMaterial map={ring} color={markers.captureRing} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
             </mesh>
           </> : <>
-            <Glow texture={glow} color={markers.legal} size={0.62} opacity={0.85} />
-            <Glow texture={glow} color={markers.legalCore} size={0.2} opacity={0.9} y={SURFACE_Y + 0.006} />
+            {/* Chunky candy dot indicator for crisp high-contrast visibility over bright diorama tiles */}
+            <mesh position={[0, SURFACE_Y + 0.018, 0]} raycast={noRaycast} renderOrder={3}>
+              <cylinderGeometry args={[0.17, 0.19, 0.036, 20]} />
+              <meshPhysicalMaterial color={markers.legal} roughness={0.18} clearcoat={0.9} emissive={markers.legal} emissiveIntensity={0.45} />
+            </mesh>
+            <Glow texture={glow} color={markers.legalCore} size={0.52} opacity={0.55} y={SURFACE_Y + 0.01} />
           </>}
         </group>
       );
@@ -213,13 +402,13 @@ function CheckMarker({ square, glow }: { square: Square; glow: Texture }) {
   useFrame(({ clock }) => {
     if (!mesh.current) return;
     const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 6);
-    (mesh.current.material as MeshBasicMaterial).opacity = 0.55 + 0.35 * pulse;
+    (mesh.current.material as MeshBasicMaterial).opacity = 0.6 + 0.35 * pulse;
     mesh.current.scale.setScalar(1 + 0.08 * pulse);
   });
   return (
     <group position={[x, 0, z]}>
-      <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.005, 0]} raycast={noRaycast} renderOrder={2}>
-        <planeGeometry args={[1.6, 1.6]} />
+      <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.01, 0]} raycast={noRaycast} renderOrder={2}>
+        <planeGeometry args={[1.5, 1.5]} />
         <meshBasicMaterial map={glow} color={markers.check} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
@@ -257,14 +446,14 @@ function PortalVortex({ square, index, active, glow, ring }: { square: Square; i
 
   return (
     <group ref={group} position={[x, 0, z]}>
-      <Glow texture={glow} color={primary} size={active ? 1.45 : 1.2} opacity={active ? 0.65 : 0.42} y={SURFACE_Y + 0.005} />
-      <Glow texture={glow} color={core} size={0.55} opacity={0.85} y={SURFACE_Y + 0.008} />
-      <mesh ref={outer} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.009, 0]} raycast={noRaycast} renderOrder={3}>
-        <planeGeometry args={[0.96, 0.96]} />
+      <Glow texture={glow} color={primary} size={active ? 1.45 : 1.2} opacity={active ? 0.65 : 0.42} y={SURFACE_Y + 0.008} />
+      <Glow texture={glow} color={core} size={0.55} opacity={0.85} y={SURFACE_Y + 0.011} />
+      <mesh ref={outer} rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.012, 0]} raycast={noRaycast} renderOrder={3}>
+        <planeGeometry args={[0.92, 0.92]} />
         <meshBasicMaterial map={ring} color={primary} transparent opacity={0.8} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
       <mesh ref={halo} rotation={[Math.PI / 2, 0, 0]} position={[0, SURFACE_Y + 0.16, 0]} raycast={noRaycast} renderOrder={4}>
-        <torusGeometry args={[0.34, 0.024, 8, 28]} />
+        <torusGeometry args={[0.34, 0.028, 10, 28]} />
         <meshBasicMaterial color={core} transparent opacity={active ? 0.95 : 0.7} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
     </group>
@@ -282,7 +471,7 @@ function PortalTargetPads({ targets, glow }: { targets: readonly Square[]; glow:
     const dummy = new Object3D();
     targets.forEach((sq, i) => {
       const [x, , z] = squareToWorld(sq);
-      dummy.position.set(x, SURFACE_Y + 0.007, z);
+      dummy.position.set(x, SURFACE_Y + 0.01, z);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -309,8 +498,20 @@ function PortalTargetPads({ targets, glow }: { targets: readonly Square[]; glow:
 export function Board({ selected, legalTargets, lastMove, checkSquare, portals = [], portalOrigin = null, portalTargets = [], onSquare, onHover, side = 'w' }: BoardProps) {
   const coordinates = useSettings(s => s.coordinates);
   const theme = useTheme();
-  const look = theme.board;
-  const tex = useSharedTextures(side === 'b', coordinates, look.kind);
+  const { diorama } = theme;
+  const markers = useMemo(() => ({ glow: createGlowTexture(), ring: createRingTexture() }), []);
+  useEffect(() => () => { markers.glow.dispose(); markers.ring.dispose(); }, [markers]);
+
+  const makeCoords = () => createDioramaCoordTexture(FRAME_OUTER, 1024, side === 'b', coordinates, diorama.coordColor);
+  const [coordsTex, setCoordsTex] = useState<Texture>(makeCoords);
+  useEffect(() => {
+    let alive = true;
+    setCoordsTex(makeCoords());
+    document.fonts?.load('700 32px "DM Sans"').then(() => { if (alive) setCoordsTex(makeCoords()); }).catch(() => {});
+    return () => { alive = false; };
+  }, [side, coordinates, diorama.coordColor]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { coordsTex.dispose(); }, [coordsTex]);
+
   const hover = useRef<Mesh>(null);
   const hoverSquare = useRef<Square | null>(null);
 
@@ -322,70 +523,54 @@ export function Board({ selected, legalTargets, lastMove, checkSquare, portals =
     hover.current.visible = !!square;
     if (square) {
       const [x, , z] = squareToWorld(square);
-      hover.current.position.set(x, SURFACE_Y + 0.003, z);
+      hover.current.position.set(x, SURFACE_Y + 0.007, z);
     }
   };
 
   return (
     <group>
-      {/* Play surface: one mesh, one draw call, clicks resolved from the hit point. */}
+      {/* Invisible 8x8 raycast plane at SURFACE_Y: exact, cheap click & hover picking. */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, SURFACE_Y, 0]}
+        position={[0, SURFACE_Y + 0.002, 0]}
         userData={{ playSurface: true }}
-        receiveShadow
         onClick={e => { e.stopPropagation(); if (!isTap(e) || e.nativeEvent.detail > 1) return; const sq = pointToSquare(e.point.x, e.point.z); if (sq) onSquare(sq); }}
         onDoubleClick={e => { e.stopPropagation(); camera.focus([e.point.x, 0.3, e.point.z], 2.4); }}
         onPointerMove={e => setHover(pointToSquare(e.point.x, e.point.z))}
         onPointerOut={() => setHover(null)}
       >
         <planeGeometry args={[8, 8]} />
-        <meshStandardMaterial key={look.kind} map={tex.map} bumpMap={tex.bump} bumpScale={0.6} roughness={look.roughness} metalness={look.metalness}
-          emissiveMap={tex.emissive} emissive={tex.emissive ? '#ffffff' : '#000000'} emissiveIntensity={look.emissive} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
-      {/* Frame with engraved coordinates. */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 0.004, 0]} receiveShadow raycast={noRaycast}>
-        <planeGeometry args={[FRAME_OUTER, FRAME_OUTER]} />
-        <meshStandardMaterial key={look.kind} map={tex.frame} roughness={look.frame.roughness} metalness={look.frame.metalness}
-          emissiveMap={tex.frameEmissive} emissive={tex.frameEmissive ? '#ffffff' : '#000000'} emissiveIntensity={look.frame.emissive} />
+      {/* Floating 64-block chunky beveled diorama island */}
+      <ChunkyDioramaIsland look={diorama} coordsTex={coordsTex} />
+
+      {/* Soft contact shadow & glowing studio halo floating beneath the island on deep navy */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 1.15, 0]} raycast={noRaycast}>
+        <planeGeometry args={[14.5, 14.5]} />
+        <meshBasicMaterial map={markers.glow} color="#040818" transparent opacity={0.85} depthWrite={false} />
       </mesh>
-      <mesh position={[0, SURFACE_Y - 0.26, 0]} castShadow receiveShadow raycast={noRaycast}>
-        <boxGeometry args={[FRAME_OUTER, 0.5, FRAME_OUTER]} />
-        <meshStandardMaterial color={look.sides} roughness={0.8} metalness={look.kind === 'deck' ? 0.5 : 0} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 1.18, 0]} raycast={noRaycast}>
+        <planeGeometry args={[17.5, 17.5]} />
+        <meshBasicMaterial map={markers.glow} color={diorama.underGlow} transparent opacity={0.22} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
-      {/* Bronze lip, then a wider stone plinth: the diorama base. */}
-      <mesh position={[0, SURFACE_Y - 0.54, 0]} raycast={noRaycast}>
-        <boxGeometry args={[FRAME_OUTER + 0.12, 0.07, FRAME_OUTER + 0.12]} />
-        <meshStandardMaterial color={look.lip.color} metalness={look.lip.metalness} roughness={look.lip.roughness} emissive={look.lip.emissive ?? '#000000'} emissiveIntensity={look.lip.emissive ? 2.2 : 0} toneMapped={!look.lip.emissive} />
-      </mesh>
-      <mesh position={[0, SURFACE_Y - 0.8, 0]} receiveShadow raycast={noRaycast}>
-        <boxGeometry args={[FRAME_OUTER + 0.7, 0.45, FRAME_OUTER + 0.7]} />
-        <meshStandardMaterial color={look.plinth} roughness={0.9} metalness={look.kind === 'deck' ? 0.4 : 0} />
-      </mesh>
-      {/* The hall floor swallowed by the fog, or the station's grid far below. */}
-      {look.floor.kind === 'stone'
-        ? <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 1.03, 0]} receiveShadow raycast={noRaycast}>
-          <circleGeometry args={[40, 48]} />
-          <meshStandardMaterial color={look.floor.color} roughness={0.95} />
-        </mesh>
-        : <GridFloor color={look.floor.color} opacity={look.floor.opacity} />}
 
       {/* Feedback layers (never intercept clicks). */}
       <mesh ref={hover} rotation={[-Math.PI / 2, 0, 0]} visible={false} raycast={noRaycast} renderOrder={1}>
-        <planeGeometry args={[0.97, 0.97]} />
-        <meshBasicMaterial color={theme.markers.hover} transparent opacity={0.13} depthWrite={false} toneMapped={false} />
+        <planeGeometry args={[0.88, 0.88]} />
+        <meshBasicMaterial color={theme.markers.hover} transparent opacity={0.22} depthWrite={false} toneMapped={false} />
       </mesh>
       {lastMove && <>
-        <SquareTint square={lastMove.from} color={theme.markers.last} opacity={0.16} />
-        <SquareTint square={lastMove.to} color={theme.markers.last} opacity={0.26} />
+        <SquareTint square={lastMove.from} color={theme.markers.last} opacity={0.22} />
+        <SquareTint square={lastMove.to} color={theme.markers.last} opacity={0.34} />
       </>}
-      {theme.pulse && lastMove && <Pulse key={`${lastMove.from}${lastMove.to}`} square={lastMove.to} color={theme.pulse} ring={tex.ring} />}
-      {checkSquare && <CheckMarker square={checkSquare} glow={tex.glow} />}
-      {portals.map((sq, i) => <PortalVortex key={`${i}-${sq}`} square={sq} index={i} active={portalOrigin === sq} glow={tex.glow} ring={tex.ring} />)}
-      {portalTargets.length > 0 && <PortalTargetPads targets={portalTargets} glow={tex.glow} />}
-      {selected && <SelectionMarker square={selected} glow={tex.glow} ring={tex.ring} />}
-      <LegalMarkers selected={selected} targets={legalTargets} glow={tex.glow} ring={tex.ring} />
+      {theme.pulse && lastMove && <Pulse key={`${lastMove.from}${lastMove.to}`} square={lastMove.to} color={theme.pulse} ring={markers.ring} />}
+      {checkSquare && <CheckMarker square={checkSquare} glow={markers.glow} />}
+      {portals.map((sq, i) => <PortalVortex key={`${i}-${sq}`} square={sq} index={i} active={portalOrigin === sq} glow={markers.glow} ring={markers.ring} />)}
+      {portalTargets.length > 0 && <PortalTargetPads targets={portalTargets} glow={markers.glow} />}
+      {selected && <SelectionMarker square={selected} glow={markers.glow} ring={markers.ring} />}
+      <LegalMarkers selected={selected} targets={legalTargets} glow={markers.glow} ring={markers.ring} />
     </group>
   );
 }

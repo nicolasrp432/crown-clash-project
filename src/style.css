@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Fredoka:wght@500;600;700&family=DM+Sans:wght@400;500;600;700;800&display=swap');
 :root{font-family:'DM Sans',system-ui,sans-serif;color:#eaddc8;background:#121a28;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-in-out:cubic-bezier(0.77,0,0.175,1);--ease-drawer:cubic-bezier(0.32,0.72,0,1)}
 *{box-sizing:border-box}body{margin:0;min-width:320px;background:radial-gradient(ellipse at 33% -10%,#283347 0%,#111927 58%,#0c1320 100%)}button{font:inherit;cursor:pointer}.app-shell{width:min(1440px,100%);padding:30px clamp(14px,4vw,54px) 44px;margin:auto}.topbar{display:flex;align-items:center;gap:14px;padding-bottom:25px;border-bottom:1px solid #47546a68}.brand-mark{height:54px;width:54px;border:1px solid #b99257;border-radius:12px;display:grid;place-items:center;color:#dfb978;font-size:35px;box-shadow:0 0 30px #c3953a16}.eyebrow{font-size:10px;letter-spacing:.24em;color:#a78f6c;font-weight:700}.topbar h1{font:600 clamp(20px,3vw,30px)/1.2 'Cinzel',serif;letter-spacing:.06em;margin:5px 0 0}.topbar h1 span{color:#d6aa6e}.version{margin-left:auto;color:#738394;font-size:10px;letter-spacing:.14em}.game-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);gap:25px;margin-top:26px;align-items:stretch}.board-area{height:min(70vw,750px);min-height:510px;position:relative;overflow:hidden;background:#151e2c;border:1px solid #364358;border-radius:16px;box-shadow:0 30px 90px #0005}.board-area canvas{touch-action:none}.board-header,.board-footer{position:absolute;left:22px;right:22px;display:flex;justify-content:space-between;z-index:1;pointer-events:none;letter-spacing:.18em;font-size:10px;color:#b8a68b}.board-header{top:22px}.board-header span+span{color:#6c9a9e}.board-footer{bottom:20px;font-size:9px;color:#8492a0}.ending-overlay{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 45%,#0b101800 20%,#0b1018b8 75%);animation:ending-in .6s ease-out}.ending-card{width:min(440px,100%);text-align:center;border:1px solid #d4a463;background:linear-gradient(160deg,#1f2a3cf2,#131b28f5);border-radius:16px;padding:28px 26px 24px;box-shadow:0 24px 80px #000a,0 0 40px #c3953a22}.ending-card.ending-b{border-color:#5cb1ba;box-shadow:0 24px 80px #000a,0 0 40px #5cb1ba22}.ending-card.ending-draw{border-color:#8492a0}.ending-card h2{font:600 clamp(22px,3vw,28px)/1.25 'Cinzel',serif;color:#f0e5d2;margin:12px 0 10px}.ending-card p{color:#9cabb9;font-size:14px;line-height:1.6;margin:0 0 20px}.ending-actions{display:flex;flex-direction:column;gap:9px}.ending-actions button{border:1px solid #536075;background:transparent;color:#e7d9c3;padding:12px;border-radius:9px;font-weight:700;font-size:12px;transition:transform .2s}.ending-actions button:first-child{background:#b58a50;border-color:#9f8156;color:#111a27}.ending-actions button:hover{transform:translateY(-2px)}.ending-actions button:focus-visible{outline:2px solid #d4a463;outline-offset:2px}@keyframes ending-in{from{opacity:0}to{opacity:1}}.camera-tools{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:2}.camera-tools button{width:38px;height:38px;border-radius:50%;border:1px solid #536075;background:#1b2234d9;color:#e7d9c3;font-size:17px;line-height:1;display:grid;place-items:center;transition:transform .2s,border-color .2s}.camera-tools button:hover:not(:disabled){border-color:#d4a463;transform:scale(1.08)}.camera-tools button:disabled{opacity:.3;cursor:not-allowed}.camera-tools button:focus-visible{outline:2px solid #d4a463;outline-offset:2px}.camera-hint{color:#6f7f8f}.battle-badge{text-transform:uppercase;position:absolute;left:50%;top:16%;transform:translateX(-50%);white-space:nowrap;border:1px solid #d4a463;background:#1b2234ed;color:#f0ce8c;padding:12px 20px;border-radius:40px;letter-spacing:.14em;font-size:11px;font-weight:700;pointer-events:none}.panel{border:1px solid #364358;background:linear-gradient(140deg,#1c2838,#141e2c);border-radius:16px;padding:30px 25px;display:flex;flex-direction:column}.panel h2{font:600 28px/1.25 'Cinzel',serif;margin:12px 0 10px;color:#f0e5d2}.subtitle{color:#9cabb9;font-size:14px;line-height:1.65;margin:0 0 26px}.turn-status{display:flex;align-items:center;gap:13px;padding:17px 14px;background:#263246;border:1px solid #46536a;border-radius:11px;margin-bottom:16px}.status-dot{width:19px;height:19px;border-radius:50%;box-shadow:0 0 0 4px #ffffff12}.status-ivory{background:#e9dec7}.status-arcane{background:#5cb1ba}.turn-status small{display:block;color:#8192a2;font-size:10px;letter-spacing:.16em;margin-bottom:4px}.turn-status strong{font-size:15px}.data-row{padding:14px 0;border-bottom:1px solid #ffffff18;display:flex;justify-content:space-between;gap:12px;font-size:13px}.data-row span{color:#8c9ead}.data-row strong{font-weight:600}.hint{margin:18px 0;color:#c7a977;font-size:13px;line-height:1.5;min-height:40px}.button-row{display:flex;gap:9px;margin-top:6px}.button-row button,.skip{flex:1;border:1px solid #9f8156;background:#b58a50;color:#111a27;padding:12px 13px;border-radius:9px;font-weight:700;font-size:12px;transition:transform .2s}.button-row button:last-child{color:#e7d9c3;background:transparent;border-color:#536075}.button-row button:hover:not(:disabled),.skip:hover{transform:translateY(-2px)}.button-row button:disabled{opacity:.35;cursor:not-allowed}.skip{margin-top:12px;flex:0 0 auto;background:#355766;color:#d8eee9;border-color:#4e8b91}.notes{margin-top:auto;padding-top:23px;color:#7b8c99;font-size:12px;line-height:1.6}.notes b{color:#9c896b;letter-spacing:.16em;font-size:10px}.notes p{margin-bottom:0}@media(max-width:900px){.camera-hint{display:none}.game-layout{grid-template-columns:1fr;gap:14px}.board-area{height:min(104vw,680px);min-height:380px}.panel{padding:22px}.notes{margin-top:0}.app-shell{padding:18px 12px 28px}.version{display:none}}@media(max-width:420px){.board-area{height:112vw;min-height:345px}.board-header,.board-footer{font-size:8px;left:12px;right:12px}.board-header{top:14px}.board-footer{bottom:13px}.camera-hint{display:none}.camera-tools{right:10px}.camera-tools button{width:34px;height:34px}.topbar h1{font-size:21px}.topbar{padding-bottom:16px}.brand-mark{width:46px;height:46px}.battle-badge{font-size:9px;top:11%}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 
@@ -585,7 +585,7 @@ html,body{max-width:100%;overflow-x:clip}
 .tc-row{min-width:0;max-width:100%}
 .tc-pills{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0;width:100%}
 .tc-pills button{min-width:0;padding:7px 2px}
-.arena-chips{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}
+.arena-chips{grid-template-columns:repeat(5,minmax(0,1fr));min-width:0}
 .arena-chip{min-width:0}
 .arena-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .armory-quick-row{min-width:0;max-width:100%}
@@ -682,10 +682,398 @@ html,body{max-width:100%;overflow-x:clip}
   .tc-pills{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
   .tc-pills button{min-height:36px;font-size:11.5px}
   .arena-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .arena-chips .arena-chip:last-child:nth-child(odd){grid-column:1/-1}
   .mode-card{padding:13px 8px!important}
   .opt-icon{width:36px;height:36px}
   .medal-grid{grid-template-columns:1fr}
   .profile-hero{flex-wrap:wrap}
   .profile-hero-btns{flex-direction:row;width:100%}
   .profile-hero-btns button{flex:1}
+}
+
+/* —— Phase H (CC-226): Nexo del Destino Emerald Multiverse Theme —— */
+.swatch-nexo{background:radial-gradient(circle at 35% 35%,#5effa8,#0f8c4a);box-shadow:0 0 7px #22f08899}
+.app-shell[data-theme="nexo"] .eyebrow,.app-shell[data-theme="nexo"] .menu-style-label,.app-shell[data-theme="nexo"] .menu-group legend{color:#6effb5}
+.app-shell[data-theme="nexo"] .board-header span+span{color:#4cf79c}
+.app-shell[data-theme="nexo"] .battle-badge{border-color:#22e584;color:#b8ffdb;background:#092418ed}
+.app-shell[data-theme="nexo"] .camera-tools .cam-lock[aria-pressed=true]{border-color:#22e584;color:#b8ffdb;background:#0a291be6}
+.app-shell[data-theme="nexo"] .menu-card{border-color:#22e58485;box-shadow:0 30px 90px #000c,0 0 55px #20f08424}
+.app-shell[data-theme="nexo"] .segmented button[aria-pressed=true],.app-shell[data-theme="nexo"] .tc-pills button[aria-pressed=true],.app-shell[data-theme="nexo"] .move.last,.app-shell[data-theme="nexo"] .arena-chip[aria-pressed=true],.app-shell[data-theme="nexo"] .menu-tabs button[aria-pressed=true]{border-color:#22e584;background:#0c3120;color:#c2ffe0}
+.app-shell[data-theme="nexo"] .button-row button:first-child,.app-shell[data-theme="nexo"] .menu-start{background:#1fd678;border-color:#5effab;color:#04180d}
+.app-shell[data-theme="nexo"] .armory-pack-card.selected,.app-shell[data-theme="nexo"] .armory-entry{border-color:#22e584;background:linear-gradient(155deg,#0c2d1e,#121c28)}
+.app-shell[data-theme="nexo"] .armory-tag,.app-shell[data-theme="nexo"] .armory-entry-go,.app-shell[data-theme="nexo"] .opt-icon{color:#5effab}
+.app-shell[data-theme="nexo"] .clock-box.clock-active,.app-shell[data-theme="nexo"] .clock-pill.clock-active{border-color:#22e584;background:#0c2d1e;color:#c2ffe0}
+.app-shell[data-theme="nexo"] .topbar-icon-btn{border-color:#22e58480;color:#b8ffdb;background:#0b291c}
+.app-shell[data-theme="nexo"] .rank-pill,.app-shell[data-theme="nexo"] .chip-rank{background:#22e58426;color:#9effcd;border-color:#22e58455}
+.app-shell[data-theme="nexo"] .xp-bar i,.app-shell[data-theme="nexo"] .loading-bar i{background:linear-gradient(90deg,#12a65b,#5effab)}
+.app-shell[data-theme="nexo"] .medal-item.unlocked{border-color:#22e58470;background:linear-gradient(135deg,#0c2d1e,#141e2b)}
+.app-shell[data-theme="nexo"] .peek-toggle{border-color:#22e58488;color:#b8ffdb;background:#0b281b}
+
+/* —— Phase I (CC-228): Main Home Dashboard Bento Hub (Desktop 2-col, iPhone 14 zero-overflow 1-col) —— */
+.dash-header{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.menu-card-dash{max-width:520px;transition:max-width .24s var(--ease-out)}
+.dash-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.dash-col{display:flex;flex-direction:column;gap:11px;min-width:0}
+.dash-col>*{min-width:0;max-width:100%}
+.dash-arrow{color:#7f92a6;flex:none;margin-left:auto}
+.dash-col-play .menu-resume{flex-direction:row;align-items:center;gap:12px;width:100%;padding:12px 14px}
+.dash-col-play .menu-setup-bar{margin-top:0}
+
+/* Featured Spotlight Card (Multiverso: Destino Vinyl 3D) */
+.dash-spotlight{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:13px;border:1px solid #22e58466;background:linear-gradient(135deg,#0b291c,#142233 65%,#192235);min-width:0}
+.dash-spotlight.active{border-color:#22e584;box-shadow:0 0 22px #22e58422}
+.dash-spotlight-info{min-width:0;display:flex;flex-direction:column;gap:2px}
+.dash-spot-badge{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#6effb5;text-transform:uppercase}
+.dash-spotlight-info strong{font:600 14.5px/1.2 'Cinzel',serif;color:#f3ead7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-spotlight-info small{font-size:11px;color:#a0b8b0;line-height:1.3}
+.dash-spotlight-actions{display:flex;align-items:center;gap:6px;flex:none}
+.dash-spot-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid #22e584;background:#1fd678;color:#04180d;border-radius:8px;padding:7px 10px;font-size:11.5px;font-weight:800;white-space:nowrap}
+.dash-spot-btn:hover{filter:brightness(1.08)}
+.dash-spot-inspect{border:1px solid #3f586e;background:#162234;color:#d6e4f0;border-radius:8px;padding:7px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+.dash-spot-inspect:hover{border-color:#22e584;color:#b8ffdb}
+
+/* Dashboard Bento Widgets */
+.dash-widget{display:flex;flex-direction:column;gap:9px;padding:11px 12px;border-radius:13px;border:1px solid #2e3c52;background:linear-gradient(160deg,#182334,#121a28);min-width:0}
+.dash-widget-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;font-weight:700;letter-spacing:.14em;color:#a78f6c;text-transform:uppercase}
+.dash-widget-head span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-inline-link{display:inline-flex;align-items:center;gap:2px;border:0;background:transparent;color:#d4a463;font-size:11px;font-weight:700;padding:2px 4px;border-radius:6px;letter-spacing:.02em;text-transform:none;flex:none}
+.dash-inline-link:hover{background:#ffffff0a;color:#f6d99a}
+
+/* Profile & Stats Widget inside Home Dashboard */
+.dash-stats-card{gap:10px}
+.dash-profile-chip{margin:0!important;background:#101826;border-color:#2c3a50}
+.profile-name-row{display:flex;align-items:center;gap:6px;min-width:0}
+.profile-name-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-xp-row{margin-top:-2px}
+.dash-kpi-grid{gap:6px}
+.kpi-interactive{border:1px solid #2c3a50;background:#111927;transition:border-color .18s,transform .18s}
+.kpi-interactive:hover{border-color:#d4a463;transform:translateY(-1px)}
+
+/* W/D/L Ratio Bar */
+.dash-ratio{display:flex;flex-direction:column;gap:5px}
+.dash-ratio-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#93a4b4}
+.dash-ratio-head span{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:#cfd8e2}
+.dash-ratio-head small{font-variant-numeric:tabular-nums;color:#8fa1b2}
+.dash-ratio-bar{display:flex;height:7px;border-radius:999px;overflow:hidden;background:#0c1320;border:1px solid #263348;gap:1px}
+.dash-ratio-bar i{display:block;height:100%}
+.ratio-w{background:linear-gradient(90deg,#16a34a,#34d399)}
+.ratio-d{background:#64748b}
+.ratio-l{background:linear-gradient(90deg,#dc2626,#f87171)}
+.ratio-empty{background:#1f2b3e}
+
+/* 5-Level AI Conquest Ladder */
+.dash-ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;min-width:0}
+.ladder-step{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px;border-radius:9px;border:1px solid #2c394e;background:#111927;color:#8fa1b2;min-width:0;transition:border-color .18s,background .18s}
+.ladder-step:hover{border-color:#d4a463;color:#f3ead7}
+.ladder-step.selected{border-color:#d4a46388;background:#23201b;color:#f3d79e}
+.ladder-step.beaten{border-color:#10b98188;background:#0d261e;color:#6ee7b7}
+.ladder-dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:800;background:#1b2638;color:#cfd8e2}
+.ladder-step.beaten .ladder-dot{background:#10b98133;color:#6ee7b7}
+.ladder-step small{font-size:9.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+
+/* Quick App Connector Tiles */
+.dash-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.dash-shortcut-card{display:flex;align-items:center;gap:8px;padding:10px;border-radius:12px;border:1px solid #2e3c52;background:#151f30;color:#f0e5d2;text-align:left;min-width:0;transition:border-color .18s,transform .18s}
+.dash-shortcut-card:hover{border-color:#d4a463;transform:translateY(-1px)}
+.dash-sc-icon{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;background:#1e2b40;color:#e4be7a}
+.dash-sc-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.dash-sc-body strong{font-size:12px;font-weight:700;color:#f3ead7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-sc-body small{font-size:10.5px;color:#8fa1b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Quick Preferences & Links Footer */
+.dash-footer-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:4px;border-top:1px solid #ffffff12}
+.dash-quick-toggles{display:flex;align-items:center;gap:6px}
+.dash-mini-toggle{display:inline-flex;align-items:center;gap:5px;border:1px solid #35445c;background:#152032;color:#cfd8e2;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:700}
+.dash-mini-toggle:hover{border-color:#d4a463;color:#f3d79e}
+.dash-mini-toggle[aria-pressed=true]{border-color:#4b637f;color:#e7d9c3}
+.dash-links{margin-top:0!important;gap:4px}
+
+/* Theme accents for Dashboard widgets */
+.app-shell[data-theme="orbital"] .dash-widget-head{color:#79d4e8}
+.app-shell[data-theme="orbital"] .dash-inline-link,.app-shell[data-theme="orbital"] .dash-sc-icon{color:#5fe8ff}
+.app-shell[data-theme="orbital"] .kpi-interactive:hover,.app-shell[data-theme="orbital"] .dash-shortcut-card:hover,.app-shell[data-theme="orbital"] .ladder-step.selected{border-color:#3fe0ff}
+.app-shell[data-theme="cripta"] .dash-widget-head{color:#ff9b6a}
+.app-shell[data-theme="cripta"] .dash-inline-link,.app-shell[data-theme="cripta"] .dash-sc-icon{color:#ff8a4c}
+.app-shell[data-theme="cripta"] .kpi-interactive:hover,.app-shell[data-theme="cripta"] .dash-shortcut-card:hover,.app-shell[data-theme="cripta"] .ladder-step.selected{border-color:#ff6e24}
+.app-shell[data-theme="santuario"] .dash-widget-head{color:#6ee7b7}
+.app-shell[data-theme="santuario"] .dash-inline-link,.app-shell[data-theme="santuario"] .dash-sc-icon{color:#5eead4}
+.app-shell[data-theme="santuario"] .kpi-interactive:hover,.app-shell[data-theme="santuario"] .dash-shortcut-card:hover,.app-shell[data-theme="santuario"] .ladder-step.selected{border-color:#34d399}
+.app-shell[data-theme="nexo"] .dash-widget-head{color:#6effb5}
+.app-shell[data-theme="nexo"] .dash-inline-link,.app-shell[data-theme="nexo"] .dash-sc-icon{color:#5effab}
+.app-shell[data-theme="nexo"] .kpi-interactive:hover,.app-shell[data-theme="nexo"] .dash-shortcut-card:hover,.app-shell[data-theme="nexo"] .ladder-step.selected{border-color:#22e584}
+
+/* Desktop Expanded Bento Dashboard (>= 820px) */
+@media(min-width:820px){
+  .menu-card-dash{max-width:880px;padding:22px 24px 20px}
+  .menu-card-dash .dash-header{flex-direction:row;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px;border-bottom:1px solid #ffffff14;margin-bottom:14px}
+  .menu-card-dash .menu-brand{margin:0}
+  .menu-card-dash .brand-wordmark-hero{height:48px;margin:0}
+  .menu-card-dash .menu-tabs{width:min(440px,100%);margin:0}
+  .dash-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:14px;align-items:start}
+  .dash-col-play .arena-chips{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .dash-col-play .arena-chips .arena-chip:nth-child(4){grid-column:span 1}
+  .dash-col-play .arena-chips .arena-chip:nth-child(5){grid-column:span 2}
+}
+
+/* Mobile Compact Polishing (<= 520px, including iPhone 14 390x844) */
+@media(max-width:520px){
+  .dash-spotlight{flex-direction:column;align-items:stretch;gap:8px}
+  .dash-spotlight-actions{width:100%}
+  .dash-spotlight-actions button{flex:1;justify-content:center}
+  .dash-shortcuts{grid-template-columns:minmax(0,1fr)}
+  .dash-footer-bar{flex-direction:column;align-items:stretch}
+  .dash-quick-toggles{width:100%}
+  .dash-quick-toggles button{flex:1;justify-content:center}
+  .dash-links{justify-content:center}
+}
+
+/* ============================================================================
+   Phase J (ADR-0010): chunky_toy_3d_game_art Unified Mobile-Game UI System
+   Deep navy studio backdrop (#0B1230 -> #1B2A4A), glossy 3D beveled royal-blue
+   (#3A5FC0 -> #2F8BFF) & warm gold (#E8A92E) pills, rounded chunky clay cards.
+   ============================================================================ */
+:root{
+  --toy-navy:#0B1230;
+  --toy-slate:#1B2A4A;
+  --toy-card:#18264A;
+  --toy-card-hi:#223564;
+  --toy-blue:#3A5FC0;
+  --toy-sky:#2F8BFF;
+  --toy-gold:#E8A92E;
+  --toy-gold-hi:#FFD966;
+  --toy-red:#D9534F;
+  --toy-green:#7ED321;
+  --toy-sand:#F2C48D;
+  --toy-ink:#F5F8FF;
+  --toy-muted:#A8BCE0;
+  --toy-font-display:'Fredoka','DM Sans',system-ui,sans-serif;
+  color:var(--toy-ink);
+  background:var(--toy-navy);
+}
+
+body{
+  background:radial-gradient(ellipse at 50% 18%,#1E3261 0%,#101B3F 52%,#0B1230 100%);
+  color:var(--toy-ink);
+}
+
+/* Display typography: friendly rounded chunky game headers everywhere */
+.topbar h1,.panel h2,.menu-card h2,.ending-card h2,.menu-option strong,.dash-spotlight-info strong,.promotion-overlay p{
+  font-family:var(--toy-font-display)!important;
+  letter-spacing:.02em;
+}
+
+/* Top bar & floating board shell */
+.topbar{border-bottom:2px solid #2F8BFF30}
+.board-area{
+  background:radial-gradient(ellipse at 50% 42%,#1B2A4A 0%,#0B1230 82%);
+  border:2px solid #3A5FC066;
+  border-radius:24px;
+  box-shadow:0 26px 70px #030716cc,inset 0 1px 0 #7CC4FF44;
+}
+.board-header{color:#C8DCFF;font-weight:800;letter-spacing:.14em}
+.board-header span+span{color:#FFD966}
+.board-footer{color:#8AA6D8}
+
+/* Chunky glossy 3D cards (Panel, Menu, Ending, Widgets) */
+.panel,.menu-card,.ending-card{
+  background:linear-gradient(165deg,#203361f7 0%,#142042fa 55%,#0E1736fc 100%);
+  border:2px solid #4A78E066;
+  border-radius:24px;
+  box-shadow:0 24px 64px #04081acc,inset 0 2px 0 #8FC4FF38;
+}
+.menu-overlay{
+  background:radial-gradient(ellipse at 50% 34%,#1B2A4Ac8 0%,#0B1230f2 78%);
+  backdrop-filter:blur(8px);
+}
+.dash-widget,.turn-status,.moves,.armory-pack-card,.armory-entry,.dash-shortcut-card,.level-control{
+  background:linear-gradient(165deg,#1C2D57 0%,#131F40 100%);
+  border:2px solid #3A5FC055;
+  border-radius:18px;
+  box-shadow:inset 0 1px 0 #8FC4FF28,0 6px 16px #04081866;
+}
+.dash-widget-head,.eyebrow,.menu-group legend,.menu-style-label,.settings summary,.notes summary{
+  color:#FFD966!important;
+  font-weight:800;
+  letter-spacing:.14em;
+}
+
+/* Glossy 3D pill buttons — directly echoing the "FINAL RESULTS" royal-blue glossy pill! */
+.menu-tabs{
+  background:#0E1736;
+  border:2px solid #3A5FC055;
+  border-radius:16px;
+  padding:4px;
+}
+.menu-tabs button{
+  border-radius:12px;
+  border:2px solid transparent;
+  font-weight:700;
+  color:#A8BCE0;
+  transition:transform .14s var(--ease-out),filter .14s;
+}
+.menu-tabs button[aria-pressed=true],
+.segmented button[aria-pressed=true],
+.tc-pills button[aria-pressed=true],
+.arena-chip[aria-pressed=true],
+.topbar-icon-btn,
+.topbar-menu{
+  background:linear-gradient(180deg,#4CA6FF 0%,#2F8BFF 52%,#2662D4 100%)!important;
+  border:2px solid #8CD0FF!important;
+  color:#FFFFFF!important;
+  border-radius:14px;
+  font-weight:800;
+  text-shadow:0 1px 2px #0D225C99;
+  box-shadow:inset 0 2px 0 #FFFFFF70,0 4px 0 #1A3F96,0 8px 18px #07143888!important;
+}
+.topbar-icon-btn:hover,.topbar-menu:hover,.menu-tabs button:hover,.arena-chip:hover,.segmented button:hover,.tc-pills button:hover{
+  filter:brightness(1.07);
+}
+.topbar-icon-btn:active,.topbar-menu:active,.button-row button:active,.menu-start:active,.dash-spot-btn:active,.mode-card:active{
+  transform:translateY(2px) scale(.98)!important;
+}
+
+/* Warm beveled gold primary CTAs (Play, Undo, Start, Resume, Spotlight) */
+.button-row button:first-child,
+.menu-start,
+.ending-actions button:first-child,
+.dash-spot-btn,
+.menu-resume{
+  background:linear-gradient(180deg,#FFE27A 0%,#E8A92E 54%,#C97D14 100%)!important;
+  border:2px solid #FFF2B8!important;
+  color:#2B1600!important;
+  border-radius:15px!important;
+  font-weight:800!important;
+  text-shadow:0 1px 0 #FFF3C488;
+  box-shadow:inset 0 2px 0 #FFFFFF88,0 4px 0 #8F5206,0 10px 22px #05091B88!important;
+}
+.menu-resume small{color:#4D2C04!important;font-weight:600}
+.menu-resume strong{color:#231100!important}
+
+/* Tactile glossy mode cards & neutral interactive buttons */
+.mode-card,.menu-option:not(.menu-resume){
+  background:linear-gradient(180deg,#253B73 0%,#1B2C59 100%);
+  border:2px solid #4A78E077;
+  border-radius:18px;
+  box-shadow:inset 0 2px 0 #8FC4FF38,0 4px 0 #0F1A3B,0 10px 22px #04081877;
+  transition:transform .16s var(--ease-out),border-color .16s,filter .16s;
+}
+.mode-card:hover,.menu-option:not(.menu-resume):hover:not(:disabled){
+  border-color:#78BEFF;
+  transform:translateY(-2px);
+  filter:brightness(1.06);
+}
+.opt-icon{
+  background:linear-gradient(180deg,#3E6FE0,#2448A6)!important;
+  border:2px solid #7EC4FF88;
+  color:#FFF4C4!important;
+  border-radius:14px!important;
+  box-shadow:inset 0 2px 0 #FFFFFF44,0 3px 0 #152D70;
+}
+
+.segmented button:not([aria-pressed=true]),
+.tc-pills button:not([aria-pressed=true]),
+.arena-chip:not([aria-pressed=true]),
+.button-row button:last-child,
+.menu-back,
+.dash-spot-inspect,
+.dash-mini-toggle,
+.camera-tools button{
+  background:linear-gradient(180deg,#233769 0%,#17254B 100%);
+  border:2px solid #3A5FC066;
+  color:#DCE9FF;
+  border-radius:13px;
+  font-weight:700;
+  box-shadow:inset 0 1px 0 #8FC4FF30,0 3px 0 #0E1836;
+}
+.camera-tools button{border-radius:50%!important}
+.camera-tools .cam-lock[aria-pressed=true]{
+  background:linear-gradient(180deg,#FFE27A,#E8A92E)!important;
+  border-color:#FFF2B8!important;
+  color:#2B1600!important;
+}
+
+/* Battle & Thinking floating glossy candy pills */
+.battle-badge,.thinking-badge{
+  background:linear-gradient(180deg,#4CA6FF 0%,#2F8BFF 55%,#235AC7 100%)!important;
+  border:2px solid #9EE0FF!important;
+  color:#FFFFFF!important;
+  border-radius:999px;
+  font-family:var(--toy-font-display);
+  font-weight:700;
+  box-shadow:inset 0 2px 0 #FFFFFF70,0 4px 0 #163A8A,0 10px 26px #04081Abb!important;
+}
+
+/* Glossy candy biome swatches matching the 5 floating island dioramas */
+.swatch-reino{background:radial-gradient(circle at 35% 30%,#A8F54C,#7ED321 62%,#4C9112)!important;box-shadow:0 0 8px #7ED321aa}
+.swatch-orbital{background:radial-gradient(circle at 35% 30%,#8CD6FF,#2F8BFF 62%,#244EA8)!important;box-shadow:0 0 8px #2F8BFFaa}
+.swatch-cripta{background:radial-gradient(circle at 35% 30%,#FFD25A,#FF7B2E 58%,#D9534F)!important;box-shadow:0 0 8px #FF7B2Eaa}
+.swatch-santuario{background:radial-gradient(circle at 35% 30%,#FFFFFF,#78C8FF 62%,#3B84E8)!important;box-shadow:0 0 8px #78C8FFaa}
+.swatch-nexo{background:radial-gradient(circle at 35% 30%,#94FFD4,#2CE8A8 62%,#1B8C78)!important;box-shadow:0 0 8px #2CE8A8aa}
+
+/* Armory 3D turntable stage: deep navy studio vignette matching the boards */
+.armory-viewport{
+  background:radial-gradient(ellipse at 50% 42%,#243B75 0%,#121E44 62%,#0B1230 100%)!important;
+  border:2px solid #4A78E088!important;
+  border-radius:20px!important;
+  box-shadow:inset 0 2px 0 #8FC4FF38,0 14px 32px #030716aa;
+}
+.armory-stage-badge{
+  background:linear-gradient(180deg,#253B73ee,#16254Fee)!important;
+  border:2px solid #5D94FF88!important;
+  border-radius:999px!important;
+  color:#FFFFFF!important;
+}
+.armory-piece-bar{
+  background:#0E1838dd!important;
+  border:2px solid #3A5FC077!important;
+  border-radius:999px!important;
+}
+.armory-piece-bar button[aria-pressed=true]{
+  background:linear-gradient(180deg,#FFE27A,#E8A92E)!important;
+  border-color:#FFF2B8!important;
+  color:#2B1600!important;
+}
+.armory-pack-card.selected,.armory-entry{
+  border-color:#2F8BFF!important;
+  box-shadow:0 0 0 2px #2F8BFF44,inset 0 1px 0 #8FC4FF44,0 8px 20px #04081888!important;
+}
+
+/* Status dots & team color pills (Red/Gold vs Royal Blue) */
+.status-ivory{background:radial-gradient(circle at 32% 30%,#FF8E88,#D9534F)!important;box-shadow:0 0 0 3px #E8A92E99}
+.status-arcane{background:radial-gradient(circle at 32% 30%,#7BC8FF,#3A5FC0)!important;box-shadow:0 0 0 3px #2F8BFF99}
+.glyph-w{color:#F2C48D!important}
+.glyph-b{color:#6CB8FF!important}
+.move.last{background:#2F8BFF44!important;color:#FFFFFF!important;border-radius:7px}
+
+/* Spotlight & Ladder widgets */
+.dash-spotlight{
+  background:linear-gradient(135deg,#1F3670 0%,#162652 60%,#1B2A4A 100%)!important;
+  border:2px solid #4CA6FF88!important;
+  border-radius:18px!important;
+}
+.dash-spot-badge{color:#FFD966!important}
+.kpi-interactive,.dash-profile-chip,.ladder-step{
+  background:#111C3D!important;
+  border:2px solid #314B8C66!important;
+  border-radius:14px!important;
+}
+.ladder-step.selected{border-color:#E8A92E!important;background:#2C261F!important;color:#FFE27A!important}
+.ladder-step.beaten{border-color:#7ED321!important;background:#163322!important;color:#B9F574!important}
+.xp-bar i,.loading-bar i{background:linear-gradient(90deg,#2F8BFF,#7ED321,#FFE27A)!important}
+
+/* Preserve crisp mobile cockpit backdrop & zero-overflow */
+@media (max-width:900px),(max-height:540px) and (pointer:coarse),(max-width:1024px) and (pointer:coarse){
+  .topbar{background:linear-gradient(180deg,#121E44f5,#0B1230dc)!important;border-bottom:2px solid #3A5FC055!important}
+  .board-area{border:0!important;border-radius:0!important;box-shadow:none!important}
+  .panel{
+    border-radius:24px 24px 0 0!important;
+    border-width:2px 0 0!important;
+    border-color:#4A78E077!important;
+    background:linear-gradient(175deg,#1B2C59fa,#0D1636fc)!important;
+  }
+  .peek-toggle{
+    background:linear-gradient(180deg,#4CA6FF,#2F8BFF)!important;
+    border:2px solid #9EE0FF!important;
+    color:#FFFFFF!important;
+  }
 }
