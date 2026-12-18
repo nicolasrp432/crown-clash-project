@@ -1,0 +1,97 @@
+{
+  "asset": "Sue",
+  "generator": "tools/blender/packs/legends/queen.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Chest",
+    "Head",
+    "Hair",
+    "Hair0",
+    "Hair1",
+    "Hair2",
+    "Hair3",
+    "Jacket",
+    "Hem0",
+    "Hem1",
+    "Hem2",
+    "Hem3",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Digit0_R",
+    "Digit1_R",
+    "Digit2_R",
+    "Digit3_R",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Digit0_L",
+    "Digit1_L",
+    "Digit2_L",
+    "Digit3_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7604,
+  "height": 1.004,
+  "clips": {
+    "Idle": {
+      "duration": 2.5,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.5833333333333333,
+      "loop": true
+    },
+    "Block": {
+      "duration": 1.5,
+      "loop": false,
+      "impactTime": 0.4166666666666667
+    },
+    "Attack": {
+      "duration": 1.2083333333333333,
+      "loop": false,
+      "releaseTime": 0.5,
+      "impactTime": 0.75
+    },
+    "Cast": {
+      "duration": 2.5,
+      "loop": false,
+      "releaseTime": 0.5416666666666666,
+      "impactTime": 0.8333333333333334
+    },
+    "Promote": {
+      "duration": 3.0,
+      "loop": false,
+      "releaseTime": 2.1666666666666665,
+      "impactTime": 2.5
+    },
+    "Hit": {
+      "duration": 0.875,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.5833333333333333,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 2.1666666666666665,
+      "loop": false
+    }
+  },
+  "glbBytes": 1237484,
+  "source": "sue-v1.blend",
+  "boardScale": 1.075
+}

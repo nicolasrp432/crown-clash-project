@@ -1,7 +1,9 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
-import { ACESFilmicToneMapping, type Group } from 'three';
+import { Canvas } from '@react-three/fiber';
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import { ACESFilmicToneMapping } from 'three';
+import type { CharacterAnimator } from '../scene/characters/CharacterAnimator';
+import { prefersReducedMotion } from '../scene/sceneBus';
 import type { Color, PieceSymbol } from 'chess.js';
 import { ARMY_PACK_IDS, ARMY_PACKS, UPCOMING_PACKS, assetFor, factionOf } from '../packs/registry';
 import type { ArmyPackId } from '../packs/types';
@@ -10,7 +12,7 @@ import { PieceFigure } from '../scene/PieceFigure';
 import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
 import { useSettings } from '../settings';
 import { hasWebGL } from './LoadingScreen';
-import { IconBolt, IconCastle, IconCheck, IconColumns, IconFlame, IconOrbit, SceneIcon } from './Icons';
+import { IconBolt, IconCastle, IconCheck, IconColumns, IconFlame, IconOrbit, IconPlay, SceneIcon } from './Icons';
 
 const PREVIEW_PIECES: readonly (readonly [PieceSymbol, string, string])[] = [
   ['k', '♚', 'Rey'],
@@ -33,18 +35,14 @@ function PackIcon({ id }: { id: ArmyPackId }) {
   if (id === 'orbital' || id === 'chunky_orbital') return <IconOrbit size={14} />;
   if (id === 'infernal' || id === 'chunky_infernal') return <IconFlame size={14} />;
   if (id === 'monumental' || id === 'chunky_monumental') return <IconColumns size={14} />;
-  if (id === 'doomsday') return <IconBolt size={14} />;
+  if (id === 'legends' || id === 'doomsday') return <IconBolt size={14} />;
   return <IconCastle size={14} />;
 }
 
-function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: Color; piece: PieceSymbol }) {
-  const group = useRef<Group>(null);
+function TurntableFigure({ packId, color, piece, onAnimator }: { packId: ArmyPackId; color: Color; piece: PieceSymbol; onAnimator: (animator: CharacterAnimator | null) => void }) {
   const asset = assetFor(packId, piece, color);
   const faction = factionOf(packId, color);
   const fallback = <PieceFigure type={piece} color={color} />;
-  useFrame((_, delta) => {
-    if (group.current) group.current.rotation.y += Math.min(delta, 0.05) * 0.7;
-  });
   return (
     <group position={[0, -0.56, 0]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
@@ -59,11 +57,11 @@ function TurntableFigure({ packId, color, piece }: { packId: ArmyPackId; color: 
         <torusGeometry args={[0.52, 0.025, 10, 32]} />
         <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.2} clearcoat={0.85} />
       </mesh>
-      <group ref={group} rotation={[0, Math.PI * 0.85, 0]}>
+      <group rotation={[0, Math.PI * 0.93, 0]}>
         {asset ? (
           <CharacterErrorBoundary fallback={fallback}>
             <Suspense fallback={fallback}>
-              <CharacterModel key={`preview-${packId}-${piece}-${color}`} asset={asset} color={color} packId={packId} onAnimator={() => {}} />
+              <CharacterModel key={`preview-${packId}-${piece}-${color}`} asset={asset} color={color} packId={packId} onAnimator={onAnimator} />
             </Suspense>
           </CharacterErrorBoundary>
         ) : fallback}
@@ -83,12 +81,16 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
   const pieces = useSettings(s => s.pieces);
   const setSettings = useSettings(s => s.set);
 
+  const animator = useRef<CharacterAnimator | null>(null);
+  const [rotate, setRotate] = useState(() => !prefersReducedMotion());
   const [side, setSide] = useState<Color>('w');
   const [piece, setPiece] = useState<PieceSymbol>('k');
   const [filter, setFilter] = useState<'all' | 'toy3d' | 'classic'>('all');
   const activePackId: ArmyPackId = side === 'w' ? whiteArmy : blackArmy;
-  const activePack = ARMY_PACKS[activePackId];
-  const activeFaction = activePack.factions[side];
+  const activeLabel = PREVIEW_PIECES.find(([id]) => id === piece)?.[2];
+  const activeFaction = factionOf(activePackId, side);
+  const guard = activePackId === 'legends' && side === 'b' && (piece === 'n' || piece === 'r' || piece === 'b')
+    ? ({ n: ['Lancero','Cleave','Barrido'], b: ['Oráculo','Cast','Conjuro'], r: ['Bastión','Bash','Falla sísmica'] } as const)[piece] : undefined;
   const visiblePacks = ARMY_PACK_IDS.filter(id => filter === 'all' || ARMY_PACKS[id].collection === filter);
   const webgl = hasWebGL();
 
@@ -112,7 +114,7 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
           {webgl ? (
             <Canvas
               dpr={[1, 1.5]}
-              camera={{ position: [0, 0.65, 2.35], fov: 34, near: 0.1, far: 20 }}
+              camera={{ position: [0, 0.48, 2.8], fov: 35, near: 0.1, far: 20 }}
               gl={{ antialias: true, alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
             >
               <Environment resolution={64} frames={1} environmentIntensity={1.12}>
@@ -124,12 +126,15 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
               <directionalLight position={[-3, 5.5, 4.5]} intensity={2.7} color="#FFF6E5" />
               <directionalLight position={[3.5, 3, -4.5]} intensity={1.65} color="#68B8FF" />
               <directionalLight position={[3, 2, 3.5]} intensity={0.72} color="#DCEBFF" />
-              <TurntableFigure packId={activePackId} color={side} piece={piece} />
+              <OrbitControls autoRotate={rotate} autoRotateSpeed={1.5} enablePan={false}
+                minPolarAngle={0.45} maxPolarAngle={1.75} minDistance={1.25} maxDistance={4.5}
+                onStart={() => setRotate(false)} />
+              <TurntableFigure packId={activePackId} color={side} piece={piece} onAnimator={a => { animator.current = a; }}/>
             </Canvas>
           ) : <div className="armory-no-webgl">{activeFaction.name}</div>}
           <div className="armory-stage-badge">
             <PackIcon id={activePackId} />
-            <strong>{activeFaction.name}</strong>
+            <strong>{activeLabel} · {guard?.[0] ?? activeFaction.name}</strong>
           </div>
           <div className="armory-piece-bar" role="group" aria-label="Inspeccionar pieza">
             {PREVIEW_PIECES.map(([sym, glyph, label]) => (
@@ -137,6 +142,11 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         </div>
+        {webgl && <div className="armory-controls segmented">
+          <button aria-pressed={rotate} onClick={() => setRotate(!rotate)}><IconOrbit/> {guard ? 'Girar' : 'Giro automático'}</button>
+          <button onClick={() => { setRotate(false); animator.current?.play('Attack'); }}><IconPlay/> Ataque</button>
+          {guard && <button onClick={() => { setRotate(false); animator.current?.play(guard[1]); }}><IconBolt size={14}/>{guard[2]}</button>}
+        </div>}
       </div>
 
       <div className="armory-side-tabs segmented" role="group" aria-label="Bando a configurar">
@@ -152,8 +162,8 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
 
       <div className="segmented compact-seg" role="group" aria-label="Filtrar estilo de piezas">
         <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos ({ARMY_PACK_IDS.length})</button>
-        <button aria-pressed={filter === 'toy3d'} onClick={() => setFilter('toy3d')}>Nuevas Toy 3D (5)</button>
-        <button aria-pressed={filter === 'classic'} onClick={() => setFilter('classic')}>Anteriores (4)</button>
+        <button aria-pressed={filter === 'toy3d'} onClick={() => setFilter('toy3d')}>Miniaturas ({ARMY_PACK_IDS.filter(id => ARMY_PACKS[id].collection === 'toy3d').length})</button>
+        <button aria-pressed={filter === 'classic'} onClick={() => setFilter('classic')}>Originales ({ARMY_PACK_IDS.filter(id => ARMY_PACKS[id].collection === 'classic').length})</button>
       </div>
 
       <div className="armory-pack-grid">

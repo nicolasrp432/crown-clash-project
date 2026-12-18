@@ -1,0 +1,91 @@
+{
+  "asset": "Thor",
+  "generator": "tools/blender/packs/legends/rook.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Chest",
+    "Head",
+    "Cape00",
+    "Cape01",
+    "Cape02",
+    "Cape03",
+    "Cape04",
+    "Cape05",
+    "Cape06",
+    "Cape07",
+    "Cape08",
+    "Cape09",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Hammer",
+    "Storm",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7252,
+  "height": 1.0552,
+  "clips": {
+    "Idle": {
+      "duration": 2.5,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.5416666666666667,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.25,
+      "loop": false,
+      "impactTime": 0.5833333333333334
+    },
+    "Cast": {
+      "duration": 1.8333333333333333,
+      "loop": false,
+      "releaseTime": 1.0,
+      "impactTime": 1.2916666666666667
+    },
+    "Throw": {
+      "duration": 1.625,
+      "loop": false,
+      "releaseTime": 0.4166666666666667,
+      "impactTime": 0.75,
+      "grabTime": 1.0833333333333333
+    },
+    "Block": {
+      "duration": 0.9166666666666666,
+      "loop": false,
+      "impactTime": 0.3333333333333333
+    },
+    "Hit": {
+      "duration": 0.8333333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.625,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.9583333333333333,
+      "loop": false
+    }
+  },
+  "glbBytes": 1246032,
+  "source": "thor-v1.blend",
+  "boardScale": 0.94
+}

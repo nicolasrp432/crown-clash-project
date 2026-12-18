@@ -1,0 +1,71 @@
+{
+  "asset": "Iron",
+  "generator": "tools/blender/packs/legends/king.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Head",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7620,
+  "height": 0.9099,
+  "clips": {
+    "Idle": {
+      "duration": 2.5,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.1666666666666667,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.25,
+      "loop": false,
+      "impactTime": 0.5
+    },
+    "Check": {
+      "duration": 1.0833333333333333,
+      "loop": true
+    },
+    "Hit": {
+      "duration": 0.875,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.2916666666666667,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 2.0,
+      "loop": false
+    },
+    "Block": {
+      "duration": 0.7916666666666666,
+      "loop": false,
+      "impactTime": 0.2916666666666667
+    }
+  },
+  "glbBytes": 921324,
+  "source": "iron-v2.blend",
+  "boardScale": 1.24
+}

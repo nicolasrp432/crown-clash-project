@@ -348,3 +348,10 @@ export function SceneIcon({ id, size = 15 }: { id: 'reino' | 'orbital' | 'cripta
   if (id === 'nexo') return <IconBolt size={size} />;
   return <IconCastle size={size} />;
 }
+
+export function IconSettings({ size = 18, ...p }: IconProps) {
+  return <svg {...base(size)} {...p}>
+    <path d="M4 5h8m4 0h4M4 12h3m4 0h9M4 19h9m4 0h3"/>
+    <circle cx="14" cy="5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="19" r="2"/>
+  </svg>;
+}

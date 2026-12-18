@@ -30,6 +30,19 @@ import chunkyMonBishop from '../scene/characters/chunky-monumental/bishop.manife
 import chunkyMonKnight from '../scene/characters/chunky-monumental/knight.manifest.json';
 import chunkyMonRook from '../scene/characters/chunky-monumental/rook.manifest.json';
 
+import lancerLegend from '../scene/characters/legends/lancer.manifest.json';
+import oracleLegend from '../scene/characters/legends/oracle.manifest.json';
+import bastionLegend from '../scene/characters/legends/bastion.manifest.json';
+import pawnLegend from '../scene/characters/legends/pawn.manifest.json';
+import kingLegend from '../scene/characters/legends/king.manifest.json';
+import rivalLegend from '../scene/characters/legends/rival.manifest.json';
+import knightLegend from '../scene/characters/legends/knight.manifest.json';
+import doombotLegend from '../scene/characters/legends/doombot.manifest.json';
+import scarletLegend from '../scene/characters/legends/scarlet.manifest.json';
+import queenLegend from '../scene/characters/legends/queen.manifest.json';
+import bishopLegend from '../scene/characters/legends/bishop.manifest.json';
+import rookLegend from '../scene/characters/legends/rook.manifest.json';
+
 // 2) Doomsday Vinyl-Toy Asymmetric pack manifests (CC-225: 6 Heroic Vanguard + 6 Doom Sovereign Legion)
 import heroPawnManifest from '../scene/characters/doomsday-heroes/pawn.manifest.json';
 import heroKingManifest from '../scene/characters/doomsday-heroes/king.manifest.json';
@@ -80,6 +93,7 @@ export const ARMY_PACK_IDS: readonly ArmyPackId[] = [
   'chunky_orbital',
   'chunky_infernal',
   'chunky_monumental',
+  'legends',
   'doomsday',
   'medieval',
   'orbital',
@@ -596,11 +610,46 @@ const MONUMENTAL_PACK: ArmyPack = {
   },
 };
 
+// CC-248. Share the three remaining slots by reference. Destino remains selectable.
+function legend(role: string, manifest: CharacterManifest & { boardScale: number }): CharacterAsset {
+  return { url: `/models/legends/${role}.glb`, manifest, scale: manifest.boardScale };
+}
+
+const LEGENDS_PACK: ArmyPack = {
+  ...DOOMSDAY_PACK,
+  id: 'legends',
+  name: 'Leyendas',
+  tagline: 'Iron Man contra Doctor Doom · Doce figuras',
+  styleTag: 'Colección 3D',
+  factions: {
+    w: { ...DOOMSDAY_PACK.factions.w, name: 'Equipo Iron Man', shortName: 'Iron Man' },
+    b: { ...DOOMSDAY_PACK.factions.b, name: 'Guardia de Doom', shortName: 'Doom' },
+  },
+  assets: {
+    ...DOOMSDAY_PACK.assets,
+    p: legend('pawn', pawnLegend),
+    n: legend('knight', knightLegend),
+    r: legend('rook', rookLegend),
+    b: legend('bishop', bishopLegend),
+    q: legend('queen', queenLegend),
+    k: legend('king', kingLegend),
+  },
+  blackAssets: {
+    p: legend('doombot', doombotLegend),
+    n: legend('lancer', lancerLegend),
+    b: legend('oracle', oracleLegend),
+    r: legend('bastion', bastionLegend),
+    q: legend('scarlet', scarletLegend),
+    k: legend('rival', rivalLegend),
+  },
+};
+
 export const ARMY_PACKS: Readonly<Record<ArmyPackId, ArmyPack>> = {
   chunky: CHUNKY_KINGDOM_PACK,
   chunky_orbital: CHUNKY_ORBITAL_PACK,
   chunky_infernal: CHUNKY_INFERNAL_PACK,
   chunky_monumental: CHUNKY_MONUMENTAL_PACK,
+  legends: LEGENDS_PACK,
   doomsday: DOOMSDAY_PACK,
   medieval: MEDIEVAL_PACK,
   orbital: ORBITAL_PACK,

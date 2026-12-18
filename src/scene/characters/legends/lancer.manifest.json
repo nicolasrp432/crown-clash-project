@@ -1,0 +1,74 @@
+{
+  "asset": "Lancer",
+  "generator": "tools/blender/packs/legends/lancer.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Head",
+    "Mane",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "LanceTip",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7619,
+  "height": 1.0766,
+  "clips": {
+    "Idle": {
+      "duration": 2.75,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.3333333333333333,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.3333333333333333,
+      "loop": false,
+      "impactTime": 0.5
+    },
+    "Cleave": {
+      "duration": 1.6666666666666667,
+      "loop": false,
+      "impactTime": 0.6666666666666666
+    },
+    "Block": {
+      "duration": 0.9166666666666666,
+      "loop": false,
+      "impactTime": 0.375
+    },
+    "Hit": {
+      "duration": 0.875,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.7916666666666667,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 1.5833333333333333,
+      "loop": false
+    }
+  },
+  "glbBytes": 1036796,
+  "source": "lancer-v1.blend",
+  "boardScale": 0.97
+}

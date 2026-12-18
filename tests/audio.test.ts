@@ -85,6 +85,7 @@ describe('travel sounds (CC-080)', () => {
       }
     }
     expect(travelSounds('p', 'w', t).map(s => s.at)).toEqual([0.3, 0.5, 0.7].map(x => expect.closeTo(x, 9)));
+    expect(travelSounds('p', 'b', { ...t, footfalls: 0, thrusters: true }).map(s => s.name)).toEqual(['dash', 'land']);
     expect(travelSounds('r', 'w', t).every(s => s.name === 'stepHeavy')).toBe(true);
     expect(travelSounds('n', 'w', t).map(s => s.name)).toEqual(['leap', 'hoof']);
   });

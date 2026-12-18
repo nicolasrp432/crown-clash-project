@@ -4,7 +4,7 @@ import type { PieceSymbol } from 'chess.js';
 import { audio } from '../audio/engine';
 import { travelSounds } from '../audio/cues';
 import { camera, headingTowards, nearestAngle, type ActorHandle } from './sceneBus';
-import { isClassic } from '../settings';
+import { armyIdFor, isClassic } from '../settings';
 import { currentTheme } from './useTheme';
 
 /** Height of the playable surface; actors stand on it. */
@@ -152,7 +152,12 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
     return tl;
   }
 
-  const p = PROFILES[options.type];
+  // The rig lifts off independently. Keep the magnetic base level under the jets.
+  const powered = options.type === 'p' && !!body.getObjectByName('Doombot_Rig');
+  const p: Profile = powered ? {
+    duration: d => options.kind === 'move' ? .48 + .105 * d : .30 + .085 * d,
+    ease: 'sine.inOut', arc: () => 0, steps: () => 0, lean: 0, sway: 0, pre: .08, post: .08,
+  } : PROFILES[options.type];
   // Characters with clips walk with their own legs: no procedural lean/sway (it would tilt the base).
   const clips = handle.anim?.has('Move') ? handle.anim : undefined;
   const lean = clips ? 0 : p.lean;
@@ -171,7 +176,13 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   } else {
     tl.to(body.rotation, { x: lean * 0.5, duration: anticipation, ease: 'power1.out' }, 0);
   }
-  if (clips) tl.call(() => clips.play('Move', { fade: 0.12, timeScale: 1.25 * (options.speed ?? 1) }), [], anticipation * 0.5);
+  if (clips) {
+    // A long leap or powered flight needs to reach its landing pose within this move.
+    const windowSeconds = travel + anticipation * 0.5;
+    const rate = armyIdFor(handle.actor.color) === 'legends'
+      ? Math.max(1.25, clips.duration('Move') / windowSeconds) : 1.25;
+    tl.call(() => clips.play('Move', { fade: 0.12, timeScale: rate * (options.speed ?? 1) }), [], anticipation * 0.5);
+  }
 
   // 2. Travel. A single proxy drives position so arcs and easing stay coherent.
   const proxy = { t: 0 };
@@ -202,7 +213,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
 
   const arrive = anticipation + travel;
   // Footfalls, hooves, the glide and the dash, timed on the same profile (src/audio/cues.ts).
-  for (const sound of travelSounds(options.type, handle.actor.color, { anticipation, travel, footfalls })) {
+  for (const sound of travelSounds(options.type, handle.actor.color, { anticipation, travel, footfalls, thrusters: powered })) {
     tl.call(once(() => audio.play(sound.name, { ...sound.params, at: [root.position.x, 0.3, root.position.z] })), [], sound.at);
   }
   if (clips) tl.call(() => { if (clips.current === 'Move') clips.play(clips.rest, { fade: 0.2 }); }, [], arrive);
@@ -210,7 +221,8 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   if (heavy && !options.reduced) tl.call(once(() => camera.shake(0.08, 0.2)), [], arrive);
 
   // Subtle physical grounding squash on landing for tactile weight (knight already squashes harder above).
-  if (options.type !== 'n' && !options.reduced && dist > 0.4) {
+  const squashOnLanding = !powered && options.type !== 'n' && !options.reduced && dist > 0.4;
+  if (squashOnLanding) {
     const squash = heavy ? 0.91 : 0.95;
     const widen = heavy ? 1.05 : 1.025;
     tl.to(body.scale, { x: widen, y: squash, z: widen, duration: 0.055, ease: 'power2.out' }, arrive);
@@ -218,7 +230,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
 
   // 3. Recovery and turning back to face the enemy (unlocks input right on arrival for snappy play).
   tl.data = { arriveAt: arrive };
-  neutralBody(handle, tl, options.type !== 'n' && !options.reduced && dist > 0.4 ? arrive + 0.055 : arrive, p.post + 0.05);
+  neutralBody(handle, tl, squashOnLanding ? arrive + 0.055 : arrive, p.post + 0.05);
   if (finalFacing !== undefined) {
     tl.to(root.rotation, { y: nearestAngle(heading, finalFacing), duration: p.post + 0.08, ease: 'power3.out' }, arrive + 0.02);
   }

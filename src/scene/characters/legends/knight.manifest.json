@@ -1,0 +1,79 @@
+{
+  "asset": "Wolverine",
+  "generator": "tools/blender/packs/legends/knight.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Head",
+    "Jaw",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Fan0_R",
+    "Fan1_R",
+    "Fan2_R",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Fan0_L",
+    "Fan1_L",
+    "Fan2_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7598,
+  "height": 0.786,
+  "clips": {
+    "Idle": {
+      "duration": 2.3333333333333335,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.5,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 0.875,
+      "loop": false,
+      "impactTime": 0.4166666666666667
+    },
+    "Cleave": {
+      "duration": 1.1666666666666667,
+      "loop": false,
+      "impactTime": 0.625
+    },
+    "Block": {
+      "duration": 0.875,
+      "loop": false,
+      "impactTime": 0.2916666666666667
+    },
+    "Hit": {
+      "duration": 0.8333333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.75,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 2.0416666666666665,
+      "loop": false
+    }
+  },
+  "glbBytes": 1011960,
+  "source": "wolverine-v2.blend",
+  "boardScale": 0.86
+}

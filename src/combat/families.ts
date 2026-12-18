@@ -7,7 +7,7 @@ import type { ChoreographyId } from './choreography';
  * where the attacker stops, how the miniature lunges, how hard the blow lands and which camera
  * plan films it. Pure data + geometry so it can be tested without three.js.
  */
-export type CameraPlan = 'shoulder' | 'wide' | 'tracking' | 'low' | 'orbit';
+export type CameraPlan = 'shoulder' | 'portal' | 'fault' | 'wide' | 'tracking' | 'low' | 'orbit';
 export type BurstKind = 'sparks' | 'arcane' | 'dust';
 
 export type Staging = {
@@ -101,7 +101,10 @@ export function planFramings(plan: CameraPlan, g: DuelGeometry): { position: Vec
 
 /** The camera moves of one duel, absolute times on the duel timeline. */
 export function planShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): PlannedShot[] {
-  const lift = g.lift ?? 0, reach = g.reach ?? 1;
+  const lift = g.lift ?? 0, baseReach = g.reach ?? 1;
+  // The shockwave pushes the victim away while the impact zoom narrows the lens.
+  // Reserve room on tall screens without changing the landscape composition.
+  const reach = plan === 'fault' ? baseReach + 0.6 * Math.max(0, baseReach - 1) : baseReach;
   if (!lift && reach === 1) return planLevelShots(plan, g, t);
   return planLevelShots(plan, g, t).map(s => {
     if (s.shot.kind !== 'battle') return s;
@@ -119,6 +122,19 @@ function planLevelShots(plan: CameraPlan, g: DuelGeometry, t: ShotTimes): Planne
   const battle = (position: Vec3, target: Vec3, path?: 'arc' | 'orbit', ease?: 'out' | 'inOut'): CameraShot =>
     ({ kind: 'battle', position, target, ...(path ? { path } : {}), ...(ease ? { ease } : {}) });
   switch (plan) {
+    case 'portal':
+      // Face the casting hand first, then widen to include the rune circle under the target.
+      return [
+        { at: 0, duration: first, shot: battle(v3(sx + nx * 1.03 + dx * 2.08, 1.17, sz + nz * 1.03 + dz * 2.08), v3(sx + dx * 0.16, 0.61, sz + dz * 0.16), 'arc', 'out') },
+        { at: t.attack + 0.16, duration: t.impact - t.attack + 0.26, shot: battle(v3(mx + nx * 3.1 + dx * 1.55, 1.32, mz + nz * 3.1 + dz * 1.55), v3(mx, 0.55, mz), 'arc', 'inOut') },
+      ];
+    case 'fault':
+      // Stay over the midpoint. The entire fissure, both gauntlets and the victim
+      // must remain visible together, even during the push-in on a phone.
+      return [
+        { at: 0, duration: first, shot: battle(v3(mx + nx * 3.8 - dx * .8, 1.72, mz + nz * 3.8 - dz * .8), v3(mx, .52, mz), 'arc', 'out') },
+        { at: t.attack, duration: t.impact - t.attack + .18, shot: battle(v3(mx + nx * 3.7 + dx * .66, 1.27, mz + nz * 3.7 + dz * .66), v3(mx, .48, mz), 'arc', 'inOut') },
+      ];
     case 'wide':
       // Both duellists in frame across the gap; push in along the bolt as it flies.
       return [

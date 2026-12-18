@@ -1,0 +1,97 @@
+{
+  "asset": "Doombot",
+  "generator": "tools/blender/packs/legends/doombot.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Head",
+    "Medal_R",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Finger0_R",
+    "Finger1_R",
+    "Finger2_R",
+    "Finger3_R",
+    "Thumb_R",
+    "Bolt_R",
+    "Jet_R",
+    "Medal_L",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Finger0_L",
+    "Finger1_L",
+    "Finger2_L",
+    "Finger3_L",
+    "Thumb_L",
+    "Bolt_L",
+    "Jet_L",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "BootJet_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "BootJet_L"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7769,
+  "height": 0.9984,
+  "clips": {
+    "Idle": {
+      "duration": 2.6666666666666665,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.9166666666666667,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.7083333333333333,
+      "loop": false,
+      "releaseTime": 0.6666666666666666,
+      "impactTime": 0.9583333333333334
+    },
+    "Throw": {
+      "duration": 2.0,
+      "loop": false,
+      "releaseTime": 0.75,
+      "impactTime": 1.0833333333333333
+    },
+    "Bash": {
+      "duration": 1.4166666666666667,
+      "loop": false,
+      "impactTime": 0.5833333333333334
+    },
+    "Block": {
+      "duration": 1.375,
+      "loop": false,
+      "impactTime": 0.5
+    },
+    "Hit": {
+      "duration": 0.9583333333333334,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.875,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 2.25,
+      "loop": false
+    }
+  },
+  "glbBytes": 1103632,
+  "source": "doombot-v1.blend",
+  "boardScale": 0.89
+}

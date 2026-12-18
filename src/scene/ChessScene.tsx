@@ -16,7 +16,7 @@ import { Board, SURFACE_Y, type LegalTarget } from './Board';
 import { CAMERA_FOV, CameraRig, strategicPose } from './CameraRig';
 import { BASE_Y } from './motion';
 import { actorRegistry, camera as lens, type Vec3 } from './sceneBus';
-import { framingFor } from './characters/registry';
+import { characterAsset, framingFor } from './characters/registry';
 import { QA_HOOKS } from '../debug';
 import { audio } from '../audio/engine';
 import { armyIdFor, QUALITY, battleModeOf, useSettings } from '../settings';
@@ -38,12 +38,19 @@ function Atmosphere() {
   const ambRef = useRef<AmbientLight>(null);
   const duelLightRef = useRef<PointLight>(null);
   const duelBlend = useRef(0);
+  // Reuse the duel spotlight as a warm fill between the mandala and the target.
+  const casting = duel && duel.attacker.type === 'b' && characterAsset('b', armyIdFor(duel.attacker.color), duel.attacker.color)?.manifest.asset === 'Strange';
   const duelPos = useMemo(() => {
     if (!duel) return [0, 3.2, 0] as [number, number, number];
     const [x, , z] = squareToWorld(duel.capturedSquare);
+    if (casting) {
+      const [ax, , az] = squareToWorld(duel.from);
+      const offset = 0.48 / Math.max(1, Math.hypot(ax - x, az - z));
+      return [x + (ax - x) * offset, 1.68, z + (az - z) * offset] as [number, number, number];
+    }
     return [x, 3.1, z] as [number, number, number];
-  }, [duel]);
-  const duelColor = duel ? factionOf(armyIdFor(duel.attacker.color), duel.attacker.color).arcaneLight : '#ffdf9e';
+  }, [duel, casting]);
+  const duelColor = casting ? '#ff9752' : duel ? factionOf(armyIdFor(duel.attacker.color), duel.attacker.color).arcaneLight : '#ffdf9e';
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
     const target = dueling ? 1 : 0;
@@ -51,7 +58,7 @@ function Atmosphere() {
     const b = duelBlend.current;
     if (hemiRef.current) hemiRef.current.intensity = theme.hemisphere[2] * (1 - 0.38 * b);
     if (ambRef.current) ambRef.current.intensity = theme.ambient[1] * (1 - 0.35 * b);
-    if (duelLightRef.current) duelLightRef.current.intensity = b * 9.5;
+    if (duelLightRef.current) duelLightRef.current.intensity = b * (casting ? 6.4 : 9.5);
     theme.accents.forEach((a, i) => {
       const light = accents.current[i];
       if (!light) return;
@@ -152,14 +159,54 @@ function DebugBridge() {
       const anim = id ? actorRegistry.get(id)?.anim : undefined;
       return anim ? { current: anim.current, rest: anim.rest } : null;
     },
-    /** Emissive intensity of the self-lit (CC_Glow) material of the character on `square`. */
+    guardAt(square: Square) {
+      const s = useGameStore.getState();
+      const id = deriveActors(s.history, s.startFen).bySquare.get(square);
+      const actor = actorRegistry.get(id ?? '');
+      if (!actor) return null;
+      for (const asset of ['Lancer', 'Oracle', 'Bastion']) {
+        const field = actor.body.getObjectByName(asset + 'Fields');
+        if (field) return { id, asset, clip: actor.anim?.current, active: field.visible };
+      }
+      return null;
+    },
+    botAt(square: Square) {
+      const s = useGameStore.getState();
+      const id = deriveActors(s.history, s.startFen).bySquare.get(square);
+      const actor = actorRegistry.get(id ?? '');
+      const rig = actor?.body.getObjectByName('Doombot_Rig');
+      if (!actor || !rig) return null;
+      const jets = ['Jet_R','Jet_L','BootJet_R','BootJet_L'].map(key => rig.getObjectByName(key)!.scale.x);
+      const rounds = ['Bolt_R','Bolt_L'].map(key => rig.getObjectByName(key)!).filter(o => o.scale.x > .2);
+      return {
+        id, clip: actor.anim?.current, jet: Math.min(...jets), target: !!rig.userData.plasmaTarget,
+        glow: actor.body.getObjectByName('DoombotFields')?.children[0]?.visible,
+        shots: rounds.length, range: Math.max(0, ...rounds.map(o => o.position.length() - .19)),
+      };
+    },
+    magicAt(square: Square) {
+      const s = useGameStore.getState();
+      const id = deriveActors(s.history, s.startFen).bySquare.get(square);
+      const body = actorRegistry.get(id ?? '')?.body;
+      return Object.fromEntries(['Sigil', 'Ward', 'Bolt', 'Hex_R', 'Hex_L'].map(name =>
+        [name, body?.getObjectByName(name)?.scale.x ?? 0]));
+    },
+    fieldsAt(square: Square) {
+      const s = useGameStore.getState();
+      const id = deriveActors(s.history, s.startFen).bySquare.get(square);
+      const group = id && actorRegistry.get(id)?.body.getObjectByName('SueFields');
+      return group ? { phase: group.userData.phase, fields: group.children.filter(o => o.visible).length } : null;
+    },
+    /** Emissive intensity of the self-lit material of the character on `square`. */
     glowAt(square: Square) {
       const s = useGameStore.getState();
       const id = deriveActors(s.history, s.startFen).bySquare.get(square);
       let value: number | null = null;
-      actorRegistry.get(id ?? '')?.body.traverse(o => {
-        const m = (o as unknown as { material?: { name: string; emissiveIntensity: number } }).material;
-        if (m?.name === 'CC_Glow') value = m.emissiveIntensity;
+      const body = actorRegistry.get(id ?? '')?.body;
+      const seal = body?.getObjectByName('Mandala');
+      body?.traverse(o => {
+        const m = (o as unknown as { material?: { name: string; emissiveIntensity: number; emissiveMap?: unknown } }).material;
+        if (m?.name === 'CC_Glow' || (seal && m?.emissiveMap)) value = m.emissiveIntensity;
       });
       return value;
     },

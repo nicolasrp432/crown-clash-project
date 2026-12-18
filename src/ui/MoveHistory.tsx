@@ -39,13 +39,15 @@ export function MoveHistory({ history, startFen }: { history: readonly string[];
   const rows = [];
   for (let i = 0; i < history.length; i += 2) rows.push([history[i], history[i + 1]] as const);
   return <div className="history">
+    <h3 className="history-title">Capturas</h3>
     <div className="captures" aria-label="Piezas capturadas">
       {(['w', 'b'] as const).map(c => <div key={c} className={`capture-row capture-${c}`}>
         <span className="capture-label">{factionOf(c === 'w' ? whiteArmy : blackArmy, c).shortName}</span>
-        <span className="capture-pieces">{taken[c].map((p, i) => <span key={i} className={`glyph glyph-${c === 'w' ? 'b' : 'w'}`}>{PIECE_GLYPH[p]}</span>)}</span>
+        <span className="capture-pieces">{!taken[c].length && <span aria-label="Sin capturas">—</span>}{taken[c].map((p, i) => <span key={i} className={`glyph glyph-${c === 'w' ? 'b' : 'w'}`}>{PIECE_GLYPH[p]}</span>)}</span>
         {(c === 'w' ? lead : -lead) > 0 && <span className="capture-lead">+{Math.abs(lead)}</span>}
       </div>)}
     </div>
+    <h3 className="history-title">Historial</h3>
     {rows.length ? <ol ref={list} className="moves" aria-label="Historial de jugadas">
       {rows.map(([w, b], i) => <li key={i}>
         <span className="move-no">{i + 1}.</span>

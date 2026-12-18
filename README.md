@@ -2,7 +2,13 @@
 
 **Ajedrez 3D con personajes de fantasía estilizada y capturas cinematográficas, diseñado para navegador y móvil.**
 
-Proyecto personal, *pre-alpha*. Reglas completas con chess.js; las seis piezas son personajes de Blender animados (F2): El Recluta, El Monarca, La Soberana, El Arcanista, El Jinete y El Guardián.
+Proyecto personal en fase prealfa. Las reglas las controla chess.js. Cada colección tiene figuras de Blender animadas y permite combinar ejércitos por bando.
+
+## Probar Leyendas
+
+En Inicio, pulsa **Equipar** sobre la ilustración de Leyendas. Se seleccionan ambos ejércitos y la arena del Nexo. Elige **Dos jugadores** para empezar una partida local o **Contra IA** para seleccionar color y nivel. En **Armería** puedes cambiar de bando e inspeccionar las figuras en 3D. Las partidas locales ya guardadas conservan su configuración.
+
+En la primera fila negra, los caballos son lanceros, los alfiles son oráculos y las torres son bastiones. Cada clase alterna dos ataques. Para ver los dos del caballo en una partida local juega `1. e4 Cf6 2. Cc3 Cxe4 3. d3 Cxc3`. En desarrollo, `/?viewer=knight&pack=legends&side=b` abre directamente el visor del Lancero. La [guía de modelos](docs/ASSET_CONTRACT.md) explica cómo regenerar el conjunto y los visores sin conexión.
 
 ## Iniciar en local
 

@@ -66,7 +66,7 @@ export type DuelVariant = {
   /** Only picked in this context (never at random). */
   context?: 'en-passant';
   /** Its own attack clip (CC-116) instead of `Attack`; falls back to `Attack` if the model lacks it. */
-  clip?: 'Bash' | 'Cleave' | 'Throw' | 'Cast';
+  clip?: 'Bash' | 'Cleave' | 'Throw' | 'Cast' | 'Promote';
   /** Only these attacking pieces of the family stage it (the shield bash needs a shield). */
   pieces?: readonly PieceSymbol[];
   /** Matchup-specific variant (CC-172): only eligible when the defender is one of these pieces. */
@@ -157,6 +157,90 @@ export type CaptureFacts = {
   /** The captured piece stood elsewhere than `to`. */
   enPassant: boolean;
 };
+
+// The two pieces of each kind share a repertoire. Only committed captures count,
+// so a cancelled duel never consumes the next special, including on a replay.
+const GUARD_MOVES: Record<'n' | 'b' | 'r', readonly DuelVariant[]> = {
+  n: [
+    { id: 'emerald-charge', name: 'Carga esmeralda', family: 'mounted-charge', camera: 'tracking',
+      runUp: .74, standoff: .91, defeat: 'fall' },
+    { id: 'emerald-sweep', name: 'Barrido de jade', family: 'mounted-charge', camera: 'low',
+      clip: 'Cleave', runUp: .64, standoff: .89, charge: .21, hop: .32, defeat: 'launch' },
+  ],
+  b: [
+    { id: 'oracle-bolt', name: 'Rayo del oráculo', family: 'arcane', camera: 'portal',
+      spell: 'bolt', charge: .26, standoff: 1.55, defeat: 'fall' },
+    { id: 'oracle-seal', name: 'Sello del vacío', family: 'arcane', camera: 'portal',
+      spell: 'runes', clip: 'Cast', charge: .61, standoff: 1.86, defeat: 'disintegrate' },
+  ],
+  r: [
+    { id: 'reactor-fist', name: 'Puño de ámbar', family: 'heavy-smash', camera: 'low',
+      standoff: .74, defeat: 'fall' },
+    { id: 'reactor-quake', name: 'Falla sísmica', family: 'heavy-smash', camera: 'fault',
+      clip: 'Bash', spell: 'quake', standoff: 1.86, charge: .63, defeat: 'launch' },
+  ],
+};
+
+export function guardVariant(type: 'n' | 'b' | 'r', ply: number, earlier: readonly CaptureFacts[], reduced: boolean) {
+  const count = earlier.filter(c => c.attacker === type && c.ply < ply && c.ply % 2 === ply % 2).length;
+  return GUARD_MOVES[type][reduced ? 0 : count % 2];
+}
+
+// All eight bots share a sequence derived from the committed moves. En passant
+// keeps its own approach to the empty destination and does not advance this cycle.
+export function doombotVariant(ply: number, earlier: readonly CaptureFacts[], reduced: boolean, enPassant: boolean): DuelVariant {
+  if (enPassant) return { ...variantById('ambush'), clip: 'Bash', charge: .12 };
+  const family = 'light-melee';
+  const count = earlier.filter(c => c.attacker === 'p' && c.ply < ply && c.ply % 2 === ply % 2 && !c.enPassant).length;
+  switch (reduced ? 2 : count % 3) {
+    case 0:
+      return { id: 'bot-pulse', family, name: 'Disparo de plasma', spell: 'bolt',
+        camera: 'portal', charge: .66, standoff: 1.39, defeat: 'fall' };
+    case 1:
+      return { id: 'bot-salvo', family, name: 'Salva doble', spell: 'bolt', clip: 'Throw',
+        camera: 'portal', charge: .78, standoff: 1.39, defeat: 'launch' };
+    default:
+      return { id: 'bot-bash', family, name: 'Golpe de acero', clip: 'Bash',
+        camera: 'low', charge: .14, standoff: .69, defeat: 'fall' };
+  }
+}
+
+// Only count the current side's queen captures. Undo and replay restore the same power.
+function queenCaptures(ply: number, earlier: readonly CaptureFacts[]): number {
+  return earlier.filter(c => c.attacker === 'q' && c.ply < ply && c.ply % 2 === ply % 2).length;
+}
+
+export function scarletVariant(ply: number, earlier: readonly CaptureFacts[], reduced: boolean): DuelVariant {
+  const family = 'queen-finisher';
+  switch (reduced ? 2 : queenCaptures(ply, earlier) % 3) {
+    case 0:
+      return { id: 'scarlet-chaos', family, name: 'Magia del caos', spell: 'runes', clip: 'Cast',
+        camera: 'portal', charge: .65, standoff: 1.65, defeat: 'disintegrate' };
+    case 1:
+      return { id: 'scarlet-orb', family, name: 'Orbe carmesí', spell: 'bolt', clip: 'Throw',
+        camera: 'portal', charge: .31, standoff: 1.6, defeat: 'launch' };
+    default:
+      return { id: 'scarlet-strike', family, name: 'Descarga escarlata', spell: 'bolt',
+        camera: 'portal', standoff: 1.45, defeat: 'fall' };
+  }
+}
+
+// Promote is the authored veil clip, independent of chess promotion.
+export function sueVariant(ply: number, earlier: readonly CaptureFacts[], reduced: boolean): DuelVariant {
+  const count = queenCaptures(ply, earlier);
+  const family = 'queen-finisher';
+  switch (reduced ? 2 : count % 3) {
+    case 0:
+      return { id: 'sue-veil', family, name: 'Paso invisible', spell: 'bolt', clip: 'Promote',
+        camera: 'portal', charge: 1.05, standoff: 1.55, defeat: 'disintegrate' };
+    case 1:
+      return { id: 'sue-field', family, name: 'Campo de fuerza', spell: 'beam', clip: 'Cast',
+        camera: 'portal', charge: 0.4, standoff: 1.55, defeat: 'launch' };
+    default:
+      return { id: 'sue-pulse', family, name: 'Impulso cinético', spell: 'bolt',
+        camera: 'portal', standoff: 1.42, defeat: 'launch' };
+  }
+}
 
 /** The variant a capture would get by its seed alone. */
 function seeded(c: CaptureFacts): DuelVariant {

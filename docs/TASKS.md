@@ -159,3 +159,31 @@ Estados: **Hecho** (verificado con tests y navegador), **En curso**, **Pendiente
 ## Protocolo
 
 Elige una tarea, declara los archivos que vas a tocar y verifica con `npm run typecheck && npm test && npm run build`. Para cambios visuales, ejecuta además `npm run qa -- <escenario>` con el servidor de desarrollo levantado. Registra el resultado en `docs/STATE.md`.
+
+## Estudio de personajes
+
+| ID | Estado | Depende | Archivos | Aceptación |
+|---|---|---|---|---|
+| CC-239 | Hecho | 225, 238 | `docs/review/cc-239.md`, ADR-0010, `docs/STATE.md`, carpeta local de revisión CC-239 | Plan por personaje, estudio de casco en Blender y revisión en Three.js fuera del juego. Separar lo demostrado de las decisiones pendientes sin sustituir ejércitos. |
+| CC-240 | Hecho | 239 | `tools/blender/packs/captain_study/`, `assets/blender/review/`, documentación y visor local | Modelar el Capitán completo desde la referencia, rig, clips y GLB de estudio. Comparar en Three.js y revisar las animaciones sin registrar ni distribuir el personaje en el tablero. |
+| CC-241 | Hecho | 240 | `tools/blender/packs/captain_study/`, `assets/blender/review/`, documentación y visor local | Refinar rostro, manos y acabados del Capitán. Revisar la transición del escudo a la espalda y conservar la primera versión fuera del juego. |
+| CC-242 | Hecho | 239 | `tools/blender/packs/captain_study/king.py`, fuente del rey y revisión local | Extender el casco a una figura de Iron Man de cuerpo entero y revisar sus proporciones sin integración. |
+| CC-243 | Hecho | 242 | `tools/blender/packs/doom_study/`, `assets/blender/review/doom-v1.blend`, documentación y visor local | Modelar a Doctor Doom como rey contrario desde la referencia. Revisar máscara, armadura, capa y animaciones en Blender y Three.js, sin integrarlo. |
+| CC-244 | Hecho | 243 | `tools/blender/packs/hero_study/`, `assets/blender/review/wolverine-v1.blend`, visor local y documentación | Modelar a Wolverine como caballo. Revisar rostro, postura, salto y animaciones en Blender y Three.js sin registro en el tablero. |
+| CC-245 | Hecho | 244 | `tools/blender/packs/hero_study/rook.py`, `assets/blender/review/thor-v1.blend`, visor local y documentación | Modelar a Thor como torre en paralelo al render del caballo. Comprobar casco, malla metálica, capa, efectos y clips fuera del tablero. |
+| CC-246 | Hecho | 244 | `tools/blender/packs/hero_study/`, `assets/blender/review/wolverine-v2.blend`, visor local y documentación | Ajustar la figura de Wolverine a los rasgos y a la postura de la referencia. Conservar v1 y comparar con v2 fuera del tablero. |
+| CC-247 | Hecho | 242, 246 | `tools/blender/packs/captain_study/`, `assets/blender/review/iron-v2.blend`, visor local | Reducir la cabeza del rey con el pivote del cuello fijo y verificar la comparación, la animación y el GLB. |
+| CC-248 | Hecho | 247 | Generador Blender, modelos de juego y manifiestos, registro de Leyendas, pruebas y documentación | Iniciar la integración de las cinco figuras en el pack asimétrico, respetando el presupuesto y conservando los otros siete roles. |
+| CC-249 | Hecho | 248 | `tools/blender/packs/hero_study/bishop.py`, revisión, `assets/blender/review/strange-v1.blend`, visor local y documentación | Modelar a Doctor Strange como alfil según la referencia. Revisar rostro, capa, hechizos y animación en Blender y Three.js sin incorporarlo al tablero. |
+| CC-250 | Hecho | 249 | `tools/blender/packs/legends/`, alfil de Leyendas, registro, coreografía, QA y documentación | Optimizar a Doctor Strange a menos de 8.000 triángulos. Comprobar clips, poderes, capturas y vídeo real de partida en el bando blanco. |
+| CC-251 | Hecho | 250 | `tools/blender/packs/hero_study/prisma*`, `assets/blender/review/`, visor y documentación | Previsualizar invisibilidad y campos de fuerza en una reina original de prueba. Verificar los clips y el visor fuera del tablero. |
+| CC-252 | Hecho | 251 | `tools/blender/packs/hero_study/sue.py`, visor y efectos de revisión, `assets/blender/review/sue-v1.blend`, documentación | Modelar a Sue Storm para las blancas a partir de la referencia aportada, probar los campos de fuerza y la invisibilidad y entregar un visor independiente. |
+| CC-253 | Hecho | 252 | `tools/blender/packs/legends/`, reina de Leyendas, efectos, duelos, pruebas y documentación | Optimizar a Sue Storm para el tablero, integrar sus poderes, verificar una partida y revisar la preparación para publicar. |
+| CC-254 | Hecho | 253 | `tools/blender/packs/hero_study/scarlet*`, visor local `prisma-*`, `assets/blender/review/scarlet-v1.blend`, revisión y documentación | Modelar y animar a la Bruja Escarlata según la referencia aportada. Entregar visor 3D local, efectos, poses y vídeo antes de integrar la reina negra. |
+| CC-255 | Hecho | 254 | `tools/blender/packs/legends/`, modelo scarlet, registro, escena, coreografía, QA, pruebas y documentación | Optimizar la Bruja Escarlata, conservar sus nueve clips y poderes, equipar solo la reina negra de Leyendas y verificar en partida. |
+| CC-256 | Hecho | 255 | `tools/blender/packs/doom_study/bot*`, visor de revisión, `assets/blender/review/doombot-v1.blend`, documentación | Adaptar la máscara de Doom a un peón mecánico, verificar propulsión y fuego verde en Blender y Three.js. Sin equipar. |
+| CC-257 | Hecho | 256 | `tools/blender/packs/legends/`, doombot, registro, escena, coreografía, pruebas y documentación | Equipar los ocho peones negros de Leyendas con el Doombot aprobado. Verificar los nueve clips, los cuatro propulsores y los disparos en partida. |
+| CC-258 | Hecho | 257 | Blender, modelos de revisión, manifiestos, visor | Crear y validar caballo, alfil y torre de la Guardia de Doom. Mostrar vista previa de los tres antes de equipar. |
+| CC-259 | Hecho | 257 | Referencias, src/ui, src/style.css | Renovar la portada, navegación, pantallas y controles de partida en móvil y escritorio. |
+| CC-260 | Hecho | 257 | Referencia de escenario, escena y tema Nexo | Dar profundidad al escenario y preservar legibilidad y selección. |
+| CC-261 | Hecho | 258–260 | Registro, combate, QA, pruebas y documentación | Completar Leyendas tras la vista previa, verificar la partida y entregar los cambios mediante push. |

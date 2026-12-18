@@ -11,7 +11,8 @@ import { CAMERA_FOV } from '../scene/CameraRig';
 import { basePosition, facingFor, setTravel, stopTravel } from '../scene/Actors';
 import { clipMarker, impactTime } from '../scene/characters/registry';
 import { buildCueSchedule, CAMERA_RETURN, choreographyFor } from './choreography';
-import { capturesIn, clashStyleFor, impactDramaFor, pickVariant, variantById, VARIANTS } from './variants';
+import { GUARD } from '../scene/characters/guardEffects';
+import { capturesIn, guardVariant, clashStyleFor, impactDramaFor, pickVariant, doombotVariant, scarletVariant, sueVariant, variantById, VARIANTS } from './variants';
 import { useUiStore } from '../ui/uiStore';
 import { CAMERA_LIFTS, planFramings, planShots, reachFor, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from './families';
 import type { BattleFxApi } from './vfx/BattleFx';
@@ -31,7 +32,7 @@ function collectMaterials(handle: ActorHandle): MaterialState[] {
   const out: MaterialState[] = [];
   handle.body.traverse(obj => {
     const mesh = obj as Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.userData.fieldEffect) return;
     const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of list) {
       const std = material as MeshStandardMaterial;
@@ -52,9 +53,9 @@ function restoreMaterials(states: MaterialState[]) {
   }
 }
 
-/** The self-lit materials of a character: the bishop's orb and runes (CC_Glow). */
-function glowMaterials(states: MaterialState[]): { material: MeshStandardMaterial; base: number }[] {
-  return states.filter(s => s.material.name === 'CC_Glow')
+/** The self-lit materials of a character: dedicated glow or the masked mandala atlas. */
+function glowMaterials(states: MaterialState[], masked: boolean): { material: MeshStandardMaterial; base: number }[] {
+  return states.filter(s => s.material.name === 'CC_Glow' || (masked && (s.material as MeshStandardMaterial).emissiveMap))
     .map(s => ({ material: s.material as MeshStandardMaterial, base: s.emissiveIntensity ?? 1 }));
 }
 
@@ -123,11 +124,13 @@ export function occludersOf(shots: { position: Vec3; target: Vec3 }[], exclude: 
  * How to film the duel: which side of the attack line and how high. Fewest pieces in the way wins;
  * a raised lens costs a little (it flattens the shot) and so does filming from the far side.
  */
-function pickFraming(g: Omit<DuelGeometry, 'side' | 'lift'>, plan: CameraPlan, exclude: ActorHandle[], aspect: number): { side: 1 | -1; lift: number } {
+function pickFraming(g: Omit<DuelGeometry, 'side' | 'lift'>, plan: CameraPlan, exclude: ActorHandle[], aspect: number, lifts: readonly number[] = CAMERA_LIFTS): { side: 1 | -1; lift: number } {
   let best = { side: 1 as 1 | -1, lift: 0, score: Infinity };
-  for (const lift of CAMERA_LIFTS) for (const side of [1, -1] as const) {
+  for (const lift of lifts) for (const side of [1, -1] as const) {
     const sideZ = g.dir[0] * side;
-    const score = occludersOf(planFramings(plan, { ...g, side, lift }), exclude, aspect).length + (sideZ < -0.2 ? 0.75 : 0) + lift * 0.9;
+    // On the caster's right the raised palm eclipses his face. Prefer the other side if clear.
+    const handPenalty = plan === 'portal' && side === 1 ? 3 : 0;
+    const score = handPenalty + occludersOf(planFramings(plan, { ...g, side, lift }), exclude, aspect).length + (sideZ < -0.2 ? 0.75 : 0) + lift * 0.9;
     if (score < best.score) best = { side, lift, score };
   }
   return best;
@@ -268,11 +271,37 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const family = choreographyFor(duel.attacker.type);
     // QA can force a variant of the right family (window.__ccForceVariant = 'beam').
     const forced = QA_HOOKS ? (window as unknown as { __ccForceVariant?: string }).__ccForceVariant : undefined;
-    const variant = forced && VARIANTS.some(v => v.id === forced && v.family === family.id) ? variantById(forced) : pickVariant({
+    const sueHand = duel.attacker.type === 'q' && A.anim?.has('Promote') && A.body.getObjectByName('Sue_Rig')
+      ? A.body.getObjectByName('Hand_R') : undefined;
+    const hex = duel.attacker.type === 'q' ? A.body.getObjectByName('Hex_R') : undefined;
+    const queenHand = hex ?? sueHand;
+    const bot = duel.attacker.type === 'p' ? A.body.getObjectByName('Doombot_Rig') : undefined;
+    const guardFor = (actor: ActorHandle) => {
+      const type = actor.actor.type;
+      if (type !== 'n' && type !== 'b' && type !== 'r') return;
+      const name = type === 'n' ? 'Lancer' : type === 'b' ? 'Oracle' : 'Bastion';
+      if (actor.body.getObjectByName(name + '_Rig')) return { type, name, color: GUARD[name].color } as const;
+    };
+    const guard = guardFor(A);
+    const enemyGuard = guardFor(D);
+    const enemyBot = D.body.getObjectByName('Doombot_Rig');
+    const enemyHex = D.body.getObjectByName('Hex_R');
+    const enemySue = D.body.getObjectByName('Sue_Rig');
+    const earlier = capturesIn(history, startFen);
+    const variant = guard ? guardVariant(guard.type, history.length, earlier, reduced)
+      : bot ? doombotVariant(history.length, earlier, reduced, duel.capturedSquare !== duel.to)
+      : hex ? scarletVariant(history.length, earlier, reduced)
+      : sueHand ? sueVariant(history.length, earlier, reduced)
+      : forced && VARIANTS.some(v => v.id === forced && v.family === family.id) ? variantById(forced) : pickVariant({
       ply: history.length, san: duel.san, from: duel.from, to: duel.to,
       attacker: duel.attacker.type, defender: duel.defender.type, enPassant: duel.capturedSquare !== duel.to,
-    }, capturesIn(history, startFen));
-    useUiStore.getState().setDuelTitle(variant.name);
+    }, earlier);
+    // The rig animates Mjölnir through a shorter arc than the generic boulder.
+    const hammer = variant.spell === 'boulder' && A.anim?.has('Throw') && !!A.body.getObjectByName('Hammer');
+    const mandala = A.body.getObjectByName('Mandala');
+    const defendingSeal = D.body.getObjectByName('Mandala');
+    const portal = mandala && variant.spell === 'runes' && A.anim?.has('Cast');
+    useUiStore.getState().setDuelTitle(portal ? 'Portal místico' : hammer ? 'Mjölnir' : variant.name);
     // Phase B + CC-210: real back-and-forth combat exchanges (clash, 3-beat counter, flank dodge, vault-over).
     const clashStyle = reduced ? undefined : clashStyleFor(variant, duel.defender.type);
     const exchange = clashStyle ? (variant.exchange ?? 'clash') : undefined;
@@ -280,18 +309,24 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const charge = (variant.charge ?? 0) + clashLead;
     const spec = {
       ...family,
-      standoff: variant.standoff ?? family.standoff,
+      standoff: hammer ? 1.14 : variant.standoff ?? family.standoff,
       cues: { ...family.cues, impact: family.cues.impact + charge, reaction: family.cues.reaction + charge, despawn: family.cues.despawn + charge },
     };
     const base = STAGING[family.id];
-    const staging = { ...base, camera: variant.camera ?? base.camera, runUp: variant.runUp ?? base.runUp };
-    const spell = variant.spell ?? (base.bolt ? 'bolt' : undefined);
+    const stageCamera: CameraPlan = portal && !reduced ? 'portal' : variant.camera ?? base.camera;
+    const staging = { ...base, camera: stageCamera, runUp: variant.runUp ?? base.runUp };
+    const attackerColor = duel.attacker.color;
+    const defenderColor = duel.defender.color;
+    const attackerPack = armyPack(armyIdFor(attackerColor));
+    const defenderPack = armyPack(armyIdFor(defenderColor));
+    // The return marker is not a rock pickup.
+    const spell = hammer ? undefined : variant.spell ?? (base.bolt ? 'bolt' : undefined);
     const defeat = variant.defeat;
     if (QA_HOOKS) (window as unknown as { __ccVariant?: unknown }).__ccVariant = { id: variant.id, spell, clash: clashStyle, defeat, family: family.id };
 
     const defenderMaterials = collectMaterials(D);
-    const attackerGlow = glowMaterials(collectMaterials(A));
-    const defenderGlow = glowMaterials(defenderMaterials);
+    const attackerGlow = glowMaterials(collectMaterials(A), !!(guard || mandala || hex || bot));
+    const defenderGlow = glowMaterials(defenderMaterials, !!(enemyGuard || defendingSeal || enemyHex || enemyBot));
 
     const tx = D.root.position.x, tz = D.root.position.z;
     const ax = A.root.position.x, az = A.root.position.z;
@@ -324,7 +359,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const attackClips = A.anim?.has('Attack') ? A.anim : undefined;
     const defenderClips = D.anim?.has('Defeat') ? D.anim : undefined;
 
-    const afterImpact = defeat === 'launch' ? 0.8 : defeat === 'disintegrate' ? 0.78 : defenderClips ? DEFEAT_HOLD : 0;
+    const afterImpact = enemyBot && defeat === 'fall' ? 1.1 : defeat === 'launch' ? 0.8 : defeat === 'disintegrate' ? 0.78 : defenderClips ? DEFEAT_HOLD : 0;
     const schedule = buildCueSchedule(spec, approach, 1, afterImpact);
     const at = Object.fromEntries(schedule.map(c => [c.cue, c.at])) as Record<(typeof schedule)[number]['cue'], number>;
     // The moment the attacker's blow lands: on the defender, on the stone for the quake, or the
@@ -341,7 +376,8 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
 
     // Camera: the family's plan, filmed from the side of the attack line with fewer pieces in the way.
     const geometry = { stand: [sx, sz] as [number, number], defender: [tx, tz] as [number, number], dir: [dirX, dirZ] as [number, number], reach };
-    const framing = pickFraming(geometry, staging.camera, [A, D], aspect);
+    // A steep view hides the veil against the white squares. Let the occluder pass clear the foreground.
+    const framing = pickFraming(geometry, staging.camera, [A, D], aspect, queenHand || bot || guard?.type === 'b' ? [0] : CAMERA_LIFTS);
     const shots = planShots(staging.camera, { ...geometry, ...framing }, { approach, attack: at.attack, impact: at.impact, lungeStart });
     // Cinema multi-angle camera orbit swing during Beat-2 counter/flank/vault exchanges (CC-223).
     if (exchange && clashAt !== undefined && !reduced) {
@@ -447,25 +483,27 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       tl.to(A.root.position, { x: tx + dirX * variant.through, z: tz + dirZ * variant.through, duration: 0.42, ease: 'power2.out' }, at.impact)
         .to(A.root.rotation, { y: nearestAngle(A.root.rotation.y, headingTowards(-dirX, -dirZ)), duration: 0.4, ease: 'power2.inOut' }, at.impact + 0.45);
     }
-    const attackerColor = duel.attacker.color;
-    const defenderColor = duel.defender.color;
-    const attackerPack = armyPack(armyIdFor(attackerColor));
-    const defenderPack = armyPack(armyIdFor(defenderColor));
-    const light = attackerPack.factions[attackerColor].arcaneLight;
-    const defenderLight = defenderPack.factions[defenderColor].arcaneLight;
-    const trailColor = attackerPack.factions[attackerColor].trailColor;
+    const light = guard ? guard.color : bot ? '#21ff65' : hex ? '#ff1747' : sueHand ? '#61e5ff' : mandala ? '#ffad32' : attackerPack.factions[attackerColor].arcaneLight;
+    const defenderLight = enemyGuard ? enemyGuard.color : enemyBot ? '#21ff65' : enemyHex ? '#ff1747' : enemySue ? '#61e5ff' : defendingSeal ? '#ffad32' : defenderPack.factions[defenderColor].arcaneLight;
+    const trailColor = guard?.color ?? attackerPack.factions[attackerColor].trailColor;
 
     // Phase B + CC-210: Back-and-forth exchange choreography so both pieces truly fight!
+    // Raise the shield just before impact, without inserting a second exchange.
+    if (!clashStyle && !reduced && (guard || enemyGuard || enemyBot || enemyHex || (hex && enemySue)) && D.anim?.has('Block')) {
+      const lead = clipMarker(duel.defender.type, 'Block', 'impact', defenderPack.id, defenderColor) ?? 0.38;
+      tl.call(() => D.anim?.play('Block', { fade: 0.08, timeScale: speed }), [], Math.max(0, at.impact - lead - 0.18));
+    }
     if (clashStyle && clashAt !== undefined) {
-      const blockImpactD = clipMarker(duel.defender.type, 'Block', 'impact', defenderPack.id) ?? 0.29;
-      const blockImpactA = clipMarker(duel.attacker.type, 'Block', 'impact', attackerPack.id) ?? 0.29;
-      const defAttackImpact = impactTime(duel.defender.type, defenderPack.id) ?? 0.37;
+      const blockImpactD = clipMarker(duel.defender.type, 'Block', 'impact', defenderPack.id, defenderColor) ?? 0.29;
+      const blockImpactA = clipMarker(duel.attacker.type, 'Block', 'impact', attackerPack.id, attackerColor) ?? 0.29;
+      const counterClip = enemyBot && D.anim?.has('Bash') ? 'Bash' : 'Attack';
+      const defAttackImpact = clipMarker(duel.defender.type, counterClip, 'impact', defenderPack.id, defenderColor) ?? 0.37;
       const clashSpot = new Vector3((sx + tx) * 0.5, 0.66, (sz + tz) * 0.5);
 
       if (exchange === 'flank' || exchange === 'vault') {
         // Defender takes the initiative and swings aggressively; attacker evades sideways or vaults right over!
-        if (D.anim?.has('Attack')) {
-          tl.call(() => D.anim?.play('Attack', { fade: 0.07, timeScale: speed * 1.2 }), [], Math.max(0, clashAt - defAttackImpact / 1.2));
+        if (D.anim?.has(counterClip)) {
+          tl.call(() => D.anim?.play(counterClip, { fade: 0.07, timeScale: speed * 1.2 }), [], Math.max(0, clashAt - defAttackImpact / 1.2));
         } else {
           tl.to(D.body.rotation, { x: -0.34, duration: 0.16, ease: 'power2.in' }, Math.max(0, clashAt - 0.16))
             .to(D.body.rotation, { x: 0, duration: 0.2, ease: 'power2.out' }, clashAt + 0.04);
@@ -502,7 +540,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
         }
         if (!spell) {
           if (attackClips) {
-            const probeImpact = impactTime(duel.attacker.type, attackerPack.id) ?? 0.37;
+            const probeImpact = impactTime(duel.attacker.type, attackerPack.id, attackerColor) ?? 0.37;
             const probeStart = Math.max(at.windup, clashAt - probeImpact / 1.28);
             tl.call(() => attackClips.play('Attack', { fade: 0.07, timeScale: speed * 1.28 }), [], probeStart);
           }
@@ -514,7 +552,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
 
         if (clashStyle === 'beam-lock') {
           const defOrb = () => {
-            const orb = D.body.getObjectByName('Orb');
+            const orb = defendingSeal ?? D.body.getObjectByName('Orb');
             const fb = new Vector3();
             return () => orb ? orb.getWorldPosition(fb) : fb.set(tx - dirX * 0.25, 0.96, tz - dirZ * 0.25);
           };
@@ -535,8 +573,8 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
 
         // Beat 2 (CC-210): Defender COUNTER-ATTACKS and Attacker parries with their own Block!
         if (counterAt !== undefined) {
-          if (D.anim?.has('Attack')) {
-            tl.call(() => D.anim?.play('Attack', { fade: 0.07, timeScale: speed * 1.25 }), [], Math.max(clashAt + 0.06, counterAt - defAttackImpact / 1.25));
+          if (D.anim?.has(counterClip)) {
+            tl.call(() => D.anim?.play(counterClip, { fade: 0.07, timeScale: speed * 1.25 }), [], Math.max(clashAt + 0.06, counterAt - defAttackImpact / 1.25));
           } else {
             tl.to(D.body.rotation, { x: -0.35, duration: 0.14, ease: 'power2.in' }, Math.max(clashAt + 0.06, counterAt - 0.14))
               .to(D.body.rotation, { x: 0, duration: 0.18, ease: 'power2.out' }, counterAt + 0.02);
@@ -558,15 +596,24 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       }
     }
 
+    let releaseAt: number | undefined;
     let clipStart = exchangeEnd !== undefined ? exchangeEnd + 0.12 : at.attack;
     if (attackClips) {
       // Start the clip so its authored contact (or release) frame lands exactly on the blow.
       const contact = (clipName === 'Attack'
-        ? impactTime(duel.attacker.type, attackerPack.id)
-        : clipMarker(duel.attacker.type, clipName, spell === 'boulder' ? 'release' : 'impact', attackerPack.id))
+        ? impactTime(duel.attacker.type, attackerPack.id, attackerColor)
+        : clipMarker(duel.attacker.type, clipName, spell === 'boulder' ? 'release' : 'impact', attackerPack.id, attackerColor))
         ?? attackClips.duration(clipName) * 0.4;
-      clipStart = Math.max(exchangeEnd !== undefined ? exchangeEnd + 0.08 : at.windup, strikeAt - contact);
-      tl.call(() => attackClips.play(clipName, { fade: 0.1, timeScale: speed }), [], clipStart);
+      const earliest = exchangeEnd !== undefined ? exchangeEnd + 0.08 : at.windup;
+      const available = Math.max(0.01, strikeAt - earliest);
+      const retime = guard || bot || queenHand || mandala || (attackerPack.id === 'legends' && duel.attacker.type === 'k');
+      const rate = retime ? Math.min(1.5, Math.max(spell === 'beam' ? 0.6 : 1, contact / available)) : 1;
+      clipStart = Math.max(earliest, strikeAt - contact / rate);
+      if (guard || bot || mandala || queenHand) {
+        const release = clipMarker(duel.attacker.type, clipName, 'release', attackerPack.id, attackerColor);
+        if (release !== undefined) releaseAt = clipStart + release / rate;
+      }
+      tl.call(() => attackClips.play(clipName, { fade: 0.1, timeScale: speed * rate }), [], clipStart);
     } else {
       tl.to(A.body.rotation, { x: 0.32, duration: windup, ease: 'power2.out' }, at.windup)
         .to(A.body.scale, { x: 1.05, y: 0.92, z: 1.05, duration: windup, ease: 'power2.out' }, at.windup)
@@ -576,8 +623,11 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
 
     // Weapon trails on the blow itself (blades, the lance thrust, the golem's fists), never the windup.
     // (Not for the shield bash, the throw or the cast: no blade sweeps there.)
-    const bladeless = clipName === 'Bash' || clipName === 'Throw' || clipName === 'Cast';
-    const trailSpecs = attackClips && !reduced && !bladeless ? TRAILS[duel.attacker.type] ?? [] : [];
+    const bladeless = !!bot || !!queenHand || clipName === 'Bash' || clipName === 'Throw' || clipName === 'Cast';
+    const paths = guard?.type === 'n'
+      ? [{ bone: 'LanceTip', from: -.14, to: .025, lead: .21, strength: .63 }]
+      : TRAILS[duel.attacker.type] ?? [];
+    const trailSpecs = attackClips && !reduced && !bladeless ? paths : [];
     if (trailSpecs.length) {
       const lead = Math.max(...trailSpecs.map(t => t.lead));
       // The blade dance trails through the whole whirl.
@@ -594,22 +644,35 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const chestNow = (out = new Vector3()) => out.set(D.root.position.x - dirX * 0.15, D.root.position.y + 0.62 - BASE_Y, D.root.position.z - dirZ * 0.15);
     const chest = chestNow();
     const orbOrigin = () => {
-      const orb = A.body.getObjectByName('Orb');
+      const orb = (hex && spell === 'bolt' ? A.body.getObjectByName('Bolt') : undefined) ?? queenHand ?? mandala ?? A.body.getObjectByName('Orb');
       const fallback = new Vector3();
       return () => orb ? orb.getWorldPosition(fallback) : fallback.set(A.root.position.x + dirX * 0.25, 1.0, A.root.position.z + dirZ * 0.25);
     };
     const chargeOrb = (until: number) => {
       // The orb gathers light while the staff levels, flares as the spell leaves, then settles.
       for (const { material, base: b } of attackerGlow) {
-        tl.to(material, { emissiveIntensity: b * 2.8, duration: Math.max(0.1, until - at.attack), ease: 'power2.in' }, at.attack)
+        tl.to(material, { emissiveIntensity: b * (guard || mandala || hex || bot ? 1.55 : 2.8), duration: Math.max(0.1, until - at.attack), ease: 'power2.in' }, at.attack)
           .to(material, { emissiveIntensity: b, duration: 0.45, ease: 'power2.out' }, until + 0.04);
       }
     };
-    const boltFlight = reduced ? 0.08 : 0.2;
-    const beamStart = at.attack + 0.1;
+    if (guard && guard.type !== 'b' && !reduced) chargeOrb(strikeAt);
+    // The amber pulse bridges the last centimetres between the gauntlet and the shield.
+    if (guard?.type === 'r' && !spell && !reduced) {
+      const core = A.body.getObjectByName('Core_R');
+      const origin = new Vector3();
+      if (core) tl.call(() => fx.current?.ray(() => core.getWorldPosition(origin), () => chest, light, .2 / speed), [], strikeAt - .12);
+    }
+    if (hammer && !reduced) {
+      const hammerHead = A.body.getObjectByName('Storm') ?? A.body.getObjectByName('Hammer')!;
+      tl.call(() => fx.current?.bolt(() => hammerHead.getWorldPosition(new Vector3()), chestNow(), light, 0.14 / speed), [], at.impact - 0.14);
+    }
+    const boltFlight = reduced ? 0.08 : releaseAt === undefined ? 0.2 : Math.max(0.05, at.impact - releaseAt);
+    const beamStart = releaseAt ?? at.attack + 0.1;
     if (spell === 'bolt') {
       chargeOrb(at.impact - boltFlight);
-      tl.call(() => fx.current?.bolt(orbOrigin(), chest, light, boltFlight / speed), [], at.impact - boltFlight);
+      // Doombot's skinned rounds follow the clip clock, including slow motion and hit stop.
+      if (bot) bot.userData.plasmaTarget = chest;
+      else tl.call(() => fx.current?.bolt(orbOrigin(), chest, light, boltFlight / speed), [], at.impact - boltFlight);
     } else if (spell === 'beam') {
       // A held beam from the orb lifts the victim off its base; the blow unmakes it in the air.
       chargeOrb(at.impact);
@@ -619,11 +682,15 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     } else if (spell === 'runes') {
       // A rune circle drawn under the victim, then a pillar of light from it.
       chargeOrb(at.impact - 0.05);
-      tl.call(() => fx.current?.runes(new Vector3(tx, 0, tz), light, (at.impact - at.attack + 0.25) / speed), [], at.attack);
+      const openAt = releaseAt ?? at.attack;
+      if ((portal || hex || guard?.type === 'b') && !reduced) {
+        tl.call(() => fx.current?.ray(orbOrigin(), () => chest, light, (at.impact - openAt + 0.1) / speed), [], openAt);
+      }
+      tl.call(() => fx.current?.runes(new Vector3(tx, 0, tz), light, (at.impact - openAt + 0.25) / speed), [], openAt);
       tl.call(() => fx.current?.pillar(new Vector3(tx, 0, tz), light), [], at.impact);
     } else if (spell === 'boulder') {
       // A boulder torn from the ground rides the golem's fist from the grab, then flies at the defender.
-      const grab = attackClips && clipName === 'Throw' ? clipStart + (clipMarker(duel.attacker.type, 'Throw', 'grab', attackerPack.id) ?? 0.3) : strikeAt - 0.5;
+      const grab = attackClips && clipName === 'Throw' ? clipStart + (clipMarker(duel.attacker.type, 'Throw', 'grab', attackerPack.id, attackerColor) ?? 0.3) : strikeAt - 0.5;
       tl.call(() => {
         const fist = A.body.getObjectByName('Hand_R');
         const p = new Vector3();
@@ -635,9 +702,16 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       // The fists hit the stone; a fissure races to the defender and throws it up.
       tl.call(() => {
         const fists = new Vector3(A.root.position.x + dirX * 0.45, 0, A.root.position.z + dirZ * 0.45);
+        if (guard?.type === 'r') {
+          const left = A.body.getObjectByName('Core_L'), right = A.body.getObjectByName('Core_R');
+          if (left && right) {
+            left.getWorldPosition(fists).lerp(right.getWorldPosition(new Vector3()), .5);
+            fists.y = 0;
+          }
+        }
         fx.current?.dust(fists);
         if (!reduced) fx.current?.burst(new Vector3(fists.x, 0.2, fists.z), 'dust', [dirX, dirZ]);
-        fx.current?.fissure(fists, new Vector3(tx, 0, tz), '#ff9a4a', FISSURE_TIME / speed);
+        fx.current?.fissure(fists, new Vector3(tx, 0, tz), guard?.color ?? '#ff9a4a', FISSURE_TIME / speed);
         camera.shake(0.5, 0.35);
       }, [], strikeAt);
     }
@@ -647,7 +721,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
     const ranged = !!spell;
     tl.call(() => {
       const hit = ranged ? chestNow() : new Vector3(ix, 0.68, iz);
-      const flashColor = spell === 'boulder' ? '#ffc98a' : staging.flash === 'faction' || spell === 'runes' || spell === 'beam' ? light : staging.flash;
+      const flashColor = spell === 'boulder' ? '#ffc98a' : guard || bot || queenHand || staging.flash === 'faction' || spell === 'runes' || spell === 'beam' ? light : staging.flash;
       fx.current?.flash(hit, flashColor, reduced ? 0.9 : spell === 'runes' ? 2.2 : 1.7);
       if (!reduced) {
         const kind = spell === 'quake' || spell === 'boulder' ? 'dust' : spell ? 'arcane' : staging.burst;
@@ -678,6 +752,8 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
 
     // A fallen bishop's orb gutters and goes dark as he slumps, before his motes rise.
     for (const { material, base: b } of defenderGlow) {
+      // The ambient pulse must not relight the orb after the last keyframe.
+      tl.call(() => { material.userData.duelGlow = duel.id; }, [], at.impact);
       tl.to(material, { keyframes: [
         { emissiveIntensity: b * 0.35, duration: 0.06 }, { emissiveIntensity: b * 1.1, duration: 0.05 },
         { emissiveIntensity: b * 0.2, duration: 0.08 }, { emissiveIntensity: b * 0.6, duration: 0.04 },
@@ -685,6 +761,9 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       ] }, at.impact + 0.1);
     }
 
+    if ((enemyGuard || enemyBot || enemyHex) && defenderClips && (defeat === 'launch' || defeat === 'disintegrate')) {
+      tl.call(() => defenderClips.play('Defeat', { fade: 0.08, timeScale: speed * 1.35 }), [], at.impact + 0.14);
+    }
     // The defender leaves: falls (knock-back, Hit → Defeat or a topple), is thrown, or is unmade.
     const fall = at.despawn - at.reaction;
     let fadeStart: number, fadeLength: number, landing: number;
@@ -724,7 +803,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       if (defenderClips) {
         tl.call(() => defenderClips.play('Hit', { fade: 0.05, timeScale: speed }), [], at.impact)
           // Skip Defeat's own recoil: Hit already sold the blow.
-          .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35, timeScale: speed }), [], at.impact + 0.2);
+          .call(() => defenderClips.play('Defeat', { fade: 0.2, from: 0.35, timeScale: speed * (enemyBot ? 1.65 : 1) }), [], at.impact + 0.2);
         fadeLength = 0.32;
         fadeStart = at.despawn - fadeLength;
         // A clip defender's knees hit the stone ~0.3 s into Defeat (started at impact + 0.2).
@@ -752,8 +831,20 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
         onUpdate: () => defenderMaterials.forEach(s => { s.material.opacity = s.opacity * fade.o; }),
       }, fadeStart);
 
-    // Attacker: Victory clip once the defeated is gone, or a small procedural hop.
-    if (attackClips?.has('Victory')) {
+    // Ranged queens fly to the captured square at despawn. Start Scarlet's
+    // victory seal during the fade so Move cannot immediately interrupt it.
+    if ((bot || guard) && attackClips?.has('Victory')) {
+      // The attacker starts travelling at despawn. Salute while the victim falls.
+      tl.call(() => attackClips.play(reduced ? 'Idle' : 'Victory', {
+        fade: .12, from: reduced ? 0 : .32, timeScale: speed * 1.55,
+      }), [], at.impact + .19);
+    } else if (hex && attackClips?.has('Victory')) {
+      if (reduced) {
+        tl.call(() => attackClips.play('Idle', { fade: 0.12 }), [], at.impact + 0.23);
+      } else {
+        tl.call(() => attackClips.play('Victory', { fade: 0.15, from: 7 / 24, timeScale: speed * 1.5 }), [], at.impact + 0.23);
+      }
+    } else if (attackClips?.has('Victory')) {
       tl.call(() => attackClips.play('Victory', { fade: 0.15 }), [], at.despawn + 0.05);
     } else {
       tl.to(A.body.rotation, { x: 0, duration: 0.3, ease: 'power2.out' }, at.impact + 0.12)
@@ -768,9 +859,9 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       defender: (): Vec3 => [D.root.position.x, 0.5, D.root.position.z],
       impact: (): Vec3 => [ix, 0.6, iz],
     };
-    const plan = duelSounds(family.id, duel.attacker, duel.defender, {
+    const plan = duelSounds(queenHand || (bot && spell) ? 'arcane' : family.id, duel.attacker, duel.defender, {
       windup: at.windup, attack: at.attack, impact: at.impact, lungeStart,
-      boltLaunch: spell === 'beam' ? beamStart : at.impact - (reduced ? 0.08 : 0.2),
+      boltLaunch: spell === 'beam' ? beamStart : at.impact - boltFlight,
       fall: landing,
       fadeStart, despawn: at.despawn,
       strike: strikeAt,
@@ -837,6 +928,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
 
     return () => {
       tl.kill();
+      if (bot) delete bot.userData.plasmaTarget;
       slowmo?.kill();
       hitStop?.kill();
       clashStop?.kill();
@@ -851,6 +943,9 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
       for (const { material, base: b } of attackerGlow) gsap.to(material, { emissiveIntensity: b, duration: 0.2, overwrite: true });
       const s = store();
       const committed = s.history.length === historyLength + 1 && s.history.at(-1) === duel.san;
+      for (const { material } of defenderGlow) {
+        if (material.userData.duelGlow === duel.id) delete material.userData.duelGlow;
+      }
       if (!committed) {
         // Cancelled (undo/reset): put both actors back exactly where the committed position says.
         restoreMaterials(defenderMaterials);

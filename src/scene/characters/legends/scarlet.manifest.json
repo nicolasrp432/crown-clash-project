@@ -1,0 +1,110 @@
+{
+  "asset": "Scarlet",
+  "generator": "tools/blender/packs/legends/scarlet.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Chest",
+    "Head",
+    "Hair",
+    "Lock01",
+    "Lock02",
+    "Lock03",
+    "Lock04",
+    "Cape00",
+    "Cape01",
+    "Cape02",
+    "Cape03",
+    "Cape04",
+    "Cape05",
+    "Cape06",
+    "Cape07",
+    "Cape08",
+    "Cape09",
+    "Cape10",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Digit0_R",
+    "Digit1_R",
+    "Digit2_R",
+    "Digit3_R",
+    "Digit4_R",
+    "Hex_R",
+    "Bolt",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Digit0_L",
+    "Digit1_L",
+    "Digit2_L",
+    "Digit3_L",
+    "Digit4_L",
+    "Hex_L",
+    "Ward",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "Sigil"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7849,
+  "height": 1.0326,
+  "clips": {
+    "Idle": {
+      "duration": 2.5,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.6666666666666667,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.3333333333333333,
+      "loop": false,
+      "releaseTime": 0.5,
+      "impactTime": 0.75
+    },
+    "Throw": {
+      "duration": 1.75,
+      "loop": false,
+      "releaseTime": 0.8333333333333334,
+      "impactTime": 1.0833333333333333
+    },
+    "Cast": {
+      "duration": 2.5,
+      "loop": false,
+      "releaseTime": 0.9166666666666666,
+      "impactTime": 1.4166666666666667
+    },
+    "Block": {
+      "duration": 1.5,
+      "loop": false,
+      "impactTime": 0.4166666666666667
+    },
+    "Hit": {
+      "duration": 0.9166666666666666,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.8333333333333333,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 2.25,
+      "loop": false
+    }
+  },
+  "glbBytes": 1538556,
+  "source": "scarlet-v1.blend",
+  "boardScale": 1.04
+}

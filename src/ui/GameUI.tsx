@@ -7,11 +7,10 @@ import { PUZZLES, PUZZLE_CATEGORY_LABEL } from '../modes/puzzles';
 import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
-import { battleModeOf, useSettings, type BattleMode, type PieceStyle, type Quality } from '../settings';
-import { ARMY_PACK_IDS, factionOf } from '../packs/registry';
-import type { ArmyPackId } from '../packs/types';
-import { preloadPack } from '../scene/characters/CharacterModel';
-import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
+import { battleModeOf, useSettings, type BattleMode } from '../settings';
+import { factionOf } from '../packs/registry';
+import { SettingsPanel, SpeakerIcon } from './SettingsPanel';
+import { SCENES } from '../scene/themes';
 import { useTheme } from '../scene/useTheme';
 import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
 import { modeLabel, StartMenu } from './StartMenu';
@@ -50,26 +49,6 @@ const CAMERA_HINT = TOUCH
 
 const FACTION = { w: { subject: 'el bando blanco', of: 'de Blancas' }, b: { subject: 'el bando negro', of: 'de Negras' } } as const;
 const DRAW_TITLE = { stalemate: 'Rey ahogado', threefold: 'Triple repetición', insufficient: 'Material insuficiente', fifty: 'Regla de 50 jugadas', agreement: 'Tablas acordadas' } as const;
-
-const SCENE_SHORT: Record<SceneId, string> = {
-  reino: 'Pradera',
-  orbital: 'Base Lunar',
-  cripta: 'Volcán',
-  santuario: 'Invierno',
-  nexo: 'Nexo',
-};
-
-const ARMY_SHORT: Record<ArmyPackId, string> = {
-  chunky: 'Reino 3D',
-  chunky_orbital: 'Astro 3D',
-  chunky_infernal: 'Calaveras',
-  chunky_monumental: 'Guardianes',
-  doomsday: 'Destino',
-  medieval: 'Medieval',
-  orbital: 'Orbital',
-  infernal: 'Infernal',
-  monumental: 'Piedra',
-};
 
 /** The result screen (CC-044, CC-123, CC-190, CC-192): shown once the closing cinematic has played. */
 function EndingDialog({ ending, mode, canReplay, onNewGame, onUndo, onReplay, onMenu, onClose }: { ending: Ending; mode: GameMode; canReplay: boolean; onNewGame: () => void; onUndo: () => void; onReplay: () => void; onMenu: () => void; onClose: () => void }) {
@@ -143,15 +122,6 @@ function PromotionDialog({ onChoose, onCancel }: { onChoose: (piece: 'q' | 'r' |
   </div>;
 }
 
-function SpeakerIcon({ muted }: { muted: boolean }) {
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fillOpacity=".18" />
-    {muted
-      ? <path d="M16 9.5l5 5M21 9.5l-5 5" />
-      : <><path d="M15.5 9a4.2 4.2 0 0 1 0 6" /><path d="M18.2 6.5a8 8 0 0 1 0 11" /></>}
-  </svg>;
-}
-
 function LockIcon({ locked }: { locked: boolean }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor" fillOpacity={locked ? '.22' : '.08'} />
@@ -159,79 +129,6 @@ function LockIcon({ locked }: { locked: boolean }) {
       ? <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
       : <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" />}
   </svg>;
-}
-
-function Segmented<T extends string>({ label, value, options, onChange, disabled, hint }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; disabled?: boolean; hint?: string }) {
-  return <div className="setting">
-    <span className="setting-label">{label}</span>
-    <div className="segmented" role="group" aria-label={label}>
-      {options.map(([v, text]) => <button key={v} aria-pressed={value === v} disabled={disabled} onClick={() => onChange(v)}>{text}</button>)}
-    </div>
-    {hint && <small className="setting-hint">{hint}</small>}
-  </div>;
-}
-
-const PIECE_STYLES: readonly (readonly [PieceStyle, string])[] = [['heroes', '3D'], ['classic', 'Clásicas']];
-const SCENE_OPTIONS: readonly (readonly [SceneId, string])[] = SCENE_IDS.map(id => [id, SCENE_SHORT[id]] as const);
-const ARMY_OPTIONS: readonly (readonly [ArmyPackId, string])[] = ARMY_PACK_IDS.map(id => [id, ARMY_SHORT[id]] as const);
-
-const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', '1×'], ['quick', '2×'], ['off', 'Off']];
-const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
-
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  return <label className="toggle">
-    <span><span className="setting-label">{label}</span></span>
-    <input type="checkbox" role="switch" checked={value} onChange={e => onChange(e.target.checked)} />
-    <i aria-hidden="true" />
-  </label>;
-}
-
-const CAN_VIBRATE = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-
-function SettingsPanel() {
-  const battles = useSettings(s => s.battles);
-  const quality = useSettings(s => s.quality);
-  const hints = useSettings(s => s.hints);
-  const coordinates = useSettings(s => s.coordinates);
-  const rotate = useSettings(s => s.rotate);
-  const haptics = useSettings(s => s.haptics);
-  const cameraLock = useSettings(s => s.cameraLock);
-  const pieces = useSettings(s => s.pieces);
-  const scene = useSettings(s => s.scene);
-  const whiteArmy = useSettings(s => s.whiteArmy);
-  const blackArmy = useSettings(s => s.blackArmy);
-  const setSettings = useSettings(s => s.set);
-  const dueling = useGameStore(s => !!s.duel);
-  const volume = useAudioSettings(s => s.volume);
-  const muted = useAudioSettings(s => s.muted);
-  const setVolume = useAudioSettings(s => s.setVolume);
-  const toggleMute = useAudioSettings(s => s.toggleMute);
-  return <details className="settings">
-    <summary>AJUSTES</summary>
-    <Segmented label="Escenario" value={scene} options={SCENE_OPTIONS} onChange={v => setSettings({ scene: v })} />
-    <Segmented label="Piezas" value={pieces} options={PIECE_STYLES} onChange={v => setSettings({ pieces: v })} disabled={dueling} />
-    {pieces === 'heroes' && <>
-      <Segmented label="Ejército blanco" value={whiteArmy} options={ARMY_OPTIONS} disabled={dueling}
-        onChange={v => { preloadPack(v); setSettings({ whiteArmy: v }); }} />
-      <Segmented label="Ejército negro" value={blackArmy} options={ARMY_OPTIONS} disabled={dueling}
-        onChange={v => { preloadPack(v); setSettings({ blackArmy: v }); }} />
-    </>}
-    <Segmented label="Batallas" value={pieces === 'classic' ? 'off' : battles} options={BATTLES} onChange={v => setSettings({ battles: v })} disabled={pieces === 'classic'} />
-    <Segmented label="Calidad" value={quality} options={QUALITIES} onChange={v => setSettings({ quality: v })} />
-    <div className="setting">
-      <span className="setting-label">Sonido</span>
-      <div className="sound-row">
-        <button className="sound-mute" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Activar el sonido' : 'Silenciar'} title="Silenciar (M)"><SpeakerIcon muted={muted} /></button>
-        <input type="range" min={0} max={100} step={1} value={Math.round((muted ? 0 : volume) * 100)} onChange={e => setVolume(Number(e.target.value) / 100)} aria-label="Volumen" />
-        <span className="sound-level">{muted ? 'Mudo' : `${Math.round(volume * 100)}%`}</span>
-      </div>
-    </div>
-    <Toggle label="Jugadas posibles" value={hints} onChange={v => setSettings({ hints: v })} />
-    <Toggle label="Coordenadas" value={coordinates} onChange={v => setSettings({ coordinates: v })} />
-    <Toggle label="Fijar cámara" value={cameraLock} onChange={v => setSettings({ cameraLock: v })} />
-    <Toggle label="Girar tablero" value={rotate} onChange={v => setSettings({ rotate: v })} />
-    {CAN_VIBRATE && <Toggle label="Vibración" value={haptics} onChange={v => setSettings({ haptics: v })} />}
-  </details>;
 }
 
 function LevelControl({ level }: { level: number }) {
@@ -299,6 +196,7 @@ export function GameUI() {
   const [confirm, setConfirm] = useState<null | 'reset' | 'resign' | 'draw'>(null);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 3800); return () => clearTimeout(t); }, [notice]);
+  const openBoardMenu = useUiStore(s => s.openBoardMenu);
   const menu = useUiStore(s => s.menu);
   const setMenu = useUiStore(s => s.setMenu);
   const duelTitle = useUiStore(s => s.duelTitle);
@@ -383,24 +281,24 @@ export function GameUI() {
   const strip = (color: Color, where: 'top' | 'bottom') => <PlayerStrip color={color} where={where} turn={turn} mode={mode} thinking={thinking} taken={taken[color]} lead={color === 'w' ? lead : -lead} clockMs={showClocks ? clock[color] : null} />;
 
   return <main className="app-shell" data-theme={theme.id}>
-    <header className="topbar">
+    <header className="topbar" inert={menu || route !== 'game'}>
       <div className="brand-lockup">
         <BrandCrest size={40} className="brand-mark-svg" />
         <BrandWordmark variant="compact" />
       </div>
       <div className="topbar-actions">
-        <button className="topbar-icon-btn topbar-profile-btn" onClick={() => setMenu(true, 'profile')} aria-label="Perfil" title="Perfil y estadísticas">
+        <button className="topbar-icon-btn topbar-profile-btn" onClick={() => openBoardMenu('profile')} aria-label="Perfil" title="Perfil y estadísticas">
           <IconUser size={16} /><span>Perfil</span>
         </button>
-        <button className="topbar-icon-btn" onClick={() => setMenu(true, 'armory')} aria-label="Armería 3D" title="Armería 3D y escenarios">
+        <button className="topbar-icon-btn" onClick={() => openBoardMenu('armory')} aria-label="Armería 3D" title="Armería 3D y escenarios">
           <IconShield size={16} /><span>Armería</span>
         </button>
-        <button className="topbar-menu" onClick={() => setMenu(true, 'main')} aria-label="Menú">
+        <button className="topbar-menu" onClick={() => openBoardMenu('main')} aria-label="Menú">
           <IconMenu size={16} /><span>Menú</span>
         </button>
       </div>
     </header>
-    <div className="game-layout">
+    <div className="game-layout" inert={menu || route !== 'game'}>
       <div className={`board-area${duel && staged ? ' dueling' : ''}`}>
         <div className="board-header">
           <span>{SCENES[theme.id].name.toUpperCase()}{variant === 'portals' && !puzzle ? ' · PORTALES' : ''}</span>
@@ -409,7 +307,7 @@ export function GameUI() {
         {webgl ? <SceneBoundary><ChessScene /></SceneBoundary> : <NoWebGL />}
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
-        {duel && staged && <div className="battle-badge"><IconSwords size={14} /> {duelTitle ?? 'Duelo'}</div>}
+        {duel && staged && <div className="battle-badge" data-caster={duel.attacker.type === 'q' && (duel.attacker.color === 'w' ? whiteArmy : blackArmy) === 'legends' ? 'queen' : undefined}><IconSwords size={14} /> {duelTitle ?? 'Duelo'}</div>}
         {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{factionShort(turn)}</div>}
         {!cameraLock && !duel && !menu && (
           <div className="freelook-pill" role="status">
@@ -493,7 +391,7 @@ export function GameUI() {
         </div>
         <div className="panel-head">
           <span className="eyebrow">{puzzleDef ? 'RETO' : modeLabel(mode, variant, timeControl).toUpperCase()}</span>
-          {puzzleDef && <h2>{puzzleDef.title}</h2>}
+          <h2>{puzzleDef?.title ?? 'Partida'}</h2>
         </div>
         {!puzzleDef && mode.kind === 'cpu' && <LevelControl level={mode.level} />}
         {showClocks && (
@@ -515,6 +413,9 @@ export function GameUI() {
           <div><small>{PHASE_HINT[phase] ?? message}</small><strong>{factionName(turn)}{you}</strong></div>
         </div>
         <MoveHistory history={history} startFen={startFen} />
+        {piecesStyle !== 'classic' && <button className="speed-control" onClick={cycleBattles} disabled={!!duel}>
+          <IconSwords size={16}/>Velocidad de duelos<strong>{battles === 'off' ? 'Sin duelos' : battleSpeedLabel}</strong>
+        </button>}
         <div className="button-row">
           <button onClick={undo} disabled={!undoable}><IconUndo size={15} /> Deshacer</button>
           <button onClick={askReset}><IconReset size={15} /> Reiniciar</button>

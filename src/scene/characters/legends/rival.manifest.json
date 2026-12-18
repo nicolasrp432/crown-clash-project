@@ -1,0 +1,101 @@
+{
+  "asset": "Doom",
+  "generator": "tools/blender/packs/legends/rival.py",
+  "blender": "5.2.2 LTS",
+  "fps": 24,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Chest",
+    "Head",
+    "UpperArm_R",
+    "Forearm_R",
+    "Hand_R",
+    "Finger0_R",
+    "Finger1_R",
+    "Finger2_R",
+    "Finger3_R",
+    "Finger4_R",
+    "UpperArm_L",
+    "Forearm_L",
+    "Hand_L",
+    "Finger0_L",
+    "Finger1_L",
+    "Finger2_L",
+    "Finger3_L",
+    "Finger4_L",
+    "Cape00",
+    "Cape01",
+    "Cape02",
+    "Cape03",
+    "Cape04",
+    "Cape05",
+    "Cape06",
+    "Cape07",
+    "Cape08",
+    "Cape09",
+    "Cape10",
+    "Cape11",
+    "Pouch",
+    "Thigh_R",
+    "Shin_R",
+    "Foot_R",
+    "Thigh_L",
+    "Shin_L",
+    "Foot_L",
+    "Arc"
+  ],
+  "materials": [
+    "CC_Armor",
+    "CC_Cloth",
+    "CC_Trim"
+  ],
+  "triangles": 7610,
+  "height": 1.0039,
+  "clips": {
+    "Idle": {
+      "duration": 2.6666666666666665,
+      "loop": true
+    },
+    "Move": {
+      "duration": 1.5833333333333333,
+      "loop": true
+    },
+    "Attack": {
+      "duration": 1.2083333333333333,
+      "loop": false,
+      "impactTime": 0.5833333333333334
+    },
+    "Cast": {
+      "duration": 2.0416666666666665,
+      "loop": false,
+      "releaseTime": 0.875,
+      "impactTime": 1.3333333333333333
+    },
+    "Block": {
+      "duration": 1.0833333333333333,
+      "loop": false,
+      "impactTime": 0.3333333333333333
+    },
+    "Check": {
+      "duration": 1.2083333333333333,
+      "loop": true
+    },
+    "Hit": {
+      "duration": 0.875,
+      "loop": false
+    },
+    "Defeat": {
+      "duration": 1.7916666666666667,
+      "loop": false
+    },
+    "Victory": {
+      "duration": 2.2916666666666665,
+      "loop": false
+    }
+  },
+  "glbBytes": 1263508,
+  "source": "doom-v1.blend",
+  "boardScale": 1.12
+}

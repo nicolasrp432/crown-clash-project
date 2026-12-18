@@ -33,7 +33,7 @@ npm run qa -- viewer                                        # clips en navegador
 - Exportación con `export_yup`: Blender +Y → Three.js **−Z**. El frente local es −Z, como todos los actores; las negras rotan π en Y desde React.
 - Origen en el centro de la peana, sobre el suelo. El validador exige `min y = 0` (±2 mm).
 - La peana de miniatura forma parte del modelo (hueso `Root`), con una banda del color de la facción.
-- Todas las piezas comparten **la misma peana** (radio 0,34) y la misma escala visual (`BOARD_SCALE` 1,12 en el registro): la jerarquía de tamaños sale de las proporciones, no de escalar. La geometría se mantiene en unidades reales.
+- Las piezas del conjunto base comparten **la misma peana** (radio 0,34) y la misma escala visual (`BOARD_SCALE` 1,12 en el registro): la jerarquía de tamaños sale de las proporciones, no de escalar. La geometría se mantiene en unidades reales.
 - El manifiesto incluye `height` (altura en reposo); el halo de jaque y el visor la usan.
 
 ## Esqueleto
@@ -156,3 +156,63 @@ La validación en GPU real (FPS en escritorio, Android e iOS) está pendiente (F
 6. Registrar la pieza en `registry.ts` (URL, manifiesto, escala) y anotar las cifras en esta página.
 
 **Nunca** usar imágenes o modelos de terceros sin licencia verificada, ni copiar personajes de Battle Chess o Pawned Souls.
+
+## Leyendas · CC-247 y CC-248 · 17 de diciembre de 2026
+
+Los estudios de `assets/blender/review/` se modelaron en Blender a partir de las referencias aportadas para revisión local. El generador de `tools/blender/packs/legends/` carga el cuerpo y el esqueleto de cada fuente, simplifica por articulación y proyecta colores y propiedades de superficie sobre UV. La base queda unida a `Root`. En Leyendas se compensa la escala individual `boardScale` al generar la peana para mantener el radio de 0,34 en el tablero. Hay tres materiales por figura, con las texturas de la armadura empaquetadas en el archivo. Las tres rutas usan el mismo nombre de pieza en `assets/blender/legends/*.blend`, `public/models/legends/*.glb` y `src/scene/characters/legends/*.manifest.json`.
+
+| Pieza y bando | Nombre | Fuente | Triángulos | KiB | Clips | SHA-256 GLB (16 primeros caracteres) |
+|---|---|---|---:|---:|---:|---|
+| Peón blanco | pawn | captain-v2.blend | 7.494 | 1.042 | 9 | 8e0bb8bc30520e31 |
+| Caballo blanco | knight | wolverine-v2.blend | 7.598 | 988 | 8 | e6ee96f52bc2d926 |
+| Torre blanca | rook | thor-v1.blend | 7.252 | 1.217 | 9 | 078dd50ee519a570 |
+| Alfil blanco | bishop | strange-v1.blend | 7.817 | 1.312 | 8 | ba208bbf0515bdd2 |
+| Reina blanca | queen | sue-v1.blend | 7.604 | 1.208 | 9 | 476a7fcbd30740bd |
+| Rey blanco | king | iron-v2.blend | 7.620 | 900 | 8 | 9b36e626298f5353 |
+| Peón negro | doombot | doombot-v1.blend | 7.769 | 1.078 | 9 | 3e00860bff0cc1d7 |
+| Caballo negro | lancer | lancer-v1.blend | 7.619 | 1.012 | 8 | feedcbc78d985fba |
+| Alfil negro | oracle | oracle-v1.blend | 7.902 | 1.220 | 8 | d4bcbeb69c82b32b |
+| Torre negra | bastion | bastion-v1.blend | 7.618 | 972 | 8 | fd699bdaa38a89da |
+| Reina negra | scarlet | scarlet-v1.blend | 7.849 | 1.502 | 9 | 4f3029120ccdf955 |
+| Rey negro | rival | doom-v1.blend | 7.610 | 1.234 | 9 | aec7c5d5c6434429 |
+
+Además de Idle, Move, Attack, Block, Hit, Defeat y Victory, ambos peones incluyen Bash y Throw, el caballo Cleave, la torre Cast y Throw y los dos reyes Check. Doom también incluye Cast. El bloqueo de Iron Man se añade al crear su versión de tablero. El marcador grab de Thor indica el retorno de Mjölnir. Los marcadores de los dos reyes se consultan por bando.
+
+En CC-250, Doctor Strange ocupa los dos alfiles blancos de Leyendas. Sus 36 huesos incluyen once articulaciones para la capa. El atlas conserva la piel y la emisión del mandala. Las mallas de los anillos se regeneran en `mandala.py`. El rayo parte del hueso `Mandala` y sigue al objetivo. A 24 fps los marcadores de lanzamiento e impacto son 11 y 17 en Attack y 17 y 26 en Cast. El portal usa Cast. El proyectil y la levitación usan Attack. Block intercepta en el fotograma 8.
+
+En CC-253, Sue Storm ocupa la reina blanca. Su versión de tablero conserva 34 articulaciones. La textura del cuerpo usa CC_Armor. CC_Cloth y CC_Trim mantienen la peana visible. En cada captura de una reina blanca se alternan Paso invisible, Campo de fuerza e Impulso cinético según el historial confirmado de ese bando. A 24 fps los fotogramas de lanzamiento e impacto son 52 y 60 en Promote, 13 y 20 en Cast y 12 y 18 en Attack. El nombre Promote designa el efecto de invisibilidad y es independiente de la promoción de peones. Block activa el escudo de mano con impacto en el fotograma 10. Los efectos de Three.js siguen el reloj del clip y Hand_R. Con movimiento reducido se omiten los campos y el velo.
+
+En CC-255, la Bruja Escarlata ocupa la reina negra de Leyendas. Sus 47 huesos controlan también la capa, los mechones, dos remolinos, un sello, un escudo y un proyectil. `chaos.py` reconstruye los cinco efectos en la malla de juego. Una sola llamada adicional de dibujo da brillo a los cinco puntos en Three.js. El ciclo de capturas negras alterna Magia del caos (Cast), Orbe carmesí (Throw) y Descarga escarlata (Attack). A 24 fps los fotogramas de lanzamiento e impacto son 22 y 34, 20 y 26, y 12 y 18 respectivamente. El escudo de Block intercepta en el fotograma 10. Con movimiento reducido se usa Attack sin el brillo adicional.
+
+En CC-257, los ocho peones negros de Leyendas comparten el GLB del Doombot. Cada figura tiene su propio esqueleto de 35 huesos. Move enciende dos toberas dorsales y dos en las botas. La peana se desplaza a ras del tablero. Los dos proyectiles y los cuatro chorros están en la malla. El brillo se dibuja en una sola pasada adicional por peón activo.
+
+Las capturas de peones negros rotan entre Disparo de plasma (Attack), Salva doble (Throw) y Golpe de acero (Bash) según el historial confirmado. Los lanzamientos e impactos a 24 fps ocurren en los fotogramas 16 y 23 para Attack, 18 y 26 para Throw. Bash impacta en el 14 y Block intercepta en el 12. Los disparos convergen en el pecho del rival. Con movimiento reducido se usa Bash. Al paso conserva la emboscada y queda fuera de la rotación.
+
+En CC-258 y CC-261, Lancero, Oráculo y Bastión completan los seis puestos negros que usaban Destino. Las tres figuras comparten los clips Idle, Move, Attack, Block, Hit, Defeat y Victory. El Lancero añade Cleave, el Oráculo Cast y el Bastión Bash. A 24 fps los impactos de Attack y del poder especial se producen en los fotogramas 12 y 16, 19 y 28, 14 y 18 respectivamente. El cetro del Oráculo libera la energía en el 12 y el 18. Las tres guardias interceptan en el 9. `LanceTip`, `Orb` y `Core_R` / `Core_L` son los puntos de emisión. La rotación de poderes depende del historial de capturas de esa clase y bando. Con movimiento reducido se omiten los halos y se usa el ataque básico.
+
+Para regenerar con las fuentes presentes, ejecutar desde la raíz del proyecto. El último comando abre los doce archivos en segundo plano, comprueba los pesos, las pistas y las texturas y renderiza las piezas a su escala de tablero.
+
+```bash
+mkdir -p qa-shots/cc-248
+npm run blender:build -- --pack captain_study king_v2
+npm run blender:build -- --pack hero_study bishop
+npm run blender:build -- --pack hero_study sue
+npm run blender:build -- --pack hero_study scarlet
+npm run blender:build -- --pack doom_study bot
+CC_REVIEW_DIR="$PWD/qa-shots/cc-258" npm run blender:build -- --pack doom_study lancer oracle bastion
+npm run blender:build -- --pack legends king pawn knight rook bishop queen rival scarlet doombot lancer oracle bastion
+CC_REVIEW_DIR="$PWD/qa-shots/cc-258" node tools/review/guard-pack.mjs --study
+CC_REVIEW_DIR="$PWD/qa-shots/cc-258" node tools/review/guard-pack.mjs
+for role in king pawn knight rook bishop queen rival scarlet doombot lancer oracle bastion; do
+  npm run assets:validate -- "public/models/legends/$role.glb" || exit 1
+done
+node tools/blender/packs/captain_study/check-poses.mjs public/models/legends/*.glb
+node tools/blender/packs/hero_study/check-bishop.mjs public/models/legends/bishop.glb
+node tools/blender/packs/hero_study/check-sue.mjs public/models/legends/queen.glb
+node tools/blender/packs/doom_study/bot-check.mjs public/models/legends/doombot.glb
+node tools/blender/packs/hero_study/scarlet-check.mjs public/models/legends/scarlet.glb
+node tools/blender/packs/hero_study/check-motion.mjs public/models/legends/knight.glb public/models/legends/rook.glb
+bash tools/blender/run.sh -t 4 -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/blender/packs/legends/review.py -- "$PWD/qa-shots/cc-248"
+```
+
+En el visor de desarrollo, `?viewer=pawn&pack=legends&side=b` muestra al Doombot, `?viewer=queen&pack=legends` muestra a Sue Storm, `?viewer=queen&pack=legends&side=b` a la Bruja Escarlata y `?viewer=bishop&pack=legends` muestra a Doctor Strange. La opción `?viewer=king&pack=legends` selecciona a Iron Man y `&side=b` selecciona a Doom. Las dos figuras que muestra el visor reproducen el mismo archivo para revisar sus clips. En partida, el bando y la pieza determinan el modelo.

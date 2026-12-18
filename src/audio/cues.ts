@@ -130,7 +130,7 @@ export function duelSounds(family: ChoreographyId, attacker: Fighter, defender: 
   return out.sort((a, b) => a.at - b.at);
 }
 
-export type TravelTimes = { anticipation: number; travel: number; footfalls: number };
+export type TravelTimes = { anticipation: number; travel: number; footfalls: number; thrusters?: boolean };
 export type TravelSound = { at: number; name: SfxName; params?: SfxParams };
 
 /**
@@ -142,6 +142,8 @@ export function travelSounds(type: PieceSymbol, color: Color, t: TravelTimes): T
   const footfalls = (name: SfxName) => Array.from({ length: t.footfalls }, (_, i) => ({ at: t.anticipation + t.travel * (i + 1) / t.footfalls, name }));
   switch (type) {
     case 'p':
+      if (t.thrusters) return [{ at: t.anticipation, name: 'dash' }, { at: arrive, name: 'land' }];
+      return footfalls('step');
     case 'k':
       return footfalls('step');
     case 'r':

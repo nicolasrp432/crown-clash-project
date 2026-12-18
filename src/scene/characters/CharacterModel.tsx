@@ -1,9 +1,13 @@
 import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { Color as ThreeColor, MeshPhysicalMaterial, type Material, type Mesh, type MeshStandardMaterial, type Skeleton, type SkinnedMesh } from 'three';
+import { Color as ThreeColor, MeshPhysicalMaterial, Group, InstancedMesh, type Material, Mesh, type MeshStandardMaterial, type Skeleton, type SkinnedMesh } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Color } from 'chess.js';
+import { guardEffects, isGuard } from './guardEffects';
+import { doombotEffects } from './doombotEffects';
+import { scarletEffects } from './scarletEffects';
+import { effects } from './sueEffects';
 import { CharacterAnimator } from './CharacterAnimator';
 import type { CharacterAsset } from './registry';
 import { armyPack } from '../../packs/registry';
@@ -26,6 +30,19 @@ function factionMaterial(source: Material, faction: Color, packId: ArmyPackId): 
     emissiveIntensity: src.emissiveIntensity ?? 1.0,
     side: src.side,
   });
+  // An authored atlas includes multiple surface types. Keep its UVs and PBR maps.
+  if (src.map && packId === 'legends') {
+    material.map = src.map;
+    material.metalnessMap = src.metalnessMap;
+    material.roughnessMap = src.roughnessMap;
+    material.normalMap = src.normalMap;
+    material.emissiveMap = src.emissiveMap;
+    // Keep some diffuse fill on polished armour under the dark arena sky.
+    material.metalness *= 0.72;
+    material.envMapIntensity = 1.35;
+    material.color.multiplyScalar(1.13);
+    return material;
+  }
   const pack = armyPack(packId);
   const look = pack.factions[faction].palette[source.name];
   if (look) {
@@ -191,6 +208,31 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
   // The mixer lives exactly as long as the mount: created in the effect, disposed in its cleanup.
   // (Creating it in useMemo broke when StrictMode or a remount ran cleanup and setup again:
   // the memoised animator stayed disposed while still published to the actor handle.)
+  const fields = useRef<ReturnType<typeof effects> | null>(null);
+  useLayoutEffect(() => {
+    const scarlet = asset.manifest.asset === 'Scarlet';
+    const bot = asset.manifest.asset === 'Doombot';
+    const guard = isGuard(asset.manifest.asset);
+    if (!guard && !bot && !scarlet && asset.manifest.asset !== 'Sue') return;
+    const group = new Group();
+    group.name = asset.manifest.asset + 'Fields';
+    model.add(group);
+    fields.current = guard ? guardEffects(group, model, asset.manifest)
+      : bot ? doombotEffects(group, model, asset.manifest)
+      : scarlet ? scarletEffects(group, model) : effects(group, model, true);
+    return () => {
+      fields.current = null;
+      model.remove(group);
+      group.traverse(o => {
+        if (o instanceof Mesh) {
+          if (o instanceof InstancedMesh) o.dispose();
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      });
+    };
+  }, [model, asset]);
+
   const animator = useRef<CharacterAnimator | null>(null);
   useLayoutEffect(() => {
     const a = new CharacterAnimator(model, gltf.animations, { idlePhase: Math.random() });
@@ -213,12 +255,17 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
 
   useFrame((state, delta) => {
     animator.current?.update(Math.min(delta, 0.1));
+    if (fields.current && animator.current) {
+      fields.current(prefersReducedMotion() ? 'Reduced' : animator.current.current ?? 'Idle', animator.current.clipTime * 24);
+    }
     if (pulseGlows.length > 0 && !prefersReducedMotion()) {
       const t = state.clock.elapsedTime;
       const pulse = pulseMode === 'fire'
         ? 0.85 + 0.17 * Math.sin(t * 7.4 + flickerSeed) + 0.08 * Math.sin(t * 15.8 + flickerSeed * 1.9)
         : 0.91 + 0.11 * Math.sin(t * 2.4 + flickerSeed);
-      for (const g of pulseGlows) g.mat.emissiveIntensity = g.base * pulse;
+      for (const g of pulseGlows) {
+        if (g.mat.userData.duelGlow === undefined) g.mat.emissiveIntensity = g.base * pulse;
+      }
     }
   });
 

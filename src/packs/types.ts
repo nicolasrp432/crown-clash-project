@@ -38,6 +38,7 @@ export type ArmyPackId =
   | 'chunky_orbital'
   | 'chunky_infernal'
   | 'chunky_monumental'
+  | 'legends'
   | 'doomsday'
   | 'medieval'
   | 'orbital'

@@ -4,16 +4,20 @@ import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-
 import type { PieceSymbol } from 'chess.js';
 import { CharacterModel } from '../scene/characters/CharacterModel';
 import type { CharacterAnimator, ClipName } from '../scene/characters/CharacterAnimator';
-import { CHARACTER_ASSETS } from '../scene/characters/registry';
+import { assetFor, isArmyPackId } from '../packs/registry';
 
-const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Block', 'Hit', 'Defeat', 'Victory', 'Check', 'Bash', 'Cleave', 'Throw', 'Cast'];
+const CLIPS: ClipName[] = ['Idle', 'Move', 'Attack', 'Block', 'Hit', 'Defeat', 'Victory', 'Check', 'Bash', 'Cleave', 'Throw', 'Cast', 'Promote'];
 
 /**
  * Dev-only animation viewer: `/?viewer=pawn`, `/?viewer=king`. Both factions side by side, every clip on demand,
  * and `window.__cc.viewer.pose(clip, seconds)` to freeze exact frames for tools/qa.
  */
 export function CharacterViewer({ type }: { type: PieceSymbol }) {
-  const asset = CHARACTER_ASSETS[type];
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('pack');
+  const pack = isArmyPackId(requested) ? requested : 'medieval';
+  const color = params.get('side') === 'b' ? 'b' : 'w';
+  const asset = assetFor(pack, type, color);
   const animators = useRef<(CharacterAnimator | null)[]>([null, null]);
   const [clip, setClip] = useState<ClipName>('Idle');
   const [ready, setReady] = useState(0);
@@ -69,7 +73,7 @@ export function CharacterViewer({ type }: { type: PieceSymbol }) {
         <Suspense fallback={null}>
           {(['w', 'b'] as const).map((color, i) => (
             <group key={color} position={[i === 0 ? -0.45 : 0.45, 0, 0]} rotation={[0, Math.PI + turn, 0]}>
-              <CharacterModel asset={asset} color={color} onAnimator={a => { animators.current[i] = a; setReady(animators.current.filter(Boolean).length); }} />
+              <CharacterModel asset={asset} packId={pack} color={color} onAnimator={a => { animators.current[i] = a; setReady(animators.current.filter(Boolean).length); }} />
             </group>
           ))}
         </Suspense>

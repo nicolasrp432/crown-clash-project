@@ -17,6 +17,7 @@ import type { Square } from 'chess.js';
 import { squareToWorld } from '../chess/coords';
 import { useSettings } from '../settings';
 import { createDioramaCoordTexture, createGlowTexture, createRingTexture } from './textures';
+import { NexusFrame, marbleMap } from './Nexus';
 import { useTheme } from './useTheme';
 import type { DioramaLook } from './themes';
 import { camera, prefersReducedMotion } from './sceneBus';
@@ -114,9 +115,12 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
   const subARef = useRef<InstancedMesh>(null);
   const subBRef = useRef<InstancedMesh>(null);
 
+  const nexus = useTheme().id === 'nexo';
+  const marble = useMemo(() => nexus ? marbleMap() : null, [nexus]);
+  useEffect(() => () => marble?.dispose(), [marble]);
   const geos = useMemo(() => ({
     // Top glossy biome cap (footprint ~0.97 with rounded bevel rims -> crisp micro-crevice seams)
-    cap: createBeveledBlockGeometry(0.87, 0.22, 0.11, 0.048, 0.046, 3),
+    cap: nexus ? createBeveledBlockGeometry(0.95, 0.22, 0.05, 0.019, 0.021, 2) : createBeveledBlockGeometry(0.87, 0.22, 0.11, 0.048, 0.046, 3),
     // Middle terrain cross-section layer (soil / ice / volcanic rock / steel)
     subA: createBeveledBlockGeometry(0.90, 0.28, 0.10, 0.036, 0.034, 2),
     // Bottom bedrock layer with chunky island silhouette
@@ -127,8 +131,14 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
     band: createBeveledBlockGeometry(FRAME_OUTER - 0.06, 0.14, 0.38, 0.055, 0.045, 2),
     // Thick tapered diorama bedrock underside
     plinth: createBeveledBlockGeometry(FRAME_OUTER - 0.34, 0.38, 0.34, 0.08, 0.075, 3),
-  }), []);
+  }), [nexus]);
 
+  useLayoutEffect(() => {
+    if (!nexus) return;
+    const {position, uv} = geos.cap.attributes;
+    for (let i=0; i<position.count; ++i) uv.setXY(i, position.getX(i)+.5, position.getZ(i)+.5);
+    uv.needsUpdate = true;
+  }, [geos,nexus]);
   useEffect(() => () => { Object.values(geos).forEach(g => g.dispose()); }, [geos]);
 
   useLayoutEffect(() => {
@@ -154,7 +164,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
 
         // Keep top playing surface tightly level at SURFACE_Y (tiny ±0.004 hand-carved relief).
         dummy.position.set(x, SURFACE_Y + (n - 0.5) * 0.006, z);
-        dummy.rotation.set(0, 0, 0);
+        dummy.rotation.set(0, nexus ? Math.floor(n*4) * Math.PI / 2 : 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
 
@@ -198,7 +208,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
       ref.current.instanceMatrix.needsUpdate = true;
       if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
     }
-  }, [look]);
+  }, [look, nexus]);
 
   return (
     <group>
@@ -206,6 +216,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
       <instancedMesh ref={lightRef} args={[geos.cap, undefined, 32]} castShadow receiveShadow raycast={noRaycast}>
         <meshPhysicalMaterial
           color="#ffffff"
+          map={marble}
           roughness={look.tileRoughness}
           metalness={look.tileMetalness}
           clearcoat={look.tileClearcoat}
@@ -217,6 +228,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
       <instancedMesh ref={darkRef} args={[geos.cap, undefined, 32]} castShadow receiveShadow raycast={noRaycast}>
         <meshPhysicalMaterial
           color="#ffffff"
+          map={marble}
           roughness={look.tileRoughness}
           metalness={look.tileMetalness}
           clearcoat={look.tileClearcoat}
@@ -226,15 +238,18 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
         />
       </instancedMesh>
 
-      {/* 64 middle cross-section terrain blocks (soil / ice / rock / steel) */}
-      <instancedMesh ref={subARef} args={[geos.subA, undefined, 64]} castShadow receiveShadow raycast={noRaycast}>
-        <meshPhysicalMaterial color="#ffffff" roughness={0.58} metalness={0.04} clearcoat={0.22} clearcoatRoughness={0.35} />
-      </instancedMesh>
+      {/* The solid enamel base encloses these two layers entirely. */}
+      {!nexus && <>
+        {/* 64 middle cross-section terrain blocks (soil / ice / rock / steel) */}
+        <instancedMesh ref={subARef} args={[geos.subA, undefined, 64]} castShadow receiveShadow raycast={noRaycast}>
+          <meshPhysicalMaterial color="#ffffff" roughness={0.58} metalness={0.04} clearcoat={0.22} clearcoatRoughness={0.35} />
+        </instancedMesh>
 
-      {/* 64 lower bedrock blocks */}
-      <instancedMesh ref={subBRef} args={[geos.subB, undefined, 64]} raycast={noRaycast}>
-        <meshStandardMaterial color="#ffffff" roughness={0.72} metalness={0.06} />
-      </instancedMesh>
+        {/* 64 lower bedrock blocks */}
+        <instancedMesh ref={subBRef} args={[geos.subB, undefined, 64]} raycast={noRaycast}>
+          <meshStandardMaterial color="#ffffff" roughness={0.72} metalness={0.06} />
+        </instancedMesh>
+      </>}
 
       {/* Chunky beveled outer collar bezel (sits slightly recessed so the 64 tiles stand proud) */}
       <mesh geometry={geos.collar} position={[0, SURFACE_Y - 0.05, 0]} castShadow receiveShadow raycast={noRaycast}>
@@ -246,6 +261,8 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
           clearcoatRoughness={0.24}
         />
       </mesh>
+
+      {nexus && <NexusFrame />}
 
       {/* Crisp rounded coordinate badges on the beveled collar */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SURFACE_Y - 0.046, 0]} raycast={noRaycast} renderOrder={1}>
@@ -275,6 +292,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
 }
 
 function Pulse({ square, color, ring }: { square: Square; color: string; ring: Texture }) {
+  const nexus = useTheme().id === 'nexo';
   const mesh = useRef<Mesh>(null);
   const [x, , z] = squareToWorld(square);
   useLayoutEffect(() => {
@@ -283,10 +301,12 @@ function Pulse({ square, color, ring }: { square: Square; color: string; ring: T
     const material = m.material as MeshBasicMaterial;
     m.visible = true;
     const tl = gsap.timeline({ onComplete: () => { m.visible = false; } });
-    tl.fromTo(m.scale, { x: 0.6, y: 0.6, z: 0.6 }, { x: 9, y: 9, z: 9, duration: 1.1, ease: 'power2.out' }, 0.05)
-      .fromTo(material, { opacity: 0.85 }, { opacity: 0, duration: 1.1, ease: 'power1.in' }, 0.05);
+    const extent = nexus ? 2 : 9;
+    const duration = nexus ? .64 : 1.1;
+    tl.fromTo(m.scale, { x: 0.6, y: 0.6, z: 0.6 }, { x: extent, y: extent, z: extent, duration, ease: 'power2.out' }, 0.05)
+      .fromTo(material, { opacity: nexus ? .48 : .85 }, { opacity: 0, duration, ease: 'power1.in' }, 0.05);
     return () => { tl.kill(); m.visible = false; };
-  }, [square]);
+  }, [square, nexus]);
   return (
     <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[x, SURFACE_Y + 0.012, z]} visible={false} raycast={noRaycast} renderOrder={2}>
       <planeGeometry args={[1, 1]} />
@@ -343,7 +363,7 @@ function SelectionMarker({ square, glow, ring }: { square: Square; glow: Texture
 }
 
 function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | null; targets: LegalTarget[]; glow: Texture; ring: Texture }) {
-  const { markers } = useTheme();
+  const { markers, id } = useTheme();
   const refs = useRef<(Group | null)[]>([]);
   const captureRefs = useRef<(Mesh | null)[]>([]);
   const key = selected + targets.map(t => t.square).join();
@@ -373,6 +393,9 @@ function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | nu
   return <>
     {targets.map((target, i) => {
       const [x, , z] = squareToWorld(target.square);
+      // The Nexo inverts its markers on ivory so they remain visible in the skylight.
+      const lightStone = id === 'nexo' && (x - z) % 2 === 0;
+      const dot = lightStone ? '#0D4C67' : markers.legal;
       return (
         <group key={target.square} ref={el => { refs.current[i] = el; }} position={[x, 0, z]}>
           {target.capture ? <>
@@ -385,7 +408,7 @@ function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | nu
             {/* Chunky candy dot indicator for crisp high-contrast visibility over bright diorama tiles */}
             <mesh position={[0, SURFACE_Y + 0.018, 0]} raycast={noRaycast} renderOrder={3}>
               <cylinderGeometry args={[0.17, 0.19, 0.036, 20]} />
-              <meshPhysicalMaterial color={markers.legal} roughness={0.18} clearcoat={0.9} emissive={markers.legal} emissiveIntensity={0.45} />
+              <meshPhysicalMaterial color={dot} roughness={lightStone ? .54 : .18} clearcoat={lightStone ? .1 : .9} emissive={dot} emissiveIntensity={lightStone ? .08 : .45} />
             </mesh>
             <Glow texture={glow} color={markers.legalCore} size={0.52} opacity={0.55} y={SURFACE_Y + 0.01} />
           </>}

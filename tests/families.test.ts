@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHOREOGRAPHIES } from '../src/combat/choreography';
-import { planShots, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from '../src/combat/families';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { planShots, reachFor, STAGING, TRAILS, type CameraPlan, type DuelGeometry } from '../src/combat/families';
 import { CHARACTER_ASSETS } from '../src/scene/characters/registry';
 
 const ids = Object.keys(CHOREOGRAPHIES) as (keyof typeof CHOREOGRAPHIES)[];
@@ -38,7 +39,23 @@ describe('family staging (CC-041)', () => {
     }
   });
 
-  it.each(['shoulder', 'wide', 'tracking', 'low', 'orbit'] as CameraPlan[])('plans finite, ordered %s shots on both sides', plan => {
+  it('keeps the edges of both figures in the portrait quake shot during impact zoom', () => {
+    const aspect = 390 / 844;
+    const g: DuelGeometry = { stand: [0, 1.86], defender: [0, 0], dir: [0, -1], side: 1, reach: reachFor(aspect) };
+    const camera = new PerspectiveCamera(36 - 2.8, aspect, 0.01, 100);
+    const shots = planShots('fault', g, { approach: 0.7, attack: 1, impact: 2, lungeStart: 1 });
+    for (const { shot } of shots) {
+      if (shot.kind !== 'battle') throw new Error('expected a battle shot');
+      camera.position.set(...shot.position);
+      camera.lookAt(...shot.target);
+      camera.updateMatrixWorld();
+      for (const z of [-0.38, 1.86 + 0.38]) {
+        expect(Math.abs(new Vector3(0, 0.8, z).project(camera).x)).toBeLessThan(1);
+      }
+    }
+  });
+
+  it.each(['shoulder', 'portal', 'fault', 'wide', 'tracking', 'low', 'orbit'] as CameraPlan[])('plans finite, ordered %s shots on both sides', plan => {
     for (const side of [1, -1] as const) {
       const g: DuelGeometry = { stand: [0, 1.2], defender: [0, -0.5], dir: [0, -1], side };
       const shots = planShots(plan, g, { approach: 0.7, attack: 1.05, impact: 1.4, lungeStart: 1.1 });

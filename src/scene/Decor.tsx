@@ -4,6 +4,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, type Group, t
 import { createBeveledBlockGeometry, SURFACE_Y } from './Board';
 import { createGlowTexture } from './textures';
 import type { SceneId } from './themes';
+import { NexusPalace } from './Nexus';
 import { prefersReducedMotion } from './sceneBus';
 
 const noRaycast = () => null;
@@ -415,80 +416,14 @@ function OrbitalDiorama({ low }: { low: boolean }) {
   );
 }
 
-/** 5. ISLA DEL NEXO: chunky floating beveled gold blocks, glowing crystal clusters & candy portal ring. */
-function NexusDiorama({ low }: { low: boolean }) {
-  const ring = useRef<Mesh>(null);
-  const floaters = useRef<(Group | null)[]>([]);
-  const glow = useMemo(() => createGlowTexture(64), []);
-  const monoGeo = useMemo(() => createBeveledBlockGeometry(0.62, 0.62, 0.12, 0.06, 0.06, 3), []);
-  useEffect(() => () => { glow.dispose(); monoGeo.dispose(); }, [glow, monoGeo]);
-
-  useFrame(({ clock }, dt) => {
-    if (prefersReducedMotion()) return;
-    const t = clock.elapsedTime;
-    if (ring.current) ring.current.rotation.z += dt * 0.35;
-    floaters.current.forEach((g, i) => {
-      if (!g) return;
-      g.position.y = 0.72 + Math.sin(t * 1.6 + i * 2.1) * 0.18;
-      g.rotation.y += dt * (0.45 + i * 0.12);
-    });
-  });
-
-  return (
-    <group>
-      {/* Floating chunky beveled gold monoliths on back crystal islands */}
-      <OutcropPad position={[-5.8, SURFACE_Y - 0.14, -3.55]} topColor="#26C99B" subColor="#284587" size={2.1} />
-      <group position={[-5.8, SURFACE_Y - 0.14, -3.55]}>
-        <group ref={el => { floaters.current[0] = el; }} position={[0, 0.72, 0]}>
-          <mesh geometry={monoGeo} position={[0, 0.31, 0]} castShadow raycast={noRaycast}>
-            <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.18} clearcoat={0.9} />
-          </mesh>
-        </group>
-        <mesh position={[-0.45, 0.28, 0.42]} rotation={[0.2, 0.4, 0.15]} raycast={noRaycast}>
-          <octahedronGeometry args={[0.26, 0]} />
-          <meshPhysicalMaterial color="#38F2B8" emissive="#20D896" emissiveIntensity={0.9} roughness={0.14} clearcoat={0.95} />
-        </mesh>
-      </group>
-
-      <OutcropPad position={[5.8, SURFACE_Y - 0.14, -3.55]} topColor="#F7E7C4" subColor="#284587" size={2.1} />
-      <group position={[5.8, SURFACE_Y - 0.14, -3.55]}>
-        <group ref={el => { floaters.current[1] = el; }} position={[0, 0.72, 0]}>
-          <mesh geometry={monoGeo} position={[0, 0.31, 0]} castShadow raycast={noRaycast}>
-            <meshPhysicalMaterial color="#2CE8A8" metalness={0.35} roughness={0.16} clearcoat={0.95} emissive="#1DC48C" emissiveIntensity={0.55} />
-          </mesh>
-        </group>
-        <mesh position={[0.45, 0.26, 0.36]} rotation={[-0.18, 0.2, -0.2]} raycast={noRaycast}>
-          <octahedronGeometry args={[0.24, 0]} />
-          <meshPhysicalMaterial color="#FFD25A" emissive="#E8A92E" emissiveIntensity={0.75} roughness={0.16} clearcoat={0.95} />
-        </mesh>
-      </group>
-
-      {/* Glossy floating portal ring behind the far side of the island */}
-      {!low && (
-        <group position={[0, 2.5, -8.2]}>
-          <mesh ref={ring} raycast={noRaycast}>
-            <torusGeometry args={[2.5, 0.18, 14, 48]} />
-            <meshPhysicalMaterial color="#E8A92E" metalness={0.82} roughness={0.18} clearcoat={0.9} />
-          </mesh>
-          <mesh raycast={noRaycast}>
-            <torusGeometry args={[2.12, 0.08, 10, 44]} />
-            <meshBasicMaterial color="#2CE8A8" toneMapped={false} />
-          </mesh>
-          <sprite scale={[5.4, 5.4, 1]} raycast={noRaycast}>
-            <spriteMaterial map={glow} color="#2CE8A8" transparent opacity={0.32} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </sprite>
-        </group>
-      )}
-      <StudioSparkles count={low ? 160 : 380} palette={['#7CFFD6', '#FFE28A', '#8CC8FF']} />
-    </group>
-  );
-}
-
 /** The floating diorama island scenery around the 8x8 board for all 5 biomes (ADR-0010). */
 export function Decor({ scene, low }: { scene: SceneId; low: boolean }) {
   if (scene === 'reino') return <KingdomDiorama low={low} />;
   if (scene === 'cripta') return <VolcanicDiorama low={low} />;
   if (scene === 'santuario') return <SanctuaryDiorama low={low} />;
-  if (scene === 'nexo') return <NexusDiorama low={low} />;
+  if (scene === 'nexo') return <>
+    <NexusPalace low={low} />
+    <StudioSparkles count={low ? 96 : 245} palette={['#84FBDC', '#FFE3A0', '#A9C6FF']} />
+  </>;
   return <OrbitalDiorama low={low} />;
 }

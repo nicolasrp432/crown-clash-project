@@ -7,7 +7,8 @@
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
  * Flags: --gpu (real GPU via Metal) --uncapped (no vsync) --mobile --every <ms> --frames <n>
- * Scenarios: cpu | modes | perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
+ * Select an army with --pack legends [--arena nexo]. For the viewer, use --faction b for the opposing model.
+ * Scenarios: guard | botcancel | doombot | scarletcancel | scarlet | suecancel | sue | strange | legends | cpu | modes | perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -108,17 +109,69 @@ if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: false })
 const cpuRate = Number(flag('--cpu', '1'));
 if (cpuRate > 1) await send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
 const isViewer = scenario === 'viewer';
-await send('Page.navigate', { url: isViewer ? `${url}/?viewer=${flag('--piece', 'pawn')}` : url });
+const pack = flag('--pack', '');
+const viewerQuery = new URLSearchParams({viewer: flag('--piece', 'pawn'), pack, side: flag('--faction', 'w')});
+await send('Page.navigate', { url: isViewer ? `${url}/?${viewerQuery}` : url });
 const readyCheck = isViewer ? '!!(window.__cc && window.__cc.viewer && window.__cc.viewer.ready())' : '!!(window.__cc && window.__cc.squareToScreen)';
 const waitReady = async () => {
   for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); }
   // The start menu opens on load; game scenarios start on the board (the menu has its own scenario).
   if (!isViewer && !args.includes('--keep-menu')) await evaluate('window.__cc.ui?.getState().setMenu(false)');
+  if (pack && !isViewer) {
+    const settings = { whiteArmy: pack, blackArmy: pack, pieces: 'heroes', scene: flag('--arena', 'nexo') };
+    await evaluate(`window.__cc.settings.getState().set(${JSON.stringify(settings)})`);
+  }
   await sleep(1500);
 };
 await waitReady();
 /** Back to the game after a scenario replaced the page (the sound sheet). */
 const reloadGame = async () => { await send('Emulation.setDeviceMetricsOverride', viewport); await send('Page.navigate', { url }); await sleep(300); await waitReady(); };
+
+async function queenCancel(scarlet) {
+  const [from, to] = scarlet ? ['h4','e4'] : ['h5','e5'];
+  const opening = scarlet ? [['e2','e4'],['e7','e5'],['d2','d4'],['d8','h4'],['d1','d3']]
+    : [['e2','e4'],['e7','e5'],['d1','h5'],['d7','d5']];
+  const start = scarlet ? 'e4 e5 d4 Qh4 Qd3' : 'e4 e5 Qh5 d5';
+  const capture = scarlet ? ' Qxe4+' : ' Qxe5+';
+  const name = scarlet ? 'scarlet' : 'sue';
+  await evaluate("window.__cc.settings.getState().set({ whiteArmy: 'legends', blackArmy: 'legends', pieces: 'heroes', battles: 'full' })");
+  await sleep(1200);
+  for (const [from,to] of opening) {
+    await move(from,to); await waitIdle();
+  }
+  for (const mode of ['undo','skip','reduced']) {
+    const undo = () => evaluate('window.__cc.store.getState().undo()');
+    if (mode === 'reduced') {
+      await undo(); await sleep(1100);
+      await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    }
+    await move(from,to);
+    if (mode === 'reduced') {
+      await waitIdle();
+      if (await evaluate('window.__ccVariant?.id') !== (scarlet ? 'scarlet-strike' : 'sue-pulse')) throw new Error('Reduced motion failed');
+    } else {
+      const deadline = Date.now()+6000;
+      const active = scarlet ? 'window.__cc.magicAt("h4").Sigil > .75' : 'window.__cc.fieldsAt("h5")?.phase > .75';
+      while (!await evaluate(active)) {
+        if (Date.now() > deadline) throw new Error('No active spell before ' + mode);
+        await sleep(40);
+      }
+      if (mode === 'undo') await undo();
+      else await evaluate('(() => {const s = window.__cc.store.getState(); s.finishBattle(s.duel.id); s.finishBattle(s.duel.id)})()');
+    }
+    await waitIdle(); await sleep(1200);
+    const square = mode === 'undo' ? from : to;
+    const fx = JSON.parse(await evaluate(`JSON.stringify(window.__cc.${scarlet ? 'magicAt' : 'fieldsAt'}('${square}'))`));
+    const history = await evaluate('window.__cc.store.getState().history.join(" ")');
+    const off = await evaluate('JSON.stringify(window.__cc.misplaced())');
+    console.log(mode, history, fx, off);
+    const active = scarlet ? Math.max(fx.Sigil, fx.Ward, fx.Bolt) > .01 : fx?.phase !== 0 || fx.fields;
+    if (history !== start + (mode==='undo' ? '' : capture) || active || off !== '[]') {
+      throw new Error(name + ' did not reset after ' + mode);
+    }
+    await shot(name + '-' + mode);
+  }
+}
 
 const scenarios = {
   async overview() {
@@ -209,6 +262,289 @@ const scenarios = {
     const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
     console.log('history after queen captures:', JSON.stringify(history));
     if (history.at(-1) !== 'Qxf7+' || history[3] !== 'Qxd5') throw new Error('queen captures did not commit exactly once');
+  },
+  suecancel: () => queenCancel(false),
+  scarletcancel: () => queenCancel(true),
+  async guard() {
+    await evaluate("window.__cc.settings.getState().set({whiteArmy:'legends',blackArmy:'legends',pieces:'heroes',scene:'nexo'})");
+    await sleep(1750);
+    const files = ['b8','g8','c8','f8','a8','h8'];
+    const read = square => evaluate(`JSON.stringify(window.__cc.guardAt('${square}'))`).then(JSON.parse);
+    const guards = await Promise.all(files.map(read));
+    if (new Set(guards.map(g=>g?.id)).size!==6 || guards.map(g=>g?.asset).join(' ')!=='Lancer Lancer Oracle Oracle Bastion Bastion') {
+      throw Error('Wrong black back rank: '+JSON.stringify(guards));
+    }
+    await shot('guard-board');
+    console.log('Board', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    // Sample in the browser, independent of how long a screenshot takes on the host.
+    for (const [opening,reply,expected,attacks] of [
+      [['e4','Nf6','Nc3'],['d2','d3'],'e4 Nf6 Nc3 Nxe4 d3 Nxc3',
+        [['f6','e4','emerald-charge','Attack'],['e4','c3','emerald-sweep','Cleave']]],
+      [['e4','e5','d4','Bc5','a3'],['c2','c3'],'e4 e5 d4 Bc5 a3 Bxd4 c3 Bxc3+',
+        [['c5','d4','oracle-bolt','Attack'],['d4','c3','oracle-seal','Cast']]],
+      [['h4','h5','g4','hxg4','h5'],['e2','e4'],'h4 h5 g4 hxg4 h5 Rxh5 e4 Rxh1',
+        [['h8','h5','reactor-fist','Attack'],['h5','h1','reactor-quake','Bash']]],
+    ]) {
+      await evaluate(`window.__cc.store.getState().loadGame(${JSON.stringify(opening)},{kind:'local'})`);
+      await sleep(1050);
+      for (const [from,to,id,clip] of attacks) {
+        const before = await read(from);
+        await evaluate(`(() => {
+          const samples=window.__guardSamples={events:[], powers:[]};
+          const tick=()=>{
+            const g=window.__cc.guardAt('${from}');
+            if (!g || samples!==window.__guardSamples) return;
+            if (samples.events.at(-1)!==g.clip) samples.events.push(g.clip);
+            if (g.active && !samples.powers.includes(g.clip)) samples.powers.push(g.clip);
+            requestAnimationFrame(tick);
+          };
+          tick();
+        })()`);
+        await move(from,to);
+        const deadline=Date.now()+14000;
+        for (let i=0; await phase()!=='idle'; i++) {
+          const g=await read(from);
+          if (g?.active || i%6===0) await shot(id+'-'+String(i).padStart(2,'0'));
+          if (Date.now()>deadline) throw Error('Stalled '+id);
+          await sleep(55);
+        }
+        await sleep(380);
+        const sample=JSON.parse(await evaluate('JSON.stringify(window.__guardSamples)'));
+        await evaluate('delete window.__guardSamples');
+        const result=await read(to);
+        console.log(id, sample, result);
+        if (!result || result.id!==before?.id || result.active || !sample.powers.includes(clip)
+            || !sample.events.includes('Victory') || await evaluate('window.__ccVariant?.id')!==id) {
+          throw Error('Unexpected outcome for '+id);
+        }
+        if (clip==='Attack') { await move(...reply); await waitIdle(); }
+      }
+      await sleep(500);
+      const played=await evaluate('window.__cc.store.getState().history.join(" ")');
+      if (played!==expected || await evaluate('window.__cc.misplaced().length')) throw Error('Unexpected position after '+played);
+      console.log(played);
+    }
+  },
+  async botcancel() {
+    await evaluate("window.__cc.settings.getState().set({ whiteArmy:'legends',blackArmy:'legends',pieces:'heroes',scene:'nexo' })");
+    await sleep(1450);
+    const play = async line => {
+      for (const [from,to] of line) { await move(from,to); await waitIdle(); }
+    };
+    const check = async (square, expected) => {
+      await waitIdle(10000); await sleep(1200);
+      const bot = JSON.parse(await evaluate(`JSON.stringify(window.__cc.botAt('${square}'))`));
+      const history = await evaluate('window.__cc.store.getState().history.join(" ")');
+      console.log(history, bot);
+      if (history !== expected || !bot || bot.shots || bot.jet>.01 || bot.glow || bot.target ||
+          await evaluate('window.__cc.misplaced().length')) throw Error('Dirty state after '+expected);
+    };
+    await play([['d2','d4'],['e7','e5'],['c2','c3']]);
+    for (const mode of ['undo','skip']) {
+      await move('e5','d4');
+      const deadline = Date.now()+6000;
+      while (!await evaluate('window.__cc.botAt("e5")?.shots>0')) {
+        if (Date.now()>deadline) throw Error('Missed live plasma');
+        await sleep(25);
+      }
+      if (mode==='undo') await evaluate('window.__cc.store.getState().undo()');
+      else await evaluate('(() => {const s=window.__cc.store.getState(), id=s.duel.id; s.finishBattle(id); s.finishBattle(id)})()');
+      await check(mode==='undo'?'e5':'d4', mode==='undo'?'d4 e5 c3':'d4 e5 c3 exd4');
+    }
+    await evaluate('window.__cc.store.getState().undo()'); await sleep(1100);
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await move('e5','d4'); await check('d4','d4 e5 c3 exd4');
+    if (await evaluate('window.__ccVariant?.id')!=='bot-bash') throw Error('Expected reduced motion');
+    await send('Emulation.setEmulatedMedia',{features:[]});
+    await evaluate('window.__cc.store.getState().reset()'); await sleep(1000);
+    await play([['a2','a3'],['e7','e5'],['a3','a4'],['e5','e4'],['d2','d4']]);
+    await move('e4','d3'); await check('d3','a3 e5 a4 e4 d4 exd3');
+    if (await evaluate('window.__ccVariant?.id')!=='ambush') throw Error('Expected en passant ambush');
+  },
+  async doombot() {
+    await evaluate("window.__cc.settings.getState().set({ whiteArmy:'legends',blackArmy:'legends',pieces:'heroes',scene:'nexo' })");
+    await sleep(1450);
+    const read = square => evaluate(`JSON.stringify(window.__cc.botAt('${square}'))`).then(JSON.parse);
+    const bots = await Promise.all([...('abcdefgh')].map(file => read(file+'7')));
+    if (new Set(bots.map(b => b?.id)).size !== 8 || bots.some(b => !b || b.glow)) throw Error('Expected eight independent Doombots');
+    console.log('Initial board', await evaluate('JSON.stringify(window.__cc.renderInfo())'));
+    await shot('bots-board');
+    await move('d2','d4'); await waitIdle();
+    await move('e7','e5');
+    let flight = false;
+    for (let i=0; i<35 && await phase()!=='idle'; i++) {
+      const current = await read('e5') ?? await read('e7');
+      if (current?.clip==='Move' && current.jet>.48 && !flight) {
+        flight=true;
+        await shot('bots-flight');
+      }
+      await sleep(20);
+    }
+    await waitIdle();
+    if (!flight) throw Error('Missing thrusters');
+    await move('c2','c3'); await waitIdle();
+    for (const [from,to,id,clip,reply] of [
+      ['e5','d4','bot-pulse','Attack',['g1','f3']],
+      ['d4','c3','bot-salvo','Throw',['a2','a3']],
+      ['c3','b2','bot-bash','Bash',null],
+      ['c1','b2',null,'Defeat',null],
+    ]) {
+      await move(from,to);
+      const clips=new Set();
+      let travel=0, shots=0;
+      for (let i=0; i<110 && await phase()!=='idle'; i++) {
+        const sample=await read(id ? from : to);
+        if (sample) {
+          clips.add(sample.clip);
+          travel=Math.max(travel,sample.range);
+          shots=Math.max(shots,sample.shots);
+          if (i%5===0 || sample.range>.28) await shot(`${id ?? 'bot-defence'}-${String(i).padStart(2,'0')}`);
+        }
+        await sleep(32);
+      }
+      await waitIdle(12000);
+      console.log(id, [...clips], travel, shots);
+      if (!clips.has(clip)) throw Error('Missing '+clip);
+      if (id) {
+        if (await evaluate('window.__ccVariant?.id')!==id || !clips.has('Victory')) throw Error('Unexpected bot duel');
+        if (clip!=='Bash' && (travel<.32 || shots!==(clip==='Throw'?2:1))) throw Error('Check trajectory');
+        await sleep(380);
+        const rest=await read(to);
+        if (!rest || rest.glow || rest.shots || rest.jet>.01 || rest.target) throw Error('Effects persisted '+JSON.stringify(rest));
+      } else if (!clips.has('Block') || !clips.has('Hit')) throw Error('Missing defensive reaction');
+      if (reply) { await move(...reply); await waitIdle(); }
+    }
+    await sleep(500);
+    const history=await evaluate('window.__cc.store.getState().history.join(" ")');
+    console.log(history);
+    if (history!=='d4 e5 c3 exd4 Nf3 dxc3 a3 cxb2 Bxb2' || await evaluate('window.__cc.misplaced().length')) throw Error('Incorrect final position');
+    await shot('bots-after');
+  },
+  async scarlet() {
+    // Default deterministic choreography, including a checking capture. No forced variants.
+    await evaluate("window.__cc.settings.getState().set({ whiteArmy: 'legends', blackArmy: 'legends', pieces: 'heroes', scene: 'nexo' })");
+    await sleep(1400);
+    for (const [from, to] of [['e2','e4'], ['e7','e5'], ['d2','d4'], ['d8','h4'], ['d1','d3']]) {
+      await move(from, to); await waitIdle();
+    }
+    await shot('scarlet-board');
+    for (const [from, to, variant, clip, power, reply] of [
+      ['h4','e4','scarlet-chaos','Cast','Sigil',['f1','e2']],
+      ['e4','g2','scarlet-orb','Throw','Bolt',['d3','g3']],
+      ['g2','g3','scarlet-strike','Attack','Bolt',null],
+      ['h2','g3',null,'Block','Ward',null],
+    ]) {
+      await move(from, to);
+      const clips = new Set();
+      const square = variant ? from : to;
+      let peak = 0;
+      for (let i = 0; i < 55 && await phase() !== 'idle'; i++) {
+        // Once the capture commits, the destination identifies a different actor.
+        const sample = await evaluate(`window.__cc.hasPiece('${from}') && JSON.stringify([
+          window.__cc.clipAt('${square}')?.current, window.__cc.magicAt('${square}').${power}
+        ])`);
+        if (sample) {
+          const [current, scale] = JSON.parse(sample);
+          clips.add(current);
+          peak = Math.max(peak, scale);
+        }
+        if (i % 3 === 0) await shot(`${variant ?? 'scarlet-ward'}-${String(i).padStart(2, '0')}`);
+        await sleep(60);
+      }
+      await waitIdle();
+      const actual = await evaluate('window.__ccVariant?.id');
+      console.log(variant, actual, [...clips], power, peak);
+      if (peak < .45 || (variant && actual !== variant) || !clips.has(clip)) throw new Error('Unexpected spell or clip at ' + to);
+      if (variant) {
+        if (!clips.has('Victory')) throw new Error('Missing victory before landing');
+        await sleep(450);
+        const rest = JSON.parse(await evaluate(`JSON.stringify(window.__cc.magicAt('${to}'))`));
+        if (Math.max(rest.Bolt, rest.Ward, rest.Sigil) > .01 || Math.min(rest.Hex_R, rest.Hex_L) < .5) {
+          throw new Error('Unexpected magic after capture ' + JSON.stringify(rest));
+        }
+      }
+      if (reply) { await move(...reply); await waitIdle(); }
+    }
+    await sleep(500);
+    const history = await evaluate('window.__cc.store.getState().history.join(" ")');
+    if (history !== 'e4 e5 d4 Qh4 Qd3 Qxe4+ Be2 Qxg2 Qg3 Qxg3 hxg3' || await evaluate('window.__cc.misplaced().length')) {
+      throw new Error('Unexpected final position after ' + history + ' ' + await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    }
+    console.log(history);
+    await shot('scarlet-after');
+  },
+  async sue() {
+    // Default deterministic choreography, including a checking capture. No forced variants.
+    await evaluate("window.__cc.settings.getState().set({ whiteArmy: 'legends', blackArmy: 'legends', pieces: 'heroes', scene: 'nexo' })");
+    await sleep(1400);
+    for (const [from, to] of [['e2','e4'], ['e7','e5'], ['d1','h5'], ['d7','d5']]) {
+      await move(from, to); await waitIdle();
+    }
+    await shot('sue-board');
+    for (const [from, to, variant, clip, reply] of [
+      ['h5','e5','sue-veil','Promote',['f8','e7']],
+      ['e5','g7','sue-field','Cast',['e7','f6']],
+      ['g7','h8','sue-pulse','Attack',null],
+    ]) {
+      await move(from, to);
+      const clips = new Set();
+      let powered = false;
+      for (let i = 0; i < 55 && await phase() !== 'idle'; i++) {
+        clips.add(await evaluate(`window.__cc.clipAt('${from}')?.current`));
+        const fx = JSON.parse(await evaluate(`JSON.stringify(window.__cc.fieldsAt('${from}'))`));
+        powered ||= clip === 'Promote' ? fx?.phase > .9 : fx?.fields > 0;
+        if (i % 3 === 0) await shot(`${variant}-${String(i).padStart(2, '0')}`);
+        await sleep(60);
+      }
+      await waitIdle();
+      const actual = await evaluate('window.__ccVariant?.id');
+      console.log(variant, actual, [...clips], powered);
+      if (!powered || actual !== variant || !clips.has(clip)) throw new Error('Unexpected spell or clip at ' + to);
+      const rest = JSON.parse(await evaluate(`JSON.stringify(window.__cc.fieldsAt('${to}'))`));
+      if (rest?.phase !== 0 || rest.fields !== 0) throw new Error('Power persisted after capture');
+      if (reply) { await move(...reply); await waitIdle(); }
+    }
+    await sleep(500);
+    const history = await evaluate('window.__cc.store.getState().history.join(" ")');
+    if (history !== 'e4 e5 Qh5 d5 Qxe5+ Be7 Qxg7 Bf6 Qxh8' || await evaluate('window.__cc.misplaced().length')) {
+      throw new Error('Unexpected final position after ' + history + ' ' + await evaluate('JSON.stringify(window.__cc.misplaced())'));
+    }
+    console.log(history);
+    await shot('sue-after');
+  },
+  async strange() {
+    // Default deterministic choreography, including a checking capture. No forced variants.
+    await evaluate("window.__cc.settings.getState().set({ whiteArmy: 'legends', blackArmy: 'legends', pieces: 'heroes', scene: 'nexo' })");
+    await sleep(1400);
+    for (const [from, to] of [['e2','e4'], ['e7','e5'], ['f1','c4'], ['f8','c5']]) {
+      await move(from, to); await waitIdle();
+    }
+    await shot('strange-board');
+    for (const [from, to, variant, clip, reply] of [
+      ['c4','f7','runes','Cast',['e8','e7']],
+      ['f7','g8','bolt','Attack',['e7','f8']],
+      ['g8','h7','beam','Attack',null],
+    ]) {
+      await move(from, to);
+      const clips = new Set();
+      for (let i = 0; i < 36 && await phase() !== 'idle'; i++) {
+        clips.add(await evaluate(`window.__cc.clipAt('${from}')?.current`));
+        if (i % 3 === 0) await shot(`strange-${variant}-${String(i).padStart(2, '0')}`);
+        await sleep(60);
+      }
+      await waitIdle();
+      const actual = await evaluate('window.__ccVariant?.id');
+      console.log(variant, actual, [...clips]);
+      if (actual !== variant || !clips.has(clip)) throw new Error('Unexpected spell or clip at ' + to);
+      if (reply) { await move(...reply); await waitIdle(); }
+    }
+    await sleep(500);
+    const history = await evaluate('window.__cc.store.getState().history.join(" ")');
+    if (history !== 'e4 e5 Bc4 Bc5 Bxf7+ Ke7 Bxg8 Kf8 Bxh7' || await evaluate('window.__cc.misplaced().length')) {
+      throw new Error('Unexpected final position after ' + history);
+    }
+    console.log(history);
+    await shot('strange-after');
   },
   async bishopduel() {
     // Both bishops cast (arcane: ranged bolt from 1.3 squares): 1.e4 e5 2.Bc4 Bc5 3.Bxf7+ (Ivory bishop)
@@ -330,6 +666,24 @@ const scenarios = {
     await waitIdle();
     const history = JSON.parse(await evaluate('JSON.stringify(window.__cc.store.getState().history)'));
     console.log('history:', JSON.stringify(history));
+    if (pack === 'legends') {
+      // No screenshots during measurement. Include the first draw of each field shader.
+      await evaluate("window.__cc.store.getState().newGame({kind:'local'})");
+      await sleep(1300);
+      for (const [from,to] of [['e2','e4'],['e7','e5'],['d1','h5'],['d7','d5']]) {
+        await move(from,to); await waitIdle();
+      }
+      for (const [from,to,variant,reply] of [
+        ['h5','e5','sue-veil',['f8','e7']],
+        ['e5','g7','sue-field',['e7','f6']],
+        ['g7','h8','sue-pulse',null],
+      ]) {
+        await measure(variant, variant==='sue-veil' ? 5500 : 4100, () => move(from,to));
+        await waitIdle();
+        if (await evaluate('window.__ccVariant?.id') !== variant) throw new Error('Missing ' + variant);
+        if (reply) { await move(...reply); await waitIdle(); }
+      }
+    }
     const worst = rows.reduce((a, b) => (b.p95 > a.p95 ? b : a));
     console.log('perf summary: min fps', Math.min(...rows.map(r => r.fps)), '· worst p95', worst.p95, 'ms in', worst.label);
   },
@@ -393,9 +747,9 @@ const scenarios = {
     const state = () => evaluate('JSON.stringify((s => ({ history: s.history, mode: s.mode, thinking: s.thinking, phase: s.phase, duel: !!s.duel, selected: s.selected }))(window.__cc.store.getState()))').then(JSON.parse);
     const clickText = text => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(text)})); if (!b) throw new Error('no button ' + ${JSON.stringify(text)}); b.click(); })()`);
     await evaluate('window.__cc.ui.getState().setMenu(true)'); await sleep(300);
-    await clickText('Contra la máquina'); await sleep(200);
-    await clickText('Escudero'); await clickText('Reino de Marfil'); await shot('cpu-menu');
-    await clickText('Comenzar'); await sleep(500);
+    await clickText('Contra IA'); await sleep(200);
+    await clickText('Escudero'); await evaluate('document.querySelector(".menu-group .segmented button").click()'); await shot('cpu-menu');
+    await evaluate('document.querySelector(".menu-actions .menu-start").click()'); await sleep(500);
     let st = await state();
     console.log('mode:', JSON.stringify(st.mode));
     if (st.mode.kind !== 'cpu' || st.mode.human !== 'w' || st.mode.level !== 0) throw new Error('menu did not start a CPU game');
@@ -599,7 +953,7 @@ const scenarios = {
     await sleep(900); await shot('mate-result');
     console.log('king clip after the mate:', JSON.stringify(during), '· dialog:', JSON.stringify(dialog.replace(/\n+/g, ' | ')));
     if (during?.current !== 'Defeat') throw new Error('the mated king did not surrender (Defeat)');
-    if (!/JAQUE MATE/.test(dialog) || !/Orden Arcana/.test(dialog)) throw new Error('no checkmate result screen');
+    if (!/JAQUE MATE/.test(dialog) || !/Victoria de Negras/.test(dialog) || !dialog.includes('Qh4#')) throw new Error('no checkmate result screen');
     await evaluate(`[...document.querySelectorAll('.ending-actions button')].find(b => b.textContent.includes('Deshacer')).click()`);
     await sleep(1200); await shot('mate-undone');
     const after = JSON.parse(await evaluate('JSON.stringify(window.__cc.clipAt("e1"))'));
@@ -805,6 +1159,9 @@ const scenarios = {
     await shot('profiles-guest');
   },
   async screens() {
+    // A previous profile review can leave a submenu covering the board.
+    await evaluate("window.__cc.ui.getState().setMenu(false, 'main')");
+    await sleep(400);
     // F10: confirmations, resign, draws, menu pages and the new settings.
     const st = expr => evaluate(`JSON.stringify(window.__cc.store.getState().${expr})`).then(JSON.parse);
     const click$ = sel => evaluate(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel.split('|')[0])})].find(e => ${sel.includes('|') ? `e.textContent.includes(${JSON.stringify(sel.split('|')[1])})` : 'true'}); if (!el) throw new Error('missing ' + ${JSON.stringify(sel)}); el.click(); return true; })()`);
@@ -823,7 +1180,7 @@ const scenarios = {
     check((await st('concluded'))?.kind === 'resign', 'resignation recorded');
     await sleep(4600); await shot('screens-resign-result');
     const title = await evaluate(`document.querySelector('#ending-title')?.textContent`);
-    check(title === 'Victoria de la Orden Arcana', `result after resigning: ${title}`);
+    check(title === 'Victoria de Negras', `result after resigning: ${title}`);
     // Take it back from the result screen.
     await click$('.ending-actions button|Retomar'); await sleep(600);
     check(!(await st('concluded')) && !(await exists('.ending-overlay')), 'resignation taken back');
@@ -837,7 +1194,7 @@ const scenarios = {
     await evaluate(`window.__cc.store.getState().loadGame(['e4','e5','Qh5','Qg5','Qxg5'], { kind: 'cpu', human: 'b', level: 2 })`);
     await sleep(2000); await waitIdle(12000); await sleep(400);
     await click$('.conclude-row button|tablas'); await sleep(300);
-    const hint = await evaluate(`document.querySelector('.panel .hint')?.textContent`);
+    const hint = await evaluate(`document.querySelector('.panel .peek-text small')?.textContent`);
     check(/rechaza las tablas/.test(hint) && !(await st('concluded')), `the CPU turns the draw down when it is winning (${hint})`);
     // Hints off: no destination markers.
     await evaluate(`window.__cc.settings.getState().set({ hints: false })`);
@@ -885,6 +1242,10 @@ const scenarios = {
     const misplaced = JSON.parse(await evaluate('JSON.stringify(window.__cc.misplaced())'));
     console.log('after promotion:', await evaluate('JSON.stringify(window.__cc.store.getState().history.slice(-1))'), 'clip', shown, 'misplaced', JSON.stringify(misplaced));
     if (misplaced.length) throw new Error('promotion left actors out of place');
+    if (pack === 'legends') {
+      const both = await evaluate(`['d1','g8'].every(s => window.__cc.fieldsAt(s)?.phase === 0)`);
+      if (!both) throw new Error('Promotion should leave two visible white queens');
+    }
   },
   async phaseD() {
     // CC-190 / CC-191 / CC-192: Clocks, Portal Chess (3D portals + warp), Tactical Puzzles & Replay Bar.
@@ -926,7 +1287,7 @@ const scenarios = {
 
     // Tactical puzzles picker + live puzzle with hint + Mate-in-1 solve.
     await evaluate(`window.__cc.ui.getState().setMenu(true)`); await sleep(350);
-    await evaluate(`Array.from(document.querySelectorAll('.menu-option')).find(b => b.textContent.includes('Desafíos'))?.click()`);
+    await evaluate(`Array.from(document.querySelectorAll('.menu-tabs button')).find(b => b.textContent.includes('Retos')).click()`);
     await sleep(400);
     await shot('phaseD-puzzles-menu');
     await evaluate(`document.querySelector('.puzzle-item')?.click()`);
@@ -1172,6 +1533,44 @@ const scenarios = {
 
     await evaluate(`window.__cc.settings.getState().set({ scene: 'reino', whiteArmy: 'chunky', blackArmy: 'chunky' })`);
   },
+  async legends() {
+    // Exercise the same entry point as a player, even if --pack was passed.
+    await evaluate(`(() => {
+      window.__cc.settings.getState().set({ whiteArmy: 'chunky', blackArmy: 'chunky', scene: 'reino' });
+      window.__cc.ui.getState().setMenu(true, 'main');
+    })()`);
+    await sleep(900);
+    await shot('legends-home');
+    await evaluate("document.querySelector('.dash-spot-inspect').click()");
+    await sleep(1600);
+    const active = await evaluate(`(() => {
+      const { whiteArmy, blackArmy, scene, pieces } = window.__cc.settings.getState();
+      return whiteArmy === 'legends' && blackArmy === 'legends' && scene === 'nexo' && pieces === 'heroes';
+    })()`);
+    if (!active) throw new Error('Leyendas was not equipped from the home screen');
+    await shot('legends-armory');
+    await evaluate("window.__cc.ui.getState().setMenu(false)");
+    await sleep(1400);
+    await shot('legends-board');
+    await move('g1', 'f3'); await waitIdle();
+    await shot('legends-knight');
+    if (!await evaluate('window.__cc.store.getState().history[0] === "Nf3"')) throw new Error('Wolverine did not land');
+    await evaluate(`(() => {
+      window.__cc.store.getState().loadGame(['h4','g5','hxg5','h6'], { kind: 'local' });
+      window.__ccForceVariant = 'boulder';
+    })()`);
+    await sleep(1500);
+    await move('h1', 'h6'); await frames('legends-hammer', 16, 110); await waitIdle();
+    const ok = await evaluate(`(() => {
+      window.__ccForceVariant = undefined;
+      const history = window.__cc.store.getState().history;
+      const variant = window.__ccVariant;
+      return variant?.id === 'boulder' && !variant.spell && history.length === 5 &&
+        history.at(-1) === 'Rxh6' && !window.__cc.misplaced().length;
+    })()`);
+    if (!ok) throw new Error('Thor hammer, capture or placement failed');
+    await shot('legends-after');
+  },
 };
 
 try {
@@ -1181,7 +1580,17 @@ try {
     // Every scenario starts as a fresh two-player game with default battles.
     if (!isViewer) await evaluate(`(() => { window.__cc.settings.getState().set({ battles: 'full' }); window.__cc.store.getState().newGame({ kind: 'local' }); })()`);
     await sleep(1300);   // the lens may swing back to White's end after a game played as Black
-    await scenarios[name]();
+    // Hero studies equip specific armies. Keep unrelated regression cases on their original packs.
+    if (name === 'guard' || name === 'botcancel' || name === 'doombot' || name === 'scarletcancel' || name === 'scarlet' || name === 'suecancel' || name === 'sue' || name === 'strange') {
+      const previous = await evaluate(`JSON.stringify((({ whiteArmy, blackArmy, pieces, scene }) =>
+        ({ whiteArmy, blackArmy, pieces, scene }))(window.__cc.settings.getState()))`);
+      try {
+        await scenarios[name]();
+      } finally {
+        if (name === 'botcancel' || name === 'suecancel' || name === 'scarletcancel') await send('Emulation.setEmulatedMedia',{features:[]});
+        await evaluate(`window.__cc.settings.getState().set(${previous})`);
+      }
+    } else await scenarios[name]();
   }
 } catch (err) {
   console.error('QA failed:', err.message);

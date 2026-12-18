@@ -6,12 +6,13 @@ import { clipMarker, framingFor, impactTime } from '../src/scene/characters/regi
 const ALL_PIECES = ['p', 'k', 'q', 'b', 'n', 'r'] as const;
 
 describe('Modular ArmyPack registry & Mix-and-Match (CC-200..238)', () => {
-  it('registers all 9 playable packs (4 Chunky Toy 3D + Doomsday Vinyl + 4 preserved Original editions) with 6 validated character manifests each', () => {
+  it('registers all 10 playable packs with 6 validated character manifests each', () => {
     expect(ARMY_PACK_IDS).toEqual([
       'chunky',
       'chunky_orbital',
       'chunky_infernal',
       'chunky_monumental',
+      'legends',
       'doomsday',
       'medieval',
       'orbital',
@@ -56,6 +57,69 @@ describe('Modular ArmyPack registry & Mix-and-Match (CC-200..238)', () => {
     expect(assetFor('doomsday', 'k', 'b')?.url).toContain('doomsday-legion');
     expect(assetFor('doomsday', 'q', 'w')?.manifest.asset).toBe('HeroQueen');
     expect(assetFor('doomsday', 'q', 'b')?.manifest.asset).toBe('LegionQueen');
+  });
+
+  it('equips twelve dedicated figures for both armies of Leyendas', () => {
+    const expected: Record<string, string> = { wp: 'Captain', wn: 'Wolverine', wr: 'Thor', wb: 'Strange', wq: 'Sue', wk: 'Iron', bp: 'Doombot', bn: 'Lancer', bb: 'Oracle', br: 'Bastion', bq: 'Scarlet', bk: 'Doom' };
+    for (const side of ['w', 'b'] as const) for (const piece of ALL_PIECES) {
+      const current = assetFor('legends', piece, side)!;
+      const name = expected[side + piece];
+      expect(name).toBeDefined();
+      expect(current.manifest.triangles).toBeLessThanOrEqual(8000);
+      expect(current.manifest.asset).toBe(name);
+      expect(current.url).toMatch(/^\/models\/legends\//);
+      expect(current.manifest.materials).toHaveLength(3);
+      if (piece === 'k') expect(current.manifest.clips.Check).toBeDefined();
+    }
+    for (const [piece, clip, attack, special, bones] of [
+      ['n','Cleave',12,16,['LanceTip','Mane']],
+      ['b','Cast',19,28,['Orb','Cape11']],
+      ['r','Bash',14,18,['Core_R','Core_L']],
+    ] as const) {
+      const m = assetFor('legends', piece, 'b')!.manifest;
+      expect(m.bones).toEqual(expect.arrayContaining([...bones]));
+      expect(Object.keys(m.clips).sort()).toEqual(['Idle','Move','Attack','Block','Hit','Defeat','Victory',clip].sort());
+      for (const [key, frame] of [['Attack',attack], [clip,special], ['Block',9]] as const) {
+        expect(clipMarker(piece, key, 'impact', 'legends', 'b')).toBeCloseTo(frame/24);
+      }
+    }
+    expect(clipMarker('b', 'Attack', 'release', 'legends', 'b')).toBeCloseTo(12/24);
+    expect(clipMarker('b', 'Cast', 'release', 'legends', 'b')).toBeCloseTo(18/24);
+    const bot = assetFor('legends', 'p', 'b')!.manifest;
+    expect(bot.triangles).toBeLessThanOrEqual(8000);
+    expect(bot.bones).toEqual(expect.arrayContaining(['Jet_R','Jet_L','BootJet_R','BootJet_L','Bolt_R','Bolt_L','Medal_L','Medal_R']));
+    expect(Object.keys(bot.clips).sort()).toEqual(['Attack','Bash','Block','Defeat','Hit','Idle','Move','Throw','Victory']);
+    for (const [clip, release, impact] of [['Attack',16,23],['Throw',18,26]] as const) {
+      expect(clipMarker('p', clip, 'release', 'legends', 'b')).toBeCloseTo(release / 24);
+      expect(clipMarker('p', clip, 'impact', 'legends', 'b')).toBeCloseTo(impact / 24);
+    }
+    expect(clipMarker('p', 'Block', 'impact', 'legends', 'b')).toBeCloseTo(12 / 24);
+    expect(clipMarker('p', 'Bash', 'impact', 'legends', 'b')).toBeCloseTo(14 / 24);
+    const scarlet = assetFor('legends', 'q', 'b')!.manifest;
+    expect(scarlet.triangles).toBeLessThanOrEqual(8000);
+    expect(scarlet.bones).toEqual(expect.arrayContaining(['Hex_L','Hex_R','Sigil','Ward','Bolt','Lock04','Cape10']));
+    expect(Object.keys(scarlet.clips).sort()).toEqual(['Attack','Block','Cast','Defeat','Hit','Idle','Move','Throw','Victory']);
+    for (const [clip, release, impact] of [['Attack',12,18],['Cast',22,34],['Throw',20,26]] as const) {
+      expect(clipMarker('q', clip, 'release', 'legends', 'b')).toBeCloseTo(release / 24);
+      expect(clipMarker('q', clip, 'impact', 'legends', 'b')).toBeCloseTo(impact / 24);
+    }
+    expect(clipMarker('q', 'Block', 'impact', 'legends', 'b')).toBeCloseTo(10 / 24);
+    const queen = assetFor('legends', 'q', 'w')!.manifest;
+    expect(queen.triangles).toBeLessThanOrEqual(8000);
+    expect(Object.keys(queen.clips).sort()).toEqual(['Attack','Block','Cast','Defeat','Hit','Idle','Move','Promote','Victory']);
+    for (const [clip, release, impact] of [['Attack',12,18],['Cast',13,20],['Promote',52,60]] as const) {
+      expect(clipMarker('q', clip, 'release', 'legends', 'w')).toBeCloseTo(release / 24);
+      expect(clipMarker('q', clip, 'impact', 'legends', 'w')).toBeCloseTo(impact / 24);
+    }
+    const bishop = assetFor('legends', 'b', 'w')!.manifest;
+    expect(Object.keys(bishop.clips).sort()).toEqual(['Attack', 'Block', 'Cast', 'Defeat', 'Hit', 'Idle', 'Move', 'Victory']);
+    expect(clipMarker('b', 'Attack', 'release', 'legends', 'w')).toBeCloseTo(11 / 24);
+    expect(impactTime('b', 'legends', 'w')).toBeCloseTo(17 / 24);
+    expect(clipMarker('b', 'Cast', 'release', 'legends', 'w')).toBeCloseTo(17 / 24);
+    expect(clipMarker('b', 'Cast', 'impact', 'legends', 'w')).toBeCloseTo(26 / 24);
+    expect(impactTime('k', 'legends', 'b')).toBeCloseTo(14 / 24);
+    expect(impactTime('k', 'legends', 'w')).toBeCloseTo(12 / 24);
+    expect(clipMarker('r', 'Throw', 'grab', 'legends', 'w')).toBeCloseTo(26 / 24);
   });
 
   it('supports independent White and Black army settings (Mix & Match) with safe fallback', () => {
