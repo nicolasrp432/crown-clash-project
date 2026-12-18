@@ -6,8 +6,8 @@ import { clipMarker, framingFor, impactTime } from '../src/scene/characters/regi
 const ALL_PIECES = ['p', 'k', 'q', 'b', 'n', 'r'] as const;
 
 describe('Modular ArmyPack registry & Mix-and-Match (CC-200..238)', () => {
-  it('registers all 10 playable packs with 6 validated character manifests each', () => {
-    expect(ARMY_PACK_IDS).toEqual([
+  it('registers the original and additional playable packs with 6 validated character manifests each', () => {
+    expect(ARMY_PACK_IDS).toEqual(expect.arrayContaining([
       'chunky',
       'chunky_orbital',
       'chunky_infernal',
@@ -18,7 +18,7 @@ describe('Modular ArmyPack registry & Mix-and-Match (CC-200..238)', () => {
       'orbital',
       'infernal',
       'monumental',
-    ]);
+    ]));
     expect(UPCOMING_PACKS.length).toBeGreaterThanOrEqual(2);
 
     for (const id of ARMY_PACK_IDS) {
@@ -32,6 +32,7 @@ describe('Modular ArmyPack registry & Mix-and-Match (CC-200..238)', () => {
         for (const piece of ALL_PIECES) {
           const asset = assetFor(id, piece, color);
           expect(asset).toBeDefined();
+          if (asset?.special) expect(asset.manifest.clips[asset.special.clip]).toBeDefined();
           expect(asset!.manifest.triangles).toBeGreaterThan(500);
           expect(asset!.manifest.triangles).toBeLessThanOrEqual(8000);
           expect(asset!.manifest.clips.Idle).toBeDefined();

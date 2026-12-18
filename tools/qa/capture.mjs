@@ -6,9 +6,9 @@
  *   npm run dev -- --port 5199 --strictPort   (in another terminal)
  *   node tools/qa/capture.mjs <scenario> [--url http://localhost:5199] [--out dir] [--mobile]
  *
- * Flags: --gpu (real GPU via Metal) --uncapped (no vsync) --mobile --every <ms> --frames <n>
+ * Flags: --touch (coarse pointer) --gpu (real GPU via Metal) --uncapped (no vsync) --mobile --every <ms> --frames <n>
  * Select an army with --pack legends [--arena nexo]. For the viewer, use --faction b for the opposing model.
- * Scenarios: guard | botcancel | doombot | scarletcancel | scarlet | suecancel | sue | strange | legends | cpu | modes | perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
+ * Scenarios: overlays | responsive | guard | botcancel | doombot | scarletcancel | scarlet | suecancel | sue | strange | legends | cpu | modes | perf | sounds | audio | orb | occluders | overview | select | move | capture | cancel | castle | check | kingduel | queenduel | bishopduel | knightduel | rookduel | camera | mate | all | viewer [--piece pawn|king|queen|bishop|knight|rook]
  * Clicks are REAL pointer events on the canvas (exercises raycast picking), positioned with
  * the dev-only window.__cc.squareToScreen bridge.
  */
@@ -22,7 +22,7 @@ const flag = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ?
 const scenario = args.find(a => !a.startsWith('--') && !args[args.indexOf(a) - 1]?.startsWith('--')) ?? 'overview';
 const url = flag('--url', 'http://localhost:5199');
 const out = resolve(flag('--out', 'qa-shots'));
-const mobile = args.includes('--mobile');
+const mobile = args.includes('--mobile') || scenario === 'responsive';
 const chromePath = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const port = 9300 + Math.floor(Math.random() * 500);
 const viewport = mobile ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false };
@@ -104,7 +104,7 @@ const move = async (from, to) => { await click(from); await click(to); };
 await send('Page.enable');
 await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', viewport);
-if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: args.includes('--touch') || scenario === 'responsive' });
 // --cpu <n>: slow the main thread n× (a rough stand-in for a phone's CPU; the GPU is not slowed).
 const cpuRate = Number(flag('--cpu', '1'));
 if (cpuRate > 1) await send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
@@ -114,12 +114,27 @@ const viewerQuery = new URLSearchParams({viewer: flag('--piece', 'pawn'), pack, 
 await send('Page.navigate', { url: isViewer ? `${url}/?${viewerQuery}` : url });
 const readyCheck = isViewer ? '!!(window.__cc && window.__cc.viewer && window.__cc.viewer.ready())' : '!!(window.__cc && window.__cc.squareToScreen)';
 const waitReady = async () => {
-  for (let i = 0; i < 120; i++) { if (await evaluate(readyCheck).catch(() => false)) break; await sleep(150); }
+  const waitFor = async condition => {
+    for (let i = 0; i < 200; i++) {
+      if (await evaluate(condition).catch(() => false)) return;
+      await sleep(150);
+    }
+    throw new Error('Timed out waiting for ' + condition);
+  };
+  await waitFor(isViewer ? readyCheck : '!!window.__cc?.ui');
+  if (scenario === 'perf') {
+    await sleep(2200);
+    console.log('home', await evaluate(`JSON.stringify({quality:window.__cc.settings.getState().quality, canvases:document.querySelectorAll('canvas').length, webgl:performance.getEntriesByType('resource').some(e=>e.name.includes('three-vendor')), models:performance.getEntriesByType('resource').filter(e=>e.name.includes('.glb')).length})`));
+  }
   // The start menu opens on load; game scenarios start on the board (the menu has its own scenario).
-  if (!isViewer && !args.includes('--keep-menu')) await evaluate('window.__cc.ui?.getState().setMenu(false)');
   if (pack && !isViewer) {
     const settings = { whiteArmy: pack, blackArmy: pack, pieces: 'heroes', scene: flag('--arena', 'nexo') };
     await evaluate(`window.__cc.settings.getState().set(${JSON.stringify(settings)})`);
+  }
+  if (!isViewer && !args.includes('--keep-menu') && scenario !== 'responsive') {
+    await evaluate('window.__cc.ui.getState().setMenu(false)');
+    await waitFor(readyCheck);
+    await waitFor('!document.querySelector(".loading-screen")');
   }
   await sleep(1500);
 };
@@ -174,6 +189,16 @@ async function queenCancel(scarlet) {
 }
 
 const scenarios = {
+  async overlays() {
+    if (scenario !== 'overlays') return;
+    const { playScreens } = await import('./mobile.mjs');
+    await playScreens({ evaluate, send, sleep, shot, viewport, flag });
+  },
+  async responsive() {
+    if (scenario !== 'responsive') return; // requires a clean start and touch emulation
+    const { mobileScreens } = await import('./mobile.mjs');
+    await mobileScreens({ evaluate, send, sleep, shot, viewport, flag });
+  },
   async overview() {
     await shot('overview');
     console.log('render info:', await evaluate('JSON.stringify(window.__cc.renderInfo())'));

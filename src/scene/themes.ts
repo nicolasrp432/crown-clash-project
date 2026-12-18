@@ -1,9 +1,10 @@
+import { catalog } from '../catalog';
 import type { Color } from 'chess.js';
 
 /**
  * Scenes (F13 + ADR-0010 chunky_toy_3d_game_art): floating chunky 3D beveled block diorama islands
  * set against a deep navy studio backdrop (#0B1230) with soft three-point studio lighting.
- * The 5 SceneIds keep full compatibility with profiles, saved matches and tests.
+ * Stable scene IDs keep full compatibility with profiles, saved matches and tests.
  */
 export type ClassicFinish = { color: string; roughness: number; metalness: number; clearcoat: number; emissive?: string; emissiveIntensity?: number };
 export type ClassicPalette = Record<Color, { body: ClassicFinish; accent: ClassicFinish }>;
@@ -14,8 +15,12 @@ export const WOOD_PALETTE: ClassicPalette = {
   b: { body: { color: '#3A5FC0', roughness: 0.26, metalness: 0.06, clearcoat: 0.78 }, accent: { color: '#2F8BFF', roughness: 0.22, metalness: 0.55, clearcoat: 0.6, emissive: '#1D62D8', emissiveIntensity: 0.28 } },
 };
 
-export type SceneId = 'reino' | 'orbital' | 'cripta' | 'santuario' | 'nexo';
-export const SCENE_IDS: readonly SceneId[] = ['reino', 'orbital', 'cripta', 'santuario', 'nexo'];
+export type SceneId = keyof typeof SCENES;
+export type Biome = 'reino' | 'orbital' | 'cripta' | 'santuario' | 'nexo';
+
+export function defineScene<Id extends string>(data: SceneTheme & { id: Id }) {
+  return data;
+}
 
 type Light = { color: string; intensity: number; position: [number, number, number] };
 type Former = { form: 'rect' | 'ring'; color: string; intensity: number; position: [number, number, number]; scale: number | [number, number, number] };
@@ -53,7 +58,9 @@ export type DioramaLook = {
 };
 
 export type SceneTheme = {
-  id: SceneId;
+  id: string;
+  biome: Biome;
+  shortName: string;
   name: string;
   tagline: string;
   boardTitle: string;
@@ -87,8 +94,8 @@ const STUDIO_FORMERS = (warmTint: string, coolRim: string, ringTint: string): Fo
   { form: 'ring', intensity: 1.4, color: ringTint, position: [0, 7, 0], scale: 4.5 },
 ];
 
-const REINO: SceneTheme = {
-  id: 'reino',
+const REINO = defineScene({
+  id: 'reino', biome: 'reino', shortName: 'Pradera',
   name: 'Pradera del Reino',
   tagline: 'Isla diorama de pradera, arena cálida y torres de castillo',
   boardTitle: 'PRADERA DEL REINO',
@@ -128,10 +135,10 @@ const REINO: SceneTheme = {
   sounds: { place: 'place', taken: 'topple' },
   classicCapture: 'topple',
   pulse: null,
-};
+});
 
-const ORBITAL: SceneTheme = {
-  id: 'orbital',
+const ORBITAL = defineScene({
+  id: 'orbital', biome: 'orbital', shortName: 'Base Lunar',
   name: 'Base Lunar',
   tagline: 'Plataforma lunar de porcelana, azul real y cúpulas espaciales',
   boardTitle: 'BASE LUNAR ORBITAL',
@@ -175,10 +182,10 @@ const ORBITAL: SceneTheme = {
   sounds: { place: 'dock', taken: 'derez' },
   classicCapture: 'derez',
   pulse: '#2F8BFF',
-};
+});
 
-const CRIPTA: SceneTheme = {
-  id: 'cripta',
+const CRIPTA = defineScene({
+  id: 'cripta', biome: 'cripta', shortName: 'Volcán',
   name: 'Volcán de Lava',
   tagline: 'Isla volcánica con bloques de basalto y cascadas de magma brillante',
   boardTitle: 'VOLCÁN DE LAVA',
@@ -224,10 +231,10 @@ const CRIPTA: SceneTheme = {
   sounds: { place: 'place', taken: 'topple' },
   classicCapture: 'topple',
   pulse: '#FF7B2E',
-};
+});
 
-const SANTUARIO: SceneTheme = {
-  id: 'santuario',
+const SANTUARIO = defineScene({
+  id: 'santuario', biome: 'santuario', shortName: 'Invierno',
   name: 'Santuario Invernal',
   tagline: 'Isla nevada con bloques de hielo azul, pinos e iglú encantado',
   boardTitle: 'SANTUARIO INVERNAL',
@@ -270,10 +277,10 @@ const SANTUARIO: SceneTheme = {
   sounds: { place: 'place', taken: 'topple' },
   classicCapture: 'topple',
   pulse: null,
-};
+});
 
-const NEXO: SceneTheme = {
-  id: 'nexo',
+const NEXO = defineScene({
+  id: 'nexo', biome: 'nexo', shortName: 'Nexo',
   name: 'Isla del Nexo',
   tagline: 'Mármol, faroles y un palacio suspendido sobre las nubes',
   boardTitle: 'ISLA DEL NEXO',
@@ -316,6 +323,6 @@ const NEXO: SceneTheme = {
   sounds: { place: 'dock', taken: 'derez' },
   classicCapture: 'derez',
   pulse: '#2CE8A8',
-};
+});
 
-export const SCENES: Readonly<Record<SceneId, SceneTheme>> = { reino: REINO, orbital: ORBITAL, cripta: CRIPTA, santuario: SANTUARIO, nexo: NEXO };
+export const { byId: SCENES, ids: SCENE_IDS } = catalog(REINO, ORBITAL, CRIPTA, SANTUARIO, NEXO);

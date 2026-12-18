@@ -1,31 +1,7 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
-import { useProgress } from '@react-three/drei';
-import { armyPack } from '../packs/registry';
-import { useSettings } from '../settings';
+import { Component, type ReactNode } from 'react';
 import { BrandCrest, BrandWordmark } from './BrandLogo';
 
-/** Never hold the player longer than this: the procedural figures stand in for anything late. */
-const GIVE_UP_MS = 20000;
-
-/**
- * Loading screen (CC-120 / CC-200): real progress of the active army packs' character models,
- * then it fades into the menu. A model that fails or is very slow does not block the game.
- */
-export function LoadingScreen() {
-  const { loaded, total, errors } = useProgress();
-  const [gone, setGone] = useState(false);
-  const [timedOut, setTimedOut] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setTimedOut(true), GIVE_UP_MS); return () => clearTimeout(t); }, []);
-  const classic = useSettings(s => s.pieces) === 'classic';
-  const whiteArmy = useSettings(s => s.whiteArmy);
-  const blackArmy = useSettings(s => s.blackArmy);
-  const needed = Object.values(armyPack(whiteArmy).assets).filter(Boolean).length
-    + (blackArmy !== whiteArmy ? Object.values(armyPack(blackArmy).assets).filter(Boolean).length : 0);
-  const expected = Math.max(needed, total);
-  const done = classic || (loaded >= expected && total >= needed) || timedOut || errors.length > 0;
-  useEffect(() => { if (!done) return; const t = setTimeout(() => setGone(true), 650); return () => clearTimeout(t); }, [done]);
-  if (gone) return null;
-  const pct = Math.round(Math.min(1, loaded / expected) * 100);
+export function LoadingScreen({ done = false, pct = 0 }: { done?: boolean; pct?: number }) {
   return <div className={`loading-screen${done ? ' loading-done' : ''}`} role="status" aria-live="polite" aria-label={`Cargando: ${pct} %`}>
     <div className="loading-crest-wrap" aria-hidden="true"><BrandCrest size={76} /></div>
     <BrandWordmark variant="hero" />
@@ -35,10 +11,15 @@ export function LoadingScreen() {
 }
 
 /** WebGL available at all (a blocked GPU, an old browser or a locked-down profile have none). */
+let available: boolean | undefined;
 export function hasWebGL(): boolean {
+  if (available !== undefined) return available;
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    const context = c.getContext('webgl2');
+    available = !!context;
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+    return available;
   } catch {
     return false;
   }

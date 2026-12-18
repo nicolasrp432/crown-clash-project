@@ -10,6 +10,8 @@ En Inicio, pulsa **Equipar** sobre la ilustración de Leyendas. Se seleccionan a
 
 En la primera fila negra, los caballos son lanceros, los alfiles son oráculos y las torres son bastiones. Cada clase alterna dos ataques. Para ver los dos del caballo en una partida local juega `1. e4 Cf6 2. Cc3 Cxe4 3. d3 Cxc3`. En desarrollo, `/?viewer=knight&pack=legends&side=b` abre directamente el visor del Lancero. La [guía de modelos](docs/ASSET_CONTRACT.md) explica cómo regenerar el conjunto y los visores sin conexión.
 
+Para crear una edición de una pieza, combinar versiones por bando o añadir un escenario, consulta [la guía de contenido](docs/CONTENT.md).
+
 ## Iniciar en local
 
 **Requisitos:** Node.js >=20.19 o >=22.12, npm. Recomendado Blender 4.2+ y `uv` para modelar con un agente.

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import { Chess, type Square } from 'chess.js';
-import { ACESFilmicToneMapping, Vector3, type AmbientLight, type HemisphereLight, type PointLight } from 'three';
+import { ACESFilmicToneMapping, Vector3, type DirectionalLight, type AmbientLight, type HemisphereLight, type PointLight } from 'three';
 import { squareToWorld } from '../chess/coords';
 import { deriveActors } from '../chess/actors';
 import { activePortals } from '../chess/portals';
@@ -24,15 +24,36 @@ import { factionOf } from '../packs/registry';
 import { useTheme } from './useTheme';
 import { Decor } from './Decor';
 
-/** Light, sky and scenery of the chosen scene (F13 + Phase C CC-181 dynamic duel lighting). */
-function Atmosphere() {
+// Rebuilding the six faces and prefiltering the reflections is expensive.
+// Their only inputs are the selected theme and the quality level.
+const Reflections = memo(function Reflections() {
+  const theme = useTheme();
   const quality = QUALITY[useSettings(s => s.quality)];
+  return (
+    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={1.06}>
+      <color attach="background" args={['#1B2A4A']} />
+      {theme.formers.map((f, i) => <Lightformer key={i} form={f.form} intensity={f.intensity} color={f.color} position={f.position} scale={f.scale} target={[0, 0, 0]} />)}
+      {/* Large soft overhead studio softbox + crisp cool rear rim strip */}
+      <Lightformer form="rect" intensity={2.0} color="#F7FAFF" position={[-2, 10, 3]} scale={[11, 5, 1]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={1.6} color={theme.rim.color} position={[7, 4.5, -6]} scale={[4, 7, 1]} target={[0, 0, 0]} />
+    </Environment>
+  );
+});
+
+/** Light, sky and scenery of the chosen scene (F13 + Phase C CC-181 dynamic duel lighting). */
+const Atmosphere = memo(function Atmosphere() {
+  const level = useSettings(s => s.quality);
+  const quality = QUALITY[level];
+  const keyLight = useRef<DirectionalLight>(null);
+  const lastShadow = useRef(-Infinity);
+  const active = useGameStore(s => s.phase !== 'idle' || !!s.ending || !!s.concluded);
   const staged = useSettings(battleModeOf) !== 'off';
   const duel = useGameStore(s => s.duel);
   const dueling = !!duel && staged;
   const theme = useTheme();
   const size = useThree(s => s.size);
-  const { distance } = strategicPose(size.width / Math.max(1, size.height));
+  const aspect = size.width / Math.max(1, size.height);
+  const { distance } = useMemo(() => strategicPose(aspect), [aspect]);
   const accents = useRef<(PointLight | null)[]>([]);
   const hemiRef = useRef<HemisphereLight>(null);
   const ambRef = useRef<AmbientLight>(null);
@@ -53,6 +74,16 @@ function Atmosphere() {
   const duelColor = casting ? '#ff9752' : duel ? factionOf(armyIdFor(duel.attacker.color), duel.attacker.color).arcaneLight : '#ffdf9e';
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
+    // Keep the full shadow map. Between moves only slow Idle motions change
+    // it. During travel, combat and ceremonies it tracks every rendered pose.
+    const shadow = keyLight.current?.shadow;
+    if (shadow && level === 'balanced') {
+      shadow.autoUpdate = active;
+      if (active || t < lastShadow.current || t - lastShadow.current >= 1 / 20) {
+        shadow.needsUpdate = true;
+        lastShadow.current = t;
+      }
+    }
     const target = dueling ? 1 : 0;
     duelBlend.current += (target - duelBlend.current) * Math.min(1, delta * 4.5);
     const b = duelBlend.current;
@@ -73,18 +104,12 @@ function Atmosphere() {
     <color attach="background" args={[theme.background]} />
     {/* Gentle deep-navy studio atmosphere — never muddies the saturated toy diorama colors (ADR-0010). */}
     <fog attach="fog" args={[theme.background, distance + 10, distance + 34]} />
-    {/* Soft three-point studio reflection environment for glossy clay, candy plastic and beveled gold. */}
-    <Environment key={theme.id} resolution={quality.env} frames={1} environmentIntensity={1.06}>
-      <color attach="background" args={['#1B2A4A']} />
-      {theme.formers.map((f, i) => <Lightformer key={i} form={f.form} intensity={f.intensity} color={f.color} position={f.position} scale={f.scale} target={[0, 0, 0]} />)}
-      {/* Large soft overhead studio softbox + crisp cool rear rim strip */}
-      <Lightformer form="rect" intensity={2.0} color="#F7FAFF" position={[-2, 10, 3]} scale={[11, 5, 1]} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={1.6} color={theme.rim.color} position={[7, 4.5, -6]} scale={[4, 7, 1]} target={[0, 0, 0]} />
-    </Environment>
+    <Reflections />
     <hemisphereLight ref={hemiRef} args={theme.hemisphere} />
     <ambientLight ref={ambRef} intensity={theme.ambient[1]} color={theme.ambient[0]} />
     {/* Large soft top-left studio key light (sole shadow caster, soft low-contrast shadows). */}
     <directionalLight
+      ref={keyLight}
       position={theme.key.position}
       intensity={theme.key.intensity}
       color={theme.key.color}
@@ -106,9 +131,9 @@ function Atmosphere() {
     {theme.accents.map((a, i) => <pointLight key={`${theme.id}-${i}`} ref={el => { accents.current[i] = el; }} position={a.position} color={a.color} distance={13} decay={1.6} />)}
     {/* Dynamic duel spotlight: illuminates the two combatants while the surrounding hall dims. */}
     <pointLight ref={duelLightRef} position={duelPos} color={duelColor} intensity={0} distance={7.5} decay={1.5} />
-    <Decor scene={theme.id} low={quality.shadows === 0} />
+    <Decor scene={theme.biome} low={quality.shadows === 0} />
   </>;
-}
+});
 
 /**
  * Places sounds for the listener (CC-080): pan by the source's bearing from the lens, and a little
@@ -139,7 +164,7 @@ function DebugBridge() {
     ...w.__cc,
     /** Real renderer counters for the last frame (draw calls, triangles, programs, geometries). */
     renderInfo() {
-      return { calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
+      return { frame: gl.info.render.frame, dpr: gl.getPixelRatio(), calls: gl.info.render.calls, triangles: gl.info.render.triangles, programs: gl.info.programs?.length, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
     },
     /** The scene camera bus (focus, home, zoom), for QA scripts. */
     camera: lens,
@@ -286,7 +311,8 @@ function Battlefield() {
   }, [game, snapshot]);
   const lastMove = duel ? null : snapshot.lastPly ? { from: snapshot.lastPly.from, to: snapshot.lastPly.to } : null;
 
-  const interactive = replayPly === null && (phase === 'idle' || phase === 'selecting' || phase === 'portaling');
+  const terminal = useMemo(() => game.isGameOver(), [game]);
+  const interactive = !terminal && replayPly === null && (phase === 'idle' || phase === 'selecting' || phase === 'portaling');
   const hints = useSettings(s => s.hints);
   const rotate = useSettings(s => s.rotate);
   const puzzleSide = useMemo<'w' | 'b'>(() => (startFen ? new Chess(startFen).turn() : 'w'), [startFen]);
@@ -301,7 +327,7 @@ function Battlefield() {
     const piece = sq ? replayGame(s.history, s.startFen).get(sq) : undefined;
     if (!sq || !piece) return null;
     const [x, , z] = squareToWorld(sq);
-    const { y, distance } = framingFor(piece.type, armyIdFor(piece.color));
+    const { y, distance } = framingFor(piece.type, armyIdFor(piece.color), piece.color);
     // White faces -Z (front azimuth π), black faces +Z (front azimuth 0).
     return { point: [x, y, z], distance, front: piece.color === 'w' ? Math.PI : 0 };
   };
@@ -313,7 +339,7 @@ function Battlefield() {
     const { game: g, legalTargets: targets, portalTargets: pTargets, portalOrigin: pOrigin, interactive: canAct, phase: ph } = pointerTargets.current;
     if (!canAct) return false;
     if (ph === 'portaling') return square === pOrigin || pTargets.includes(square);
-    return !g.isGameOver() && !useGameStore.getState().concluded && (g.get(square)?.color === g.turn() || targets.some(t => t.square === square));
+    return !useGameStore.getState().concluded && (g.get(square)?.color === g.turn() || targets.some(t => t.square === square));
   }, []);
   const isLegalTarget = useCallback((square: Square) => {
     const { legalTargets: targets, portalTargets: pTargets, portalOrigin: pOrigin, phase: ph } = pointerTargets.current;
@@ -353,13 +379,16 @@ function Battlefield() {
   </>;
 }
 
-export function ChessScene() {
+export function ChessScene({ visible, onCreated }: { visible: boolean; onCreated: () => void }) {
+  const animating = useGameStore(s => !!(s.duel || s.motion));
   // A quality change rebuilds the renderer (shadow maps and pixel ratio are set at creation).
   const level = useSettings(s => s.quality);
   const quality = QUALITY[level];
   return (
     <Canvas
       key={level}
+      onCreated={onCreated}
+      frameloop={visible || animating ? 'always' : 'never'}
       shadows={quality.shadows > 0}
       dpr={quality.dpr}
       camera={{ position: [0, 12, 10], fov: CAMERA_FOV, near: 0.1, far: 90 }}

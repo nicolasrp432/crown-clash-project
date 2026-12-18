@@ -19,7 +19,7 @@ import type { BattleFxApi } from './vfx/BattleFx';
 import { audio } from '../audio/engine';
 import { QA_HOOKS } from '../debug';
 import { armyIdFor, BATTLE_SPEED, currentBattles, isClassic } from '../settings';
-import { armyPack } from '../packs/registry';
+import { armyPack, assetFor } from '../packs/registry';
 import { duelSounds, WEIGHT } from '../audio/cues';
 import { buzz } from '../haptics';
 
@@ -606,7 +606,7 @@ export function BattleDirector({ duel, snapshot, fx }: { duel: Duel; snapshot: A
         ?? attackClips.duration(clipName) * 0.4;
       const earliest = exchangeEnd !== undefined ? exchangeEnd + 0.08 : at.windup;
       const available = Math.max(0.01, strikeAt - earliest);
-      const retime = guard || bot || queenHand || mandala || (attackerPack.id === 'legends' && duel.attacker.type === 'k');
+      const retime = guard || bot || queenHand || mandala || (duel.attacker.type === 'k' && assetFor(attackerPack.id, 'k', attackerColor)?.authored);
       const rate = retime ? Math.min(1.5, Math.max(spell === 'beam' ? 0.6 : 1, contact / available)) : 1;
       clipStart = Math.max(earliest, strikeAt - contact / rate);
       if (guard || bot || mandala || queenHand) {

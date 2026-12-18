@@ -4,6 +4,7 @@ import type { PieceSymbol } from 'chess.js';
 import { audio } from '../audio/engine';
 import { travelSounds } from '../audio/cues';
 import { camera, headingTowards, nearestAngle, type ActorHandle } from './sceneBus';
+import { assetFor } from '../packs/registry';
 import { armyIdFor, isClassic } from '../settings';
 import { currentTheme } from './useTheme';
 
@@ -179,7 +180,7 @@ export function buildTravel(handle: ActorHandle, to: [number, number, number], o
   if (clips) {
     // A long leap or powered flight needs to reach its landing pose within this move.
     const windowSeconds = travel + anticipation * 0.5;
-    const rate = armyIdFor(handle.actor.color) === 'legends'
+    const rate = assetFor(armyIdFor(handle.actor.color), handle.actor.type, handle.actor.color)?.authored
       ? Math.max(1.25, clips.duration('Move') / windowSeconds) : 1.25;
     tl.call(() => clips.play('Move', { fade: 0.12, timeScale: rate * (options.speed ?? 1) }), [], anticipation * 0.5);
   }

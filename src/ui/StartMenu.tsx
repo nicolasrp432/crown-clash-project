@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Color } from 'chess.js';
 import { LEVELS } from '../ai/search';
 import { TIME_CONTROLS, timeControlById, type TimeControlId } from '../chess/clock';
@@ -14,7 +14,7 @@ import { CrestBadge } from './ProfileScreen';
 import { SettingsPanel } from './SettingsPanel';
 import { ProfileHub } from './ProfileHub';
 import { navigate } from './router';
-import { ArmoryPage } from './ArmoryModal';
+
 import { factionOf } from '../packs/registry';
 import { useSettings } from '../settings';
 import { SCENES } from '../scene/themes';
@@ -25,6 +25,8 @@ import {
 } from './Icons';
 
 export const FACTION_NAME: Record<Color, string> = { w: 'Reino de Marfil', b: 'Orden Arcana' };
+
+const ArmoryPage = lazy(() => import('./ArmoryModal').then(m => ({ default: m.ArmoryPage })));
 
 export function modeLabel(mode: GameMode, variant?: GameVariant, timeControl?: TimeControlId): string {
   const base = mode.kind === 'local' ? '2 Jugadores' : `IA · ${LEVELS[mode.level].name}`;
@@ -135,7 +137,9 @@ export function StartMenu() {
             </button>
           </div>
         </> : page === 'armory' ? (
-          <ArmoryPage onBack={() => setPage('main')} />
+          <Suspense fallback={<p role="status">Abriendo la Armería…</p>}>
+            <ArmoryPage onBack={() => setPage('main')} />
+          </Suspense>
         ) : page === 'profile' ? (
           <ProfileHub />
         ) : page === 'puzzles' ? <>

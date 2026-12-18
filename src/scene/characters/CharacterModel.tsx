@@ -1,24 +1,24 @@
 import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { Color as ThreeColor, MeshPhysicalMaterial, Group, InstancedMesh, type Material, Mesh, type MeshStandardMaterial, type Skeleton, type SkinnedMesh } from 'three';
+import { Sphere, Vector3, Color as ThreeColor, MeshPhysicalMaterial, Group, InstancedMesh, type Material, Mesh, type MeshStandardMaterial, type Skeleton, type SkinnedMesh } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Color } from 'chess.js';
 import { guardEffects, isGuard } from './guardEffects';
 import { doombotEffects } from './doombotEffects';
 import { scarletEffects } from './scarletEffects';
 import { effects } from './sueEffects';
+import { playbackClips } from './restTracks';
 import { CharacterAnimator } from './CharacterAnimator';
 import type { CharacterAsset } from './registry';
 import { armyPack } from '../../packs/registry';
 import type { ArmyPackId } from '../../packs/types';
-import { useSettings } from '../../settings';
 import { prefersReducedMotion } from '../sceneBus';
 import { ensureBoxUVs, getSurfaceMaps, surfaceKindFor } from './surfaceMaps';
 
 const noRaycast = () => null;
 
-function factionMaterial(source: Material, faction: Color, packId: ArmyPackId): Material {
+function factionMaterial(source: Material, faction: Color, packId: ArmyPackId, asset: CharacterAsset): Material {
   // Per-actor MeshPhysicalMaterial: clearcoat glossy finish, satin fabric sheen, fades & hit flashes never leak.
   const src = source as MeshStandardMaterial;
   const material = new MeshPhysicalMaterial({
@@ -31,7 +31,7 @@ function factionMaterial(source: Material, faction: Color, packId: ArmyPackId): 
     side: src.side,
   });
   // An authored atlas includes multiple surface types. Keep its UVs and PBR maps.
-  if (src.map && packId === 'legends') {
+  if (src.map && asset.authored) {
     material.map = src.map;
     material.metalnessMap = src.metalnessMap;
     material.roughnessMap = src.roughnessMap;
@@ -161,7 +161,7 @@ type CharacterModelProps = {
 /** A Blender character instance: own skeleton, own materials, own mixer. Suspends while loading. */
 export const CharacterModel = memo(function CharacterModel({ asset, color, packId = 'medieval', onAnimator }: CharacterModelProps) {
   const gltf = useGLTF(asset.url, false);
-  const { model, pulseGlows, pulseMode } = useMemo(() => {
+  const { model, pulseGlows, pulseMode, skins } = useMemo(() => {
     // Ensure clean triplanar box UVs once on the source geometries so PBR surface maps tile seamlessly.
     gltf.scene.traverse(obj => {
       const mesh = obj as Mesh;
@@ -179,9 +179,17 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
     // SkeletonUtils.clone gives every primitive (one per material) its own Skeleton over the
     // same bones. Share one: 1 bone texture and 1 matrix update per character instead of 9.
     let shared: Skeleton | undefined;
+    const skins: SkinnedMesh[] = [];
+    // The full figure fits inside this sphere with room for breathing, capes
+    // and props. Convert it to each primitive's local frame once at load.
+    model.updateMatrixWorld(true);
+    const height = asset.manifest.height;
+    const envelope = new Sphere(new Vector3(0, height / 2, 0), height * 1.4);
     model.traverse(obj => {
       const skinned = obj as SkinnedMesh;
       if (!skinned.isSkinnedMesh) return;
+      skinned.boundingSphere = envelope.clone().applyMatrix4(skinned.matrixWorld.clone().invert());
+      skins.push(skinned);
       if (!shared) shared = skinned.skeleton;
       else if (skinned.skeleton !== shared) { skinned.skeleton.dispose(); skinned.bind(shared, skinned.bindMatrix); }
     });
@@ -189,7 +197,7 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
       const mapMat = (m: Material) => {
-        const cloned = factionMaterial(m, color, packId) as MeshStandardMaterial;
+        const cloned = factionMaterial(m, color, packId, asset) as MeshStandardMaterial;
         if (mode !== 'none' && m.name === 'CC_Glow') glows.push({ mat: cloned, base: cloned.emissiveIntensity });
         return cloned;
       };
@@ -201,8 +209,8 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
       // Clips swing the sword/shield beyond the bind-pose bounds.
       mesh.frustumCulled = false;
     });
-    return { model, pulseGlows: glows, pulseMode: mode };
-  }, [gltf, color, packId]);
+    return { model, skins, pulseGlows: glows, pulseMode: mode };
+  }, [gltf, color, packId, asset]);
   const flickerSeed = useMemo(() => Math.random() * Math.PI * 2, []);
 
   // The mixer lives exactly as long as the mount: created in the effect, disposed in its cleanup.
@@ -235,7 +243,7 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
 
   const animator = useRef<CharacterAnimator | null>(null);
   useLayoutEffect(() => {
-    const a = new CharacterAnimator(model, gltf.animations, { idlePhase: Math.random() });
+    const a = new CharacterAnimator(model, playbackClips(gltf.scene, gltf.animations), { idlePhase: Math.random() });
     animator.current = a;
     onAnimator(a);
     return () => {
@@ -246,15 +254,48 @@ export const CharacterModel = memo(function CharacterModel({ asset, color, packI
   }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
+    const skeletons = new Set<Skeleton>();
     model.traverse(obj => {
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
       (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose());
+      if ((mesh as SkinnedMesh).isSkinnedMesh) skeletons.add((mesh as SkinnedMesh).skeleton);
     });
+    skeletons.forEach(skeleton => skeleton.dispose());
   }, [model]);
 
+  // A transparent skinned PBR material uses a different GPU program. Prepare
+  // it with the actual board lights before the first occluder or defeat fade.
+  // Compile one representative for each shared asset, not all eight pawns.
+  const prepared = useRef(false);
   useFrame((state, delta) => {
+    if (!prepared.current && state.gl.shadowMap.enabled && state.scene.environment) {
+      prepared.current = true;
+      const warmed: WeakSet<object> = state.scene.userData.warmedFades ??= new WeakSet();
+      if (!warmed.has(gltf)) {
+        const opaque = new Set<Material>();
+        model.traverse(o => {
+          if (!(o instanceof Mesh) || o.userData.fieldEffect) return;
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (!m.transparent) opaque.add(m);
+          }
+        });
+        opaque.forEach(m => { m.transparent = true; });
+        try {
+          state.gl.compile(model, state.camera, state.scene);
+          warmed.add(gltf);
+        } finally {
+          opaque.forEach(m => { m.transparent = false; m.needsUpdate = true; });
+        }
+      }
+    }
     animator.current?.update(Math.min(delta, 0.1));
+    // During close-ups skip off-camera bystanders. Continue sampling every
+    // mixer, and never crop a weapon or an effect in an active animation.
+    const resting = !!animator.current?.fullyIdle;
+    if (skins.length && skins[0].frustumCulled !== resting) {
+      for (const skin of skins) skin.frustumCulled = resting;
+    }
     if (fields.current && animator.current) {
       fields.current(prefersReducedMotion() ? 'Reduced' : animator.current.current ?? 'Idle', animator.current.clipTime * 24);
     }
@@ -278,20 +319,4 @@ export class CharacterErrorBoundary extends Component<{ fallback: ReactNode; chi
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(error: unknown) { console.warn('[characters] GLB failed, using procedural fallback:', error); }
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
-}
-
-/** Preloads all GLBs of one army pack on demand (including asymmetric Black army assets when present). */
-export function preloadPack(packId: ArmyPackId): void {
-  const pack = armyPack(packId);
-  for (const asset of Object.values(pack.assets)) if (asset) useGLTF.preload(asset.url, false);
-  if (pack.blackAssets) {
-    for (const asset of Object.values(pack.blackAssets)) if (asset) useGLTF.preload(asset.url, false);
-  }
-}
-
-/** Starts downloading only the currently equipped armies at startup (not with classic pieces, F12). */
-export function preloadCharacters(): void {
-  const { whiteArmy, blackArmy } = useSettings.getState();
-  preloadPack(whiteArmy);
-  if (blackArmy !== whiteArmy) preloadPack(blackArmy);
 }

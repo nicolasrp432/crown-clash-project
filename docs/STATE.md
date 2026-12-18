@@ -1,6 +1,6 @@
 # Estado vivo y verificación del proyecto
 
-Actualizado el 18 de diciembre de 2026. La entrega CC-258 a CC-261 completa Leyendas y renueva las pantallas y la Isla del Nexo. Este documento separa **verificado** (con comando o captura) de **no verificado**.
+Actualizado el 18 de diciembre de 2026. La entrega CC-262 a CC-264 optimiza la experiencia móvil de Leyendas y facilita las nuevas colecciones y escenarios. Este documento separa **verificado** (con comando o captura) de **no verificado**.
 
 ## Entorno verificado (Mac del usuario)
 
@@ -885,3 +885,32 @@ Próxima acción:
 - Con `npm run dev -- --port 5199 --strictPort --host 127.0.0.1` se ejecutó `npm run qa -- guard --pack legends --gpu --url http://127.0.0.1:5199` en escritorio y con `--mobile`. Se comprobaron seis capturas y el retorno a la posición final. También pasaron overview, capture --mobile, legends y viewer --faction b para knight, bishop y rook. Capturas locales en `qa-shots/cc-258/`. El tablero inicial de escritorio registró 116 llamadas de dibujo y 300.679 triángulos. Vídeo local de 34,73 s en 1366 × 946 sin audio.
 - Comprobaciones finales. Pasaron `npm run typecheck`, `npm test` (129/129 en 18 archivos), `npm run build` y la repetición móvil de guard tras ampliar el encuadre. En una ejecución anterior, una prueba de búsqueda de la IA agotó el tiempo mientras Blender renderizaba. La suite pasó por separado sin cambiar los límites. Vite mantiene el aviso por el tamaño del paquete de Three.js. Se probó la compilación local en Chrome en 1366 × 900 y 390 × 844, incluidos el acceso desde Inicio, las pantallas, los poderes en Armería y la carga de los doce modelos en partida. Se comprobó el contenido del ZIP.
 - Pendiente medir el rendimiento en teléfonos físicos y comprobar los permisos de distribución de las referencias antes del lanzamiento comercial. La prueba móvil usa emulación. Para repetir los duelos, ejecutar `npm run qa -- guard --pack legends --gpu --url http://127.0.0.1:5199 --mobile` con el servidor local activo.
+
+## CC-262 a CC-264 · Móvil y variantes de contenido · 2026-12-18
+
+- CC-262. Inicio difiere Three.js y los GLB. En la prueba de entrada pasó de un lienzo y seis modelos a cero de ambos. Al jugar, el tablero se suspende detrás del menú y se reactiva al volver. Se reutilizan las reflexiones de la escena y los resultados de chess.js que consulta el reloj. Los materiales transparentes se preparan antes del primer duelo. En calidad media, las sombras en reposo se actualizan a 20 Hz y durante la acción se actualizan en cada cuadro.
+- El tablero inicial de Leyendas en el Nexo mantuvo 116 llamadas de dibujo y 300.679 triángulos. La misma ruta pasó de 139 a 70 geometrías y de 118 a 79 texturas registradas por el renderizador. Los programas precalculados subieron de 32 a 42. Son recuentos de recursos, no medidas de memoria. Las fuentes y GLB de Blender no cambiaron.
+- En `npm test -- tests/mobile.test.ts tests/playback.test.ts --reporter=verbose --silent=false`, 72 modelos, 572 clips y 19.480 muestras de posición, escala y rotación dieron una diferencia máxima de cero. Quedan 30.244 de los 42.831 canales originales tras omitir los que repiten la pose de reposo. También se probaron las transiciones y la liberación de acciones inactivas.
+- CC-263. Con `npm run build:qa`, `npm run preview:qa` y `npm run qa -- responsive --gpu --url http://127.0.0.1:5200 --sizes 568x320,844x390,320x568,390x844,768x1024,1024x768` se probaron Inicio, IA, reglas, ayuda, créditos, Retos, Perfil, Ajustes, Armería, cambio y creación de perfil, partida y panel móvil. Se comprobó la pausa y reanudación del renderizado.
+- En el servidor de desarrollo del puerto 5199 pasaron `npm run qa -- <escenario> --gpu --mobile --touch --pack legends` con overview, capture, cancel y castle. Se probó overlays en los seis tamaños y también a 1366 × 900 en escritorio, con pista, portal, promoción, resultado y repetición. Se corrigieron los solapamientos del tablero y los relojes. La compilación de QA también pasó guard con las seis capturas especiales. Capturas locales en `qa-shots/cc-262/`.
+- CC-264. Los [ejemplos](CONTENT.md) explican cómo heredar una edición, sustituir un rol por bando y reutilizar el decorado con otros materiales y luces. Las listas, los selectores y la validación de los identificadores se generan desde cada catálogo.
+
+### Medición de referencia
+
+Se comparó `ae3f98e` con la optimización en Chrome a 390 × 844, densidad de pantalla 2, perfil medio, GPU Apple M5 Metal, sincronización vertical y CPU ralentizada seis veces. Se usó `npm run qa -- perf --url http://127.0.0.1:5200 --mobile --touch --cpu 6 --gpu --pack legends` con la compilación de QA. Son medias de FPS de una ejecución por versión. La carga del equipo influye en el resultado.
+
+| Situación | Antes | Después |
+| --- | ---: | ---: |
+| 32 figuras en reposo | 58,0 | 59,2 |
+| Primer plano | 56,8 | 60,0 |
+| Duelo de caballo | 34,3 | 56,4 |
+| Duelo de reina | 45,0 | 58,6 |
+| Invisibilidad | 52,2 | 57,8 |
+| Campo de fuerza | 36,7 | 53,9 |
+| Pulso de Sue | 33,6 | 53,6 |
+
+El peor percentil 95 del tiempo entre cuadros pasó de 83,3 a 33,3 ms. Aún hubo un cuadro de 183,3 ms en la carga del caballo. La emulación conserva la GPU del Mac. Queda medir una partida larga en Android e iOS físicos, con rotación, cambio de colecciones y comprobación de temperatura.
+
+### Verificación de entrega
+
+Pasaron `npm run typecheck`, `npm test` (134 pruebas en 20 archivos), `npm run build`, `npm run build:qa`, las comprobaciones sintácticas de los dos scripts de QA y `git diff --check`. Vite advierte del tamaño de Three.js, que ahora se carga bajo demanda. La última compilación de QA pasó mate en móvil con rendición y deshacer, y overlays en escritorio. La distribución de producción se abrió en Chrome local a 1366 × 900 y 390 × 844. Se verificaron la navegación, las tres habilidades en Armería, los doce modelos de Leyendas en partida y la ausencia del puente de depuración. El ZIP de distribución local superó la comprobación de integridad.

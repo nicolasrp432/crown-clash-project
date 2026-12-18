@@ -7,12 +7,12 @@ import { actorRegistry, camera, prefersReducedMotion, type ActorHandle, type Vec
 import { framingFor } from '../scene/characters/registry';
 import { fadeActors, OCCLUDER_OPACITY } from './BattleDirector';
 import { audio } from '../audio/engine';
-import { isClassic } from '../settings';
+import { armyIdFor, isClassic } from '../settings';
 import { topple } from '../scene/motion';
 
 /** A low three-quarter front close-up of an actor (actors face -Z at rotation.y = 0). */
 function portrait(h: ActorHandle, side: 1 | -1, scale = 1, lift = 0): { position: Vec3; target: Vec3 } {
-  const { y, distance } = framingFor(h.actor.type);
+  const { y, distance } = framingFor(h.actor.type, armyIdFor(h.actor.color), h.actor.color);
   const ry = h.root.rotation.y;
   const fx = -Math.sin(ry), fz = -Math.cos(ry);           // the actor's front
   const a = Math.atan2(fx, fz) + side * 0.6;               // three-quarter

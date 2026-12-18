@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Color, type PieceSymbol } from 'chess.js';
 import { LEVELS } from '../ai/search';
 import { formatClock } from '../chess/clock';
-import { isCpuTurn, replayGame, useGameStore, type Ending, type GameMode, type GamePhase } from '../chess/store';
+import { positionFacts, useGameStore, type Ending, type GameMode, type GamePhase } from '../chess/store';
 import { PUZZLES, PUZZLE_CATEGORY_LABEL } from '../modes/puzzles';
-import { ChessScene } from '../scene/ChessScene';
 import { camera } from '../scene/sceneBus';
 import { useAudioSettings } from '../audio/settings';
 import { battleModeOf, useSettings, type BattleMode } from '../settings';
-import { factionOf } from '../packs/registry';
+import { assetFor, factionOf } from '../packs/registry';
 import { SettingsPanel, SpeakerIcon } from './SettingsPanel';
-import { SCENES } from '../scene/themes';
 import { useTheme } from '../scene/useTheme';
 import { capturedBy, MoveHistory, PIECE_GLYPH, PIECE_VALUE } from './MoveHistory';
 import { modeLabel, StartMenu } from './StartMenu';
@@ -164,6 +162,22 @@ const PHASE_HINT: Partial<Record<GamePhase, string>> = {
   resolving: 'Finalizando…',
 };
 
+const BoardView = lazy(() => import('../scene/BoardView'));
+
+// Defer WebGL and the models until the first match. Keep the renderer on menu
+// round-trips so resuming the same position does not compile everything again.
+const BoardSurface = memo(function BoardSurface({ visible }: { visible: boolean }) {
+  const [started, setStarted] = useState(false);
+  useEffect(() => { if (visible) setStarted(true); }, [visible]);
+  if (!started && !visible) return null;
+  if (!hasWebGL()) return <NoWebGL />;
+  return <SceneBoundary>
+    <Suspense fallback={visible ? <LoadingScreen /> : null}>
+      <BoardView visible={visible} />
+    </Suspense>
+  </SceneBoundary>;
+});
+
 export function GameUI() {
   const history = useGameStore(s => s.history);
   const startFen = useGameStore(s => s.startFen);
@@ -216,13 +230,12 @@ export function GameUI() {
     setSettings({ battles: next });
   };
   const battleSpeedLabel = piecesStyle === 'classic' || battles === 'off' ? 'OFF' : battles === 'quick' ? '2×' : '1×';
-  const game = useMemo(() => replayGame(history, startFen), [history, startFen]);
-  const webgl = useMemo(hasWebGL, []);
+  const game = positionFacts(history, startFen);
   const [dismissed, setDismissed] = useState<Ending | null>(null);
   const [sheet, setSheet] = useState(false);
   const muted = useAudioSettings(s => s.muted);
   const toggleMute = useAudioSettings(s => s.toggleMute);
-  const cpuTurn = isCpuTurn(mode, history, startFen);
+  const cpuTurn = mode.kind === 'cpu' && game.turn !== mode.human;
   const puzzleDef = useMemo(() => (puzzle ? PUZZLES.find(p => p.id === puzzle.id) ?? null : null), [puzzle]);
   const puzzleSide = useMemo<Color>(() => (startFen ? new Chess(startFen).turn() : 'w'), [startFen]);
   const nextPuzzleId = useMemo(() => {
@@ -245,14 +258,14 @@ export function GameUI() {
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleMute, cancelPortal]);
 
-  const turn = game.turn();
+  const turn = game.turn;
   const you = mode.kind === 'cpu' ? (turn === mode.human ? ' · tú' : ' · IA') : '';
   const message = puzzleDef
     ? (puzzle?.status === 'solved' ? '¡Resuelto!' : puzzle?.status === 'wrong' ? 'Prueba otra jugada' : PUZZLE_GOAL[puzzleDef.category])
-    : concluded ? 'Partida terminada' : notice ? notice : game.isCheckmate() ? `Mate · ${factionShort(turn === 'w' ? 'b' : 'w')}`
-      : game.isDraw() ? 'Tablas'
+    : concluded ? 'Partida terminada' : notice ? notice : game.mate ? `Mate · ${factionShort(turn === 'w' ? 'b' : 'w')}`
+      : game.draw ? 'Tablas'
         : thinking ? `${factionShort(turn)} piensa…`
-          : game.isCheck() ? '¡Jaque!'
+          : game.check ? '¡Jaque!'
             : cpuTurn ? 'Turno de la IA' : 'Tu turno';
   const undoable = history.length > 0 || !!duel || !!promotion || !!portal;
   const taken = useMemo(() => capturedBy(history, startFen), [history, startFen]);
@@ -260,8 +273,8 @@ export function GameUI() {
   const lead = material('w') - material('b');
   const near: Color = puzzle ? puzzleSide : mode.kind === 'cpu' ? mode.human : 'w';
   const far: Color = near === 'w' ? 'b' : 'w';
-  const inProgress = !puzzle && history.length > 0 && !game.isGameOver() && !concluded;
-  const finishedMatch = !puzzle && history.length > 0 && (game.isGameOver() || !!concluded);
+  const inProgress = !puzzle && history.length > 0 && !game.over && !concluded;
+  const finishedMatch = !puzzle && history.length > 0 && (game.over || !!concluded);
   const showClocks = timeControl !== 'none' && !puzzle;
   const clockPaused = showClocks && (history.length === 0 || !!duel || !!promotion || phase === 'moving' || phase === 'battling' || phase === 'resolving');
   const askReset = () => (inProgress ? setConfirm('reset') : reset());
@@ -280,7 +293,7 @@ export function GameUI() {
         : null;
   const strip = (color: Color, where: 'top' | 'bottom') => <PlayerStrip color={color} where={where} turn={turn} mode={mode} thinking={thinking} taken={taken[color]} lead={color === 'w' ? lead : -lead} clockMs={showClocks ? clock[color] : null} />;
 
-  return <main className="app-shell" data-theme={theme.id}>
+  return <main className="app-shell" data-theme={theme.biome}>
     <header className="topbar" inert={menu || route !== 'game'}>
       <div className="brand-lockup">
         <BrandCrest size={40} className="brand-mark-svg" />
@@ -301,13 +314,13 @@ export function GameUI() {
     <div className="game-layout" inert={menu || route !== 'game'}>
       <div className={`board-area${duel && staged ? ' dueling' : ''}`}>
         <div className="board-header">
-          <span>{SCENES[theme.id].name.toUpperCase()}{variant === 'portals' && !puzzle ? ' · PORTALES' : ''}</span>
+          <span>{theme.name.toUpperCase()}{variant === 'portals' && !puzzle ? ' · PORTALES' : ''}</span>
           <span>{puzzleDef ? PUZZLE_CATEGORY_LABEL[puzzleDef.category].toUpperCase() : mode.kind === 'cpu' ? `IA · ${LEVELS[mode.level].name.toUpperCase()}` : '2 JUGADORES'}</span>
         </div>
-        {webgl ? <SceneBoundary><ChessScene /></SceneBoundary> : <NoWebGL />}
+        <BoardSurface visible={!menu && route === 'game'} />
         {strip(far, 'top')}{strip(near, 'bottom')}
         {sheet && <div className="sheet-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
-        {duel && staged && <div className="battle-badge" data-caster={duel.attacker.type === 'q' && (duel.attacker.color === 'w' ? whiteArmy : blackArmy) === 'legends' ? 'queen' : undefined}><IconSwords size={14} /> {duelTitle ?? 'Duelo'}</div>}
+        {duel && staged && <div className="battle-badge" data-caster={duel.attacker.type === 'q' && assetFor(duel.attacker.color === 'w' ? whiteArmy : blackArmy, 'q', duel.attacker.color)?.authored ? 'queen' : undefined}><IconSwords size={14} /> {duelTitle ?? 'Duelo'}</div>}
         {thinking && !duel && <div className="thinking-badge" aria-live="polite"><span className="thinking-dots" aria-hidden="true"><i/><i/><i/></span>{factionShort(turn)}</div>}
         {!cameraLock && !duel && !menu && (
           <div className="freelook-pill" role="status">
@@ -434,6 +447,5 @@ export function GameUI() {
       </aside>
     </div>
     {route !== 'game' ? <ProfileScreen /> : menu && <StartMenu />}
-    {webgl && <LoadingScreen />}
   </main>;
 }

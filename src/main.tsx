@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { GameUI } from './ui/GameUI';
 import './style.css';
-import { replayGame, useGameStore } from './chess/store';
+import { positionFacts, useGameStore } from './chess/store';
 import { QA_HOOKS } from './debug';
 import { audio, installAudio, renderSfx } from './audio/engine';
 import { startAudioDirector } from './audio/director';
@@ -12,8 +12,7 @@ import { shouldClockTick } from './chess/clock';
 import { SFX_NAMES } from './audio/sfx';
 import { useAudioSettings } from './audio/settings';
 import { useUiStore } from './ui/uiStore';
-import { isClassic, useSettings } from './settings';
-import { preloadCharacters } from './scene/characters/CharacterModel';
+import { useSettings } from './settings';
 import { useProfiles } from './profiles';
 import { navigate, routeOf } from './ui/router';
 
@@ -21,7 +20,6 @@ installAudio();
 startAudioDirector();
 startPersistence();
 startCpuController();
-if (!isClassic()) preloadCharacters();
 
 // Chess clock ticker (CC-190): ticks at 100ms only during live play (auto-pauses on duels, menus, promotions).
 {
@@ -43,7 +41,7 @@ if (!isClassic()) preloadCharacters();
       concluded: !!s.concluded,
       ending: !!s.ending,
       menuOpen: ui.menu,
-      gameOver: replayGame(s.history, s.startFen).isGameOver(),
+      gameOver: positionFacts(s.history, s.startFen).over,
       isPuzzle: !!s.puzzle,
       replaying: s.replayPly !== null,
     })) {

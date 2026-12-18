@@ -1,5 +1,5 @@
 import type { Square } from 'chess.js';
-import { isCpuTurn, replayGame, useGameStore } from '../chess/store';
+import { positionFacts, replayGame, useGameStore } from '../chess/store';
 import { activePortals, applyStep, pickCpuPortalDestination } from '../chess/portals';
 import { LocalEngine, type ChessAIEngine } from './ChessAIEngine';
 
@@ -16,7 +16,7 @@ export function startCpuController(engine: ChessAIEngine = new LocalEngine()): (
 
   const stale = (history: readonly string[]) => {
     const s = useGameStore.getState();
-    return s.history !== history || !isCpuTurn(s.mode, s.history);
+    return s.history !== history || s.mode.kind !== 'cpu' || positionFacts(s.history, s.startFen).turn === s.mode.human;
   };
 
   const run = async (history: readonly string[], abort: AbortController) => {
@@ -61,7 +61,7 @@ export function startCpuController(engine: ChessAIEngine = new LocalEngine()): (
     if (job && stale(job.history)) { job.abort.abort(); job = null; s.setThinking(false); }
     if (job) return;
     const ready = s.mode.kind === 'cpu' && s.phase === 'idle' && !s.duel && !s.promotion && !s.portal && !s.motion && !s.ending && !s.concluded && s.replayPly === null
-      && isCpuTurn(s.mode, s.history, s.startFen) && !replayGame(s.history, s.startFen).isGameOver();
+      && positionFacts(s.history, s.startFen).turn !== s.mode.human && !positionFacts(s.history, s.startFen).over;
     if (!ready) return;
     const abort = new AbortController();
     job = { history: s.history, abort };

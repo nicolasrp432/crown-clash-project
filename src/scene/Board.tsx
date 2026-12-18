@@ -115,7 +115,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
   const subARef = useRef<InstancedMesh>(null);
   const subBRef = useRef<InstancedMesh>(null);
 
-  const nexus = useTheme().id === 'nexo';
+  const nexus = useTheme().biome === 'nexo';
   const marble = useMemo(() => nexus ? marbleMap() : null, [nexus]);
   useEffect(() => () => marble?.dispose(), [marble]);
   const geos = useMemo(() => ({
@@ -292,7 +292,7 @@ function ChunkyDioramaIsland({ look, coordsTex }: { look: DioramaLook; coordsTex
 }
 
 function Pulse({ square, color, ring }: { square: Square; color: string; ring: Texture }) {
-  const nexus = useTheme().id === 'nexo';
+  const nexus = useTheme().biome === 'nexo';
   const mesh = useRef<Mesh>(null);
   const [x, , z] = squareToWorld(square);
   useLayoutEffect(() => {
@@ -363,7 +363,7 @@ function SelectionMarker({ square, glow, ring }: { square: Square; glow: Texture
 }
 
 function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | null; targets: LegalTarget[]; glow: Texture; ring: Texture }) {
-  const { markers, id } = useTheme();
+  const { markers, biome } = useTheme();
   const refs = useRef<(Group | null)[]>([]);
   const captureRefs = useRef<(Mesh | null)[]>([]);
   const key = selected + targets.map(t => t.square).join();
@@ -394,7 +394,7 @@ function LegalMarkers({ selected, targets, glow, ring }: { selected: Square | nu
     {targets.map((target, i) => {
       const [x, , z] = squareToWorld(target.square);
       // The Nexo inverts its markers on ivory so they remain visible in the skylight.
-      const lightStone = id === 'nexo' && (x - z) % 2 === 0;
+      const lightStone = biome === 'nexo' && (x - z) % 2 === 0;
       const dot = lightStone ? '#0D4C67' : markers.legal;
       return (
         <group key={target.square} ref={el => { refs.current[i] = el; }} position={[x, 0, z]}>

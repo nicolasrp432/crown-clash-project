@@ -187,3 +187,6 @@ Elige una tarea, declara los archivos que vas a tocar y verifica con `npm run ty
 | CC-259 | Hecho | 257 | Referencias, src/ui, src/style.css | Renovar la portada, navegación, pantallas y controles de partida en móvil y escritorio. |
 | CC-260 | Hecho | 257 | Referencia de escenario, escena y tema Nexo | Dar profundidad al escenario y preservar legibilidad y selección. |
 | CC-261 | Hecho | 258–260 | Registro, combate, QA, pruebas y documentación | Completar Leyendas tras la vista previa, verificar la partida y entregar los cambios mediante push. |
+| CC-262 | Hecho | 261 | src/scene, main, UI, tools/qa y tests | Medir el rendimiento móvil, eliminar trabajo oculto y ajustar el renderizado conservando mallas y animaciones. |
+| CC-263 | Hecho | 261 | src/ui, src/style.css y tools/qa | Verificar y corregir pantallas táctiles estrechas, apaisadas y tabletas. |
+| CC-264 | Hecho | 261 | src/packs, src/scene/themes, ajustes, tests y docs | Facilitar variantes de colección y escenarios con registros consistentes, ejemplos y pruebas. |

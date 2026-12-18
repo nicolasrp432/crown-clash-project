@@ -1084,3 +1084,164 @@ body{background:radial-gradient(ellipse at 50% 0,#173653 0%,#071426 54%,#040c16 
   .speed-control strong{margin-left:auto;color:var(--aqua)}
   .speed-control:hover{filter:brightness(1.15)}
 }
+
+/* Compact devices. Keep the editor within its flex row and the profile actions
+   reachable when the keyboard or the browser toolbar reduces the viewport. */
+.profile-name,.profile-name input{min-width:0;width:100%}
+.profile-overlay .menu-card{flex:none;overflow:visible}
+.profile-overlay,.lobby-scroll{touch-action:pan-y pinch-zoom}
+.lobby .armory-viewport{touch-action:auto}
+.lobby .armory-controls{flex-wrap:wrap}
+.lobby .armory-stage-badge{max-width:calc(100% - 24px);overflow-wrap:anywhere}
+.lobby .armory-arenas .arena-chip{min-width:min(110px,100%);min-height:44px}
+@media (max-width:900px),(max-width:1024px) and (pointer:coarse){
+  .app-shell>.topbar{padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
+  .topbar-actions{gap:6px}
+  .topbar-actions button,.camera-tools button{min-width:42px;min-height:42px}
+  .lobby-scroll{min-height:0;scroll-padding-block:10px}
+  .lobby .armory-controls button,.lobby .armory-side-tabs button,.lobby .armory-pack-both{min-height:44px}
+  .ending-card,.confirm-card,.promotion-card{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+}
+@media (max-width:360px) {
+  .lobby-header,.topbar{gap:4px}
+  .topbar .brand-wordmark-compact{width:96px}
+  .lobby .lobby-logo,.lobby .lobby-return{letter-spacing:0}
+  .lobby .lobby-return{padding:7px;font-size:12px}
+  .lobby .armory-controls button{gap:3px;padding:6px 4px;font-size:11px}
+  .lobby .armory-pack-grid{grid-template-columns:1fr}
+  .profile-editor .profile-preview{gap:10px}
+  .profile-name input{padding:10px}
+  .lobby .menu-tabs button{font-size:10px}
+}
+@media (max-width:680px) and (max-height:700px) and (orientation:portrait){
+  .lobby-hero{height:clamp(212px,35dvh,246px);background-size:auto 78%}
+  .lobby-feature h2{font-size:30px}
+  .lobby-feature p{font-size:12px;margin:6px auto 9px}
+  .lobby .lobby-play .lobby-title{margin:12px 0 8px;font-size:16px}
+  .lobby .mode-card{min-height:54px;padding:5px 12px}
+  .lobby .mode-cards{gap:6px}
+  .lobby-page{padding-top:14px}
+  .lobby .armory-viewport{height:clamp(222px,41dvh,280px)}
+  .lobby .armory-stage-badge{font-size:11px;top:6px;left:8px}
+  .lobby .armory-piece-bar{bottom:2px}
+  .camera-tools{top:6px;right:6px;gap:4px}
+  .strip-top{right:104px;left:8px;top:8px}
+  .strip-top .strip-taken{display:none}
+  .board-area:has(.freelook-pill) .strip-top{display:none}
+  .freelook-pill{top:6px;left:6px;padding:4px}
+  .freelook-pill span{display:none}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:1024px) {
+  .app-shell .topbar>.topbar-actions{display:flex;margin:0}
+  .app-shell .topbar .topbar-icon-btn,.app-shell .topbar .topbar-menu span{display:none}
+  .app-shell .topbar .topbar-menu{padding:0;justify-content:center}
+  .app-shell .camera-tools{top:8px;right:max(10px,env(safe-area-inset-right));flex-direction:column;gap:5px}
+  .app-shell .freelook-pill{top:auto;bottom:48px;left:10px}
+  .app-shell .freelook-pill span{display:none}
+  .app-shell .player-strip{left:max(8px,env(safe-area-inset-left));width:clamp(78px,15vw,135px);padding:6px;gap:4px;flex-wrap:wrap}
+  .player-strip .strip-name{font-size:11px}
+  .player-strip .strip-taken,.player-strip .strip-name small{display:none}
+  .lobby .lobby-page{padding-top:8px}
+  .lobby-page.lobby-main{display:grid;grid-template-columns:54% 46%;align-items:start;padding:0}
+  .lobby .lobby-hero{position:sticky;top:0;height:calc(100dvh - 94px);min-height:209px;align-items:end;background-position:92% top;background-size:auto 78%}
+  .lobby-hero::before{background:linear-gradient(transparent 25%,#06111e90 49%,var(--night) 80%)}
+  .lobby .lobby-feature{width:100%;padding-bottom:10px}
+  .lobby-feature h2{font-size:clamp(25px,4.4vw,36px);margin:0 auto 8px}
+  .lobby-feature .lobby-kicker,.lobby-feature p,.lobby .mode-card>svg:last-child{display:none}
+  .lobby-cta{margin-top:14px;gap:6px}
+  .lobby .lobby-cta button{min-width:0;width:42%;min-height:42px;font-size:10px}
+  .lobby .lobby-play{margin-top:0;width:94%}
+  .lobby .lobby-play .lobby-title{font-size:16px;margin:10px auto}
+  .lobby .mode-cards,.lobby .armory-pack-grid{grid-template-columns:1fr;gap:6px}
+  .lobby .mode-card{min-height:49px;gap:10px;padding:5px 10px}
+  .lobby .mode-card strong{font-size:14px}
+  .lobby .mode-card span{border:none;padding:0}
+  .lobby .lobby-options{display:grid;grid-template-columns:1fr;padding:0;gap:0;margin-top:12px}
+  .lobby .lobby-options button{flex-direction:row;text-align:left;align-items:center;padding:8px}
+  .lobby .lobby-options button+button{border:0;border-top:1px solid var(--line)}
+  .lobby .lobby-armory>.lobby-title{display:none}
+  .lobby .armory-page{display:grid;max-width:none;grid-template-columns:48% minmax(0,1fr);gap:10px}
+  .lobby .armory-stage{position:sticky;top:6px}
+  .lobby .armory-viewport{height:max(155px,calc(100dvh - 164px))}
+  .lobby .armory-piece-bar{bottom:3px;gap:2px;padding:2px}
+  .lobby .armory-piece-bar button{width:clamp(33px,5vw,43px);height:36px;font-size:20px}
+  .lobby .armory-controls{margin-top:4px}
+  .lobby .armory-controls button{padding:5px;font-size:11px}
+  .lobby .armory-side-tabs{flex-wrap:wrap}
+  .lobby .armory-side-tabs button{min-width:100px}
+  .lobby .armory-stage-badge{top:5px;left:5px;font-size:10px;padding:4px}
+  .lobby .menu-links{flex-wrap:wrap;gap:10px}
+}
+
+/* The camera measures the remaining space. Hints and the replay timeline must
+   not sit over a selectable square, especially after rotating the phone. */
+.board-canvas{width:100%;height:100%;min-width:0;min-height:0}
+.board-area:has(.puzzle-banner,.portal-banner,.replay-bar){
+  display:flex;flex-direction:column;align-items:center;background:var(--night);
+}
+.board-area:has(.puzzle-banner,.portal-banner,.replay-bar) .board-canvas{flex:1}
+.board-area:has(.puzzle-banner,.portal-banner,.replay-bar) .board-footer{display:none}
+.board-area :is(.puzzle-banner,.portal-banner,.replay-bar){
+  position:static;transform:none;animation:none;flex:none;margin:6px auto;max-width:calc(100% - 12px);
+}
+.replay-bar{justify-content:center;gap:4px;padding:5px}
+.replay-bar .replay-status{min-width:70px}
+.replay-bar .replay-exit{margin-left:0}
+@media (max-width:900px),(max-width:1024px) and (pointer:coarse){
+  .board-area :is(.ending-overlay,.confirm-overlay,.promotion-overlay){
+    position:fixed;inset:0;z-index:10;padding:12px;
+    background:#040d1bd9;touch-action:pan-y;
+  }
+  .ending-overlay .ending-card,.confirm-overlay .confirm-card{
+    max-height:calc(100dvh - 26px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+    overflow:auto;touch-action:pan-y;
+  }
+  .board-area:has(.puzzle-banner,.portal-banner,.replay-bar) .strip-bottom{display:none}
+  .board-area:has(.puzzle-banner,.portal-banner,.replay-bar) .strip-top{
+    left:10px;right:auto;top:7px;max-width:54%;width:auto;
+  }
+  .board-area:has(.puzzle-banner,.portal-banner,.replay-bar) .strip-taken{display:none}
+  .board-area:has(.puzzle-banner,.portal-banner,.replay-bar) .camera-tools{top:6px}
+  .board-area:has(.puzzle-banner,.replay-bar) .player-strip{display:none}
+  .board-area :is(.puzzle-banner,.portal-banner){flex-direction:row;align-items:center;justify-content:space-between}
+  .portal-actions,.puzzle-banner-actions{flex-wrap:wrap}
+  .puzzle-banner-actions button,.portal-actions button,.replay-bar button{min-height:40px}
+}
+@media (orientation:portrait) and (max-width:1024px){
+  .board-area:has(.puzzle-banner,.portal-banner,.replay-bar){padding-top:52px}
+  .board-area:has(.portal-banner) .strip-bottom{
+    display:flex;bottom:auto;left:auto;top:7px;right:10px;width:auto;
+  }
+  .board-area:has(.portal-banner) :is(.camera-tools,.freelook-pill){display:none}
+  .board-area:has(.portal-banner) .player-strip{width:calc(50% - 13px);padding:5px 7px;gap:5px;max-width:none;min-width:0}
+  .board-area:has(.portal-banner) .strip-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .board-area:has(.portal-banner) .clock-pill{flex:none}
+  .board-area:has(.portal-banner) .strip-name small{display:none}
+  .board-area:has(.puzzle-banner,.replay-bar) .freelook-pill{top:6px}
+  .board-area .portal-banner{width:96%;gap:4px;padding:6px}
+  .portal-banner-text small{display:none}
+  .portal-actions{gap:4px;flex-shrink:0}
+  .portal-actions button{padding:7px 9px}
+  .puzzle-banner-actions{max-width:112px}
+  .puzzle-banner .puzzle-banner-info strong{white-space:normal}
+}
+@media (orientation:landscape) and (max-width:1024px) and (pointer:coarse){
+  .board-area:has(.puzzle-banner,.portal-banner){flex-direction:row;padding-inline:54px 60px}
+  .board-area :is(.portal-banner,.puzzle-banner){flex-direction:column;align-items:stretch;width:min(30vw,250px);max-height:100%;overflow:auto;touch-action:pan-y}
+  .board-area:has(.portal-banner) .strip-bottom{display:flex}
+  .board-area:has(.portal-banner) .player-strip{left:max(4px,env(safe-area-inset-left));right:auto;width:auto;min-width:0;max-width:85px;gap:0;padding:3px}
+  .board-area:has(.portal-banner) .strip-top{top:58px}
+  .board-area:has(.portal-banner) .player-strip:not(:has(.clock-pill)){display:none}
+  .board-area:has(.portal-banner) .strip-name{display:none}
+  .board-area:has(.portal-banner) .status-dot{display:none}
+  .board-area:has(.portal-banner) .clock-pill{margin:0}
+  .board-area .portal-actions{justify-content:center}
+  .board-area .portal-actions button{flex:1}
+  .puzzle-banner .puzzle-banner-info strong{white-space:normal}
+  .puzzle-banner-actions{justify-content:center}
+  .ending-overlay .ending-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .ending-overlay .ending-actions button{font-size:12px;padding:10px 6px;min-height:40px}
+  .ending-overlay .ending-card{padding:12px 16px}
+  .ending-overlay .ending-card h2{margin:4px auto;font-size:22px}
+  .ending-overlay .ending-card p{margin:4px auto 10px}
+}

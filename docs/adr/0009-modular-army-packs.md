@@ -19,6 +19,12 @@ Crown & Clash nació con un solo conjunto de 6 personajes medievales (`public/mo
 3. **Mix & Match por bando:** `settings.ts` almacena `whiteArmy` y `blackArmy` de forma independiente por perfil. `Actors.tsx`, `CharacterModel.tsx`, `BattleDirector.tsx` y `GameUI.tsx` consultan `packFor(color)` para resolver modelo, paleta, estelas, luz arcana/plasma y nombre de facción.
 4. **Tubería Blender escalable (`tools/blender/build.py --pack <id>`):** cada pack nuevo vive aislado en `tools/blender/packs/<id>/`, reutiliza `cc_rig.py` y `cc_anim.py`, exporta a `assets/blender/<id>/*.blend`, `public/models/<id>/*.glb` y `src/scene/characters/<id>/*.manifest.json`, y pasa exactamente el mismo `cc_rig.clearance` y `npm run assets:validate`.
 
+## Ampliación CC-264 del 18 de diciembre de 2026
+
+Cada colección declara el nombre corto y emblema que usan los menús. El registro genera la lista ordenada de identificadores. Una edición puede heredar la colección y sustituir modelos por rol y bando mediante `armyEdition`. Los materiales propios, la sincronización y el clip especial de previsualización acompañan a la pieza. Así se conservan al reutilizarla en otra edición. Los escenarios conservan por separado el identificador guardado y la familia visual `biome`.
+
+Inicio difiere el motor 3D hasta abrir una partida o el visor de Armería. El visor pide el modelo seleccionado. El tablero solicita las figuras presentes y comparte sus recursos entre instancias. Ver [ejemplos de contenido](../CONTENT.md).
+
 ## Consecuencias
 
 - Añadir un nuevo estilo completo no requiere tocar `src/chess/`, `src/ai/` ni la máquina de estados de `BattleDirector.tsx`.

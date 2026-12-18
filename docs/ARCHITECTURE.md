@@ -28,7 +28,9 @@ Mouse/touch/keyboard/HUD              CPU Worker (futuro)
 - `src/combat/BattleDirector.tsx`: escenifica el duelo sobre los actores reales; emite cues al store; elige el lado de cámara con menos piezas delante, atenúa las que tapan y dispara los VFX.
 - `src/combat/vfx/BattleFx.tsx`: VFX del duelo con objetos agrupados y un solo bucle por frame: destello, partículas (chispas, motas arcanas, polvo), rayo arcano desde el hueso `Orb`, anillo de polvo y estelas sobre huesos de arma.
 - `src/combat/GameOverDirector.tsx`: ceremonia de fin de partida (rendición del rey en primer plano, victoria del ganador y de su ejército) y anuncio del resultado; `src/chess/outcome.ts` nombra el final (mate o tablas y su motivo).
-- `src/scene/ChessScene.tsx`: Canvas, atmósfera y luces; deriva juego y actores del historial; puente de depuración solo en dev.
+- `src/scene/BoardView.tsx` crea el tablero al entrar en partida. La Armería carga su propio visor bajo demanda. Inicio puede abrir sin WebGL.
+- `src/scene/ChessScene.tsx` mantiene el contexto del tablero al abrir el menú, suspende el dibujo oculto al terminar el movimiento o duelo y lo reanuda al volver. El puente de depuración solo está disponible en desarrollo y compilaciones de QA.
+- `src/catalog.ts` genera los índices y tipos de ejércitos y escenarios. Ver la [guía de contenido](CONTENT.md).
 - `src/scene/Board.tsx` + `textures.ts`: tablero (una draw call), marco, picking por punto de impacto y capas de feedback.
 - `src/scene/Actors.tsx` + `motion.ts`: actores por id, viajes por tipo de pieza, elevación al seleccionar, jaque.
 - `src/scene/CameraRig.tsx`: cámara del jugador (órbita de 360°, zoom al cursor de 0,85 al tablero entero, desplazamiento con el objetivo limitado al tablero, plano cercano adaptativo) y planos cinemáticos (`arc` u `orbit`) que devuelven la cámara donde el jugador la dejó; sacudida. API en `sceneBus.camera`: `setShot`, `shake`, `focus`, `home`, `zoom`.
@@ -117,7 +119,9 @@ Agente D puede editar `src/ui/*` y CSS.
 - Geometrías y texturas comprimidas en runtime cuando se valide la cadena de producción.
 - Cargar una vez cada GLB; clonar esqueletos por instancia si están animados, evitar compartir el mismo `scene` entre piezas.
 - Animación Idle de 32 figuras: presupuestar trabajo de CPU, evitar React re-renders por frame, usar `AnimationMixer` / `useAnimations`.
-- Suspender o limitar renderizado de la escena oculta cuando cambie pestaña y corregir cancelación de eventos.
+- En calidad equilibrada se actualizan las sombras en reposo a 20 Hz. Durante las acciones se actualizan en cada cuadro. Los modelos y sus animaciones conservan la resolución y la frecuencia de muestreo del juego.
+- `playbackClips` reutiliza pistas del GLB y omite canales constantes en su pose inicial. `tests/playback.test.ts` compara transformaciones con los originales. Las piezas activas se dibujan incluso si salen de la envolvente usada para el reposo.
+- `positionFacts` reutiliza resultados inmutables de chess.js por historial y posición inicial para reloj, interfaz y control de la IA. Cada jugada o retroceso sustituye el historial. Ninguna instancia mutable de la partida se comparte.
 - Performance debe verificarse en Android y Safari iOS reales, no asumir números.
 - Medido en F4 (Apple M5, build de producción): 60 FPS estables con vsync; 480–520 FPS sin límite; 60 FPS con la CPU 6× más lenta en viewport móvil. `BattleFx` precompila sus shaders al cargar. Para medir: `npm run build:qa`, `npm run preview:qa` y `npm run qa -- perf --gpu --url http://localhost:5200`.
 

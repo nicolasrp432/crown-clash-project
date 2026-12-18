@@ -74,6 +74,9 @@ export class CharacterAnimator {
     if (resting) this.play(next, { fade });
   }
   get current(): ClipName | null { return this.currentName; }
+  get fullyIdle(): boolean {
+    return this.currentName === 'Idle' && this.actions.get('Idle')?.getEffectiveWeight() === 1;
+  }
   get clipTime(): number { return this.currentName ? this.actions.get(this.currentName)?.time ?? 0 : 0; }
   duration(name: ClipName): number { return this.actions.get(name)?.getClip().duration ?? 0; }
 
@@ -98,7 +101,14 @@ export class CharacterAnimator {
     return true;
   }
 
-  update(delta: number): void { this.mixer.update(delta); }
+  update(delta: number): void {
+    this.mixer.update(delta);
+    // Fades disable actions but leave their property bindings scheduled. Once
+    // disabled, release them so the mixer no longer visits old attacks at rest.
+    for (const action of this.actions.values()) {
+      if (!action.enabled && action.isScheduled()) action.stop();
+    }
+  }
 
   /** Freeze on an exact clip time (viewer / QA). `resume()` continues normal playback. */
   pose(name: ClipName, time: number): boolean {

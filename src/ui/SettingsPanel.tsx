@@ -1,31 +1,9 @@
 import { useGameStore } from '../chess/store';
 import { useAudioSettings } from '../audio/settings';
 import { useSettings, type BattleMode, type PieceStyle, type Quality } from '../settings';
-import { ARMY_PACK_IDS } from '../packs/registry';
+import { ARMY_PACK_IDS, ARMY_PACKS } from '../packs/registry';
 import type { ArmyPackId } from '../packs/types';
-import { preloadPack } from '../scene/characters/CharacterModel';
-import { SCENE_IDS, type SceneId } from '../scene/themes';
-
-const SCENE_SHORT: Record<SceneId, string> = {
-  reino: 'Pradera',
-  orbital: 'Base Lunar',
-  cripta: 'Volcán',
-  santuario: 'Invierno',
-  nexo: 'Nexo',
-};
-
-const ARMY_SHORT: Record<ArmyPackId, string> = {
-  chunky: 'Reino 3D',
-  chunky_orbital: 'Astro 3D',
-  chunky_infernal: 'Calaveras',
-  chunky_monumental: 'Guardianes',
-  legends: 'Leyendas',
-  doomsday: 'Destino',
-  medieval: 'Medieval',
-  orbital: 'Orbital',
-  infernal: 'Infernal',
-  monumental: 'Piedra',
-};
+import { SCENES, SCENE_IDS, type SceneId } from '../scene/themes';
 
 export function SpeakerIcon({ muted }: { muted: boolean }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -47,8 +25,8 @@ function Segmented<T extends string>({ label, value, options, onChange, disabled
 }
 
 const PIECE_STYLES: readonly (readonly [PieceStyle, string])[] = [['heroes', '3D'], ['classic', 'Clásicas']];
-const SCENE_OPTIONS: readonly (readonly [SceneId, string])[] = SCENE_IDS.map(id => [id, SCENE_SHORT[id]] as const);
-const ARMY_OPTIONS: readonly (readonly [ArmyPackId, string])[] = ARMY_PACK_IDS.map(id => [id, ARMY_SHORT[id]] as const);
+const SCENE_OPTIONS: readonly (readonly [SceneId, string])[] = SCENE_IDS.map(id => [id, SCENES[id].shortName] as const);
+const ARMY_OPTIONS: readonly (readonly [ArmyPackId, string])[] = ARMY_PACK_IDS.map(id => [id, ARMY_PACKS[id].shortName] as const);
 
 const BATTLES: readonly (readonly [BattleMode, string])[] = [['full', '1×'], ['quick', '2×'], ['off', 'Sin duelos']];
 const QUALITIES: readonly (readonly [Quality, string])[] = [['high', 'Alta'], ['balanced', 'Media'], ['low', 'Baja']];
@@ -91,7 +69,6 @@ export function SettingsPanel({ expanded = false }: { expanded?: boolean }) {
           <select value={key === 'whiteArmy' ? whiteArmy : blackArmy} disabled={dueling}
             onChange={event => {
               const pack = event.target.value as ArmyPackId;
-              preloadPack(pack);
               setSettings({ [key]: pack });
             }}>
             {ARMY_OPTIONS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}

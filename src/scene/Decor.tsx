@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, type Group, type Mesh, type ShaderMaterial } from 'three';
 import { createBeveledBlockGeometry, SURFACE_Y } from './Board';
 import { createGlowTexture } from './textures';
-import type { SceneId } from './themes';
+import type { Biome } from './themes';
 import { NexusPalace } from './Nexus';
 import { prefersReducedMotion } from './sceneBus';
 
@@ -417,7 +417,7 @@ function OrbitalDiorama({ low }: { low: boolean }) {
 }
 
 /** The floating diorama island scenery around the 8x8 board for all 5 biomes (ADR-0010). */
-export function Decor({ scene, low }: { scene: SceneId; low: boolean }) {
+export function Decor({ scene, low }: { scene: Biome; low: boolean }) {
   if (scene === 'reino') return <KingdomDiorama low={low} />;
   if (scene === 'cripta') return <VolcanicDiorama low={low} />;
   if (scene === 'santuario') return <SanctuaryDiorama low={low} />;

@@ -1,5 +1,7 @@
+import { catalog } from '../catalog';
+import { armyEdition, defineArmy } from './define';
 import type { Color, PieceSymbol } from 'chess.js';
-import type { ArmyPack, ArmyPackId, CharacterAsset, CharacterManifest, FactionVisual, UpcomingPack } from './types';
+import type { ArmyPackId, CharacterAsset, CharacterManifest, FactionVisual, UpcomingPack } from './types';
 
 // 1) New Chunky Toy 3D Collection (ADR-0010, 4 packs × 6 pieces = 24 Blender models)
 import chunkyKingPawn from '../scene/characters/chunky-kingdom/pawn.manifest.json';
@@ -88,21 +90,8 @@ import monumentalRookManifest from '../scene/characters/monumental/rook.manifest
 
 export const BOARD_SCALE = 1.12;
 
-export const ARMY_PACK_IDS: readonly ArmyPackId[] = [
-  'chunky',
-  'chunky_orbital',
-  'chunky_infernal',
-  'chunky_monumental',
-  'legends',
-  'doomsday',
-  'medieval',
-  'orbital',
-  'infernal',
-  'monumental',
-];
-
-const CHUNKY_KINGDOM_PACK: ArmyPack = {
-  id: 'chunky',
+const CHUNKY_KINGDOM_PACK = defineArmy({
+  id: 'chunky', shortName: 'Reino 3D', emblem: 'castle',
   name: 'Reino Chunky',
   tagline: 'Personajes 3D chunky toy de arcilla, tela tejida y oro biselado',
   styleTag: 'Toy 3D',
@@ -170,10 +159,10 @@ const CHUNKY_KINGDOM_PACK: ArmyPack = {
     n: { url: '/models/chunky-kingdom/knight.glb', manifest: chunkyKingKnight as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/chunky-kingdom/rook.glb', manifest: chunkyKingRook as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const CHUNKY_ORBITAL_PACK: ArmyPack = {
-  id: 'chunky_orbital',
+const CHUNKY_ORBITAL_PACK = defineArmy({
+  id: 'chunky_orbital', shortName: 'Astro 3D', emblem: 'orbit',
   name: 'Astronautas Chunky',
   tagline: 'Cadetes espaciales y bots galácticos con cascos burbuja y plasma',
   styleTag: 'Toy 3D',
@@ -231,10 +220,10 @@ const CHUNKY_ORBITAL_PACK: ArmyPack = {
     n: { url: '/models/chunky-orbital/knight.glb', manifest: chunkyOrbKnight as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/chunky-orbital/rook.glb', manifest: chunkyOrbRook as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const CHUNKY_INFERNAL_PACK: ArmyPack = {
-  id: 'chunky_infernal',
+const CHUNKY_INFERNAL_PACK = defineArmy({
+  id: 'chunky_infernal', shortName: 'Calaveras', emblem: 'flame',
   name: 'Calaveras Chunky',
   tagline: 'Esqueletos caramelo en llamas, cuernos dorados y magma brillante',
   styleTag: 'Toy 3D',
@@ -292,10 +281,10 @@ const CHUNKY_INFERNAL_PACK: ArmyPack = {
     n: { url: '/models/chunky-infernal/knight.glb', manifest: chunkyInfKnight as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/chunky-infernal/rook.glb', manifest: chunkyInfRook as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const CHUNKY_MONUMENTAL_PACK: ArmyPack = {
-  id: 'chunky_monumental',
+const CHUNKY_MONUMENTAL_PACK = defineArmy({
+  id: 'chunky_monumental', shortName: 'Guardianes', emblem: 'columns',
   name: 'Guardianes Chunky',
   tagline: 'Estatuas chunky de mármol brillante, hielo y cristal encantado',
   styleTag: 'Toy 3D',
@@ -351,10 +340,10 @@ const CHUNKY_MONUMENTAL_PACK: ArmyPack = {
     n: { url: '/models/chunky-monumental/knight.glb', manifest: chunkyMonKnight as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/chunky-monumental/rook.glb', manifest: chunkyMonRook as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const DOOMSDAY_PACK: ArmyPack = {
-  id: 'doomsday',
+const DOOMSDAY_PACK = defineArmy({
+  id: 'doomsday', shortName: 'Destino', emblem: 'bolt',
   name: 'Multiverso: Destino',
   tagline: 'Figuras Vinyl-Toy coleccionables: Héroes vs Corte del Destino',
   styleTag: 'Vinyl-Toy',
@@ -396,10 +385,10 @@ const DOOMSDAY_PACK: ArmyPack = {
     n: { url: '/models/doomsday-legion/knight.glb', manifest: legionKnightManifest as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/doomsday-legion/rook.glb', manifest: legionRookManifest as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const MEDIEVAL_PACK: ArmyPack = {
-  id: 'medieval',
+const MEDIEVAL_PACK = defineArmy({
+  id: 'medieval', shortName: 'Medieval', emblem: 'castle',
   name: 'Reino Medieval',
   tagline: 'Edición clásica original: caballeros de marfil y orden arcana',
   styleTag: 'Original',
@@ -449,10 +438,10 @@ const MEDIEVAL_PACK: ArmyPack = {
     n: { url: '/models/knight.glb', manifest: knightManifest as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/rook.glb', manifest: rookManifest as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const ORBITAL_PACK: ArmyPack = {
-  id: 'orbital',
+const ORBITAL_PACK = defineArmy({
+  id: 'orbital', shortName: 'Orbital', emblem: 'orbit',
   name: 'Mechas Orbitales',
   tagline: 'Edición original: exoesqueletos de titanio y hojas de plasma',
   styleTag: 'Original',
@@ -502,10 +491,10 @@ const ORBITAL_PACK: ArmyPack = {
     n: { url: '/models/orbital/knight.glb', manifest: orbitalKnightManifest as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/orbital/rook.glb', manifest: orbitalRookManifest as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const INFERNAL_PACK: ArmyPack = {
-  id: 'infernal',
+const INFERNAL_PACK = defineArmy({
+  id: 'infernal', shortName: 'Infernal', emblem: 'flame',
   name: 'Legión Infernal',
   tagline: 'Edición original: esqueletos en llamas y fuego espectral',
   styleTag: 'Original',
@@ -555,10 +544,10 @@ const INFERNAL_PACK: ArmyPack = {
     n: { url: '/models/infernal/knight.glb', manifest: infernalKnightManifest as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/infernal/rook.glb', manifest: infernalRookManifest as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-const MONUMENTAL_PACK: ArmyPack = {
-  id: 'monumental',
+const MONUMENTAL_PACK = defineArmy({
+  id: 'monumental', shortName: 'Piedra', emblem: 'columns',
   name: 'Piedra Monumental',
   tagline: 'Edición original: estatuas góticas de mármol y basalto',
   styleTag: 'Original',
@@ -608,16 +597,15 @@ const MONUMENTAL_PACK: ArmyPack = {
     n: { url: '/models/monumental/knight.glb', manifest: monumentalKnightManifest as CharacterManifest, scale: BOARD_SCALE },
     r: { url: '/models/monumental/rook.glb', manifest: monumentalRookManifest as CharacterManifest, scale: BOARD_SCALE },
   },
-};
+});
 
-// CC-248. Share the three remaining slots by reference. Destino remains selectable.
-function legend(role: string, manifest: CharacterManifest & { boardScale: number }): CharacterAsset {
-  return { url: `/models/legends/${role}.glb`, manifest, scale: manifest.boardScale };
+// Every Legend retains its own PBR atlas and authored timing in alternate editions.
+function legend(role: string, manifest: CharacterManifest & { boardScale: number }, special?: CharacterAsset['special']): CharacterAsset {
+  return { url: `/models/legends/${role}.glb`, manifest, scale: manifest.boardScale, authored: true, special };
 }
 
-const LEGENDS_PACK: ArmyPack = {
-  ...DOOMSDAY_PACK,
-  id: 'legends',
+const LEGENDS_PACK = armyEdition(DOOMSDAY_PACK, {
+  id: 'legends', shortName: 'Leyendas', emblem: 'bolt',
   name: 'Leyendas',
   tagline: 'Iron Man contra Doctor Doom · Doce figuras',
   styleTag: 'Colección 3D',
@@ -626,7 +614,6 @@ const LEGENDS_PACK: ArmyPack = {
     b: { ...DOOMSDAY_PACK.factions.b, name: 'Guardia de Doom', shortName: 'Doom' },
   },
   assets: {
-    ...DOOMSDAY_PACK.assets,
     p: legend('pawn', pawnLegend),
     n: legend('knight', knightLegend),
     r: legend('rook', rookLegend),
@@ -636,26 +623,18 @@ const LEGENDS_PACK: ArmyPack = {
   },
   blackAssets: {
     p: legend('doombot', doombotLegend),
-    n: legend('lancer', lancerLegend),
-    b: legend('oracle', oracleLegend),
-    r: legend('bastion', bastionLegend),
+    n: legend('lancer', lancerLegend, { name: 'Lancero', clip: 'Cleave', label: 'Barrido' }),
+    b: legend('oracle', oracleLegend, { name: 'Oráculo', clip: 'Cast', label: 'Conjuro' }),
+    r: legend('bastion', bastionLegend, { name: 'Bastión', clip: 'Bash', label: 'Falla sísmica' }),
     q: legend('scarlet', scarletLegend),
     k: legend('rival', rivalLegend),
   },
-};
+});
 
-export const ARMY_PACKS: Readonly<Record<ArmyPackId, ArmyPack>> = {
-  chunky: CHUNKY_KINGDOM_PACK,
-  chunky_orbital: CHUNKY_ORBITAL_PACK,
-  chunky_infernal: CHUNKY_INFERNAL_PACK,
-  chunky_monumental: CHUNKY_MONUMENTAL_PACK,
-  legends: LEGENDS_PACK,
-  doomsday: DOOMSDAY_PACK,
-  medieval: MEDIEVAL_PACK,
-  orbital: ORBITAL_PACK,
-  infernal: INFERNAL_PACK,
-  monumental: MONUMENTAL_PACK,
-};
+export const { byId: ARMY_PACKS, ids: ARMY_PACK_IDS } = catalog(
+  CHUNKY_KINGDOM_PACK, CHUNKY_ORBITAL_PACK, CHUNKY_INFERNAL_PACK, CHUNKY_MONUMENTAL_PACK,
+  LEGENDS_PACK, DOOMSDAY_PACK, MEDIEVAL_PACK, ORBITAL_PACK, INFERNAL_PACK, MONUMENTAL_PACK,
+);
 
 /** Roadmap slots previewed in the Armory modal — ready to plug into this registry (CC-203). */
 export const UPCOMING_PACKS: readonly UpcomingPack[] = [
@@ -667,7 +646,7 @@ export function isArmyPackId(v: unknown): v is ArmyPackId {
   return typeof v === 'string' && (ARMY_PACK_IDS as readonly string[]).includes(v);
 }
 
-export function armyPack(id: ArmyPackId = 'chunky'): ArmyPack {
+export function armyPack(id: ArmyPackId = 'chunky') {
   return ARMY_PACKS[id] ?? CHUNKY_KINGDOM_PACK;
 }
 

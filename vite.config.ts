@@ -7,6 +7,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Keep the shared dynamic import helper out of the deferred WebGL bundle.
+          if (id.includes('vite/preload-helper')) return 'preload';
           if (!id.includes('node_modules')) return;
           if (id.includes('/three/') || id.includes('three-stdlib') || id.includes('@react-three')) return 'three-vendor';
           if (id.includes('/gsap/')) return 'gsap';

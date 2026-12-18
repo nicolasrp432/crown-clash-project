@@ -1,3 +1,4 @@
+import { SCENES, type SceneId } from '../scene/themes';
 import type { SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
@@ -341,7 +342,8 @@ export function IconChevronRight({ size = 15, ...p }: IconProps) {
   );
 }
 
-export function SceneIcon({ id, size = 15 }: { id: 'reino' | 'orbital' | 'cripta' | 'santuario' | 'nexo'; size?: number }) {
+export function SceneIcon({ id: scene, size = 15 }: { id: SceneId; size?: number }) {
+  const id = SCENES[scene].biome;
   if (id === 'orbital') return <IconOrbit size={size} />;
   if (id === 'cripta') return <IconFlame size={size} />;
   if (id === 'santuario') return <IconColumns size={size} />;

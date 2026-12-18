@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { ACESFilmicToneMapping } from 'three';
@@ -7,9 +7,9 @@ import { prefersReducedMotion } from '../scene/sceneBus';
 import type { Color, PieceSymbol } from 'chess.js';
 import { ARMY_PACK_IDS, ARMY_PACKS, UPCOMING_PACKS, assetFor, factionOf } from '../packs/registry';
 import type { ArmyPackId } from '../packs/types';
-import { CharacterErrorBoundary, CharacterModel, preloadPack } from '../scene/characters/CharacterModel';
+import { CharacterErrorBoundary, CharacterModel } from '../scene/characters/CharacterModel';
 import { PieceFigure } from '../scene/PieceFigure';
-import { SCENE_IDS, SCENES, type SceneId } from '../scene/themes';
+import { SCENE_IDS, SCENES } from '../scene/themes';
 import { useSettings } from '../settings';
 import { hasWebGL } from './LoadingScreen';
 import { IconBolt, IconCastle, IconCheck, IconColumns, IconFlame, IconOrbit, IconPlay, SceneIcon } from './Icons';
@@ -23,20 +23,10 @@ const PREVIEW_PIECES: readonly (readonly [PieceSymbol, string, string])[] = [
   ['p', '♟', 'Peón'],
 ];
 
-const SCENE_SHORT: Record<SceneId, string> = {
-  reino: 'Pradera',
-  orbital: 'Base Lunar',
-  cripta: 'Volcán',
-  santuario: 'Invierno',
-  nexo: 'Nexo',
-};
-
+const packIcons = { orbit: IconOrbit, flame: IconFlame, columns: IconColumns, bolt: IconBolt, castle: IconCastle };
 function PackIcon({ id }: { id: ArmyPackId }) {
-  if (id === 'orbital' || id === 'chunky_orbital') return <IconOrbit size={14} />;
-  if (id === 'infernal' || id === 'chunky_infernal') return <IconFlame size={14} />;
-  if (id === 'monumental' || id === 'chunky_monumental') return <IconColumns size={14} />;
-  if (id === 'legends' || id === 'doomsday') return <IconBolt size={14} />;
-  return <IconCastle size={14} />;
+  const Icon = packIcons[ARMY_PACKS[id].emblem];
+  return <Icon size={14} />;
 }
 
 function TurntableFigure({ packId, color, piece, onAnimator }: { packId: ArmyPackId; color: Color; piece: PieceSymbol; onAnimator: (animator: CharacterAnimator | null) => void }) {
@@ -71,8 +61,8 @@ function TurntableFigure({ packId, color, piece, onAnimator }: { packId: ArmyPac
 }
 
 /**
- * 3D Armory view (CC-201, CC-212, CC-213): Mix & Match across 4 full 6-piece 3D armies
- * and 4 arenas with a live rotating 3D miniature turntable preview.
+ * 3D Armory view (CC-201, CC-212, CC-213): Mix & Match across registered armies
+ * and arenas with a live rotating 3D miniature turntable preview.
  */
 export function ArmoryPage({ onBack }: { onBack: () => void }) {
   const whiteArmy = useSettings(s => s.whiteArmy);
@@ -89,21 +79,14 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
   const activePackId: ArmyPackId = side === 'w' ? whiteArmy : blackArmy;
   const activeLabel = PREVIEW_PIECES.find(([id]) => id === piece)?.[2];
   const activeFaction = factionOf(activePackId, side);
-  const guard = activePackId === 'legends' && side === 'b' && (piece === 'n' || piece === 'r' || piece === 'b')
-    ? ({ n: ['Lancero','Cleave','Barrido'], b: ['Oráculo','Cast','Conjuro'], r: ['Bastión','Bash','Falla sísmica'] } as const)[piece] : undefined;
+  const special = assetFor(activePackId, piece, side)?.special;
   const visiblePacks = ARMY_PACK_IDS.filter(id => filter === 'all' || ARMY_PACKS[id].collection === filter);
   const webgl = hasWebGL();
 
-  useEffect(() => {
-    preloadPack(activePackId);
-  }, [activePackId]);
-
   const equip = (id: ArmyPackId) => {
-    preloadPack(id);
     setSettings(side === 'w' ? { whiteArmy: id, pieces: 'heroes' } : { blackArmy: id, pieces: 'heroes' });
   };
   const equipBoth = (id: ArmyPackId) => {
-    preloadPack(id);
     setSettings({ whiteArmy: id, blackArmy: id, pieces: 'heroes' });
   };
 
@@ -134,7 +117,7 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
           ) : <div className="armory-no-webgl">{activeFaction.name}</div>}
           <div className="armory-stage-badge">
             <PackIcon id={activePackId} />
-            <strong>{activeLabel} · {guard?.[0] ?? activeFaction.name}</strong>
+            <strong>{activeLabel} · {special?.name ?? activeFaction.name}</strong>
           </div>
           <div className="armory-piece-bar" role="group" aria-label="Inspeccionar pieza">
             {PREVIEW_PIECES.map(([sym, glyph, label]) => (
@@ -143,9 +126,9 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
           </div>
         </div>
         {webgl && <div className="armory-controls segmented">
-          <button aria-pressed={rotate} onClick={() => setRotate(!rotate)}><IconOrbit/> {guard ? 'Girar' : 'Giro automático'}</button>
+          <button aria-pressed={rotate} onClick={() => setRotate(!rotate)}><IconOrbit/> {special ? 'Girar' : 'Giro automático'}</button>
           <button onClick={() => { setRotate(false); animator.current?.play('Attack'); }}><IconPlay/> Ataque</button>
-          {guard && <button onClick={() => { setRotate(false); animator.current?.play(guard[1]); }}><IconBolt size={14}/>{guard[2]}</button>}
+          {special && <button onClick={() => { setRotate(false); animator.current?.play(special.clip); }}><IconBolt size={14}/>{special.label}</button>}
         </div>}
       </div>
 
@@ -196,9 +179,9 @@ export function ArmoryPage({ onBack }: { onBack: () => void }) {
         <div className="arena-chips" role="group" aria-label="Escenario">
           {SCENE_IDS.map(id => (
             <button key={id} className="arena-chip" aria-pressed={scene === id} onClick={() => setSettings({ scene: id })} title={SCENES[id].name}>
-              <i className={`swatch swatch-${id}`} aria-hidden="true" />
+              <i className={`swatch swatch-${SCENES[id].biome}`} aria-hidden="true" />
               <SceneIcon id={id} size={14} />
-              <span>{SCENE_SHORT[id]}</span>
+              <span>{SCENES[id].shortName}</span>
             </button>
           ))}
         </div>

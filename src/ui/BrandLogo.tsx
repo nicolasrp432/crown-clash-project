@@ -8,7 +8,7 @@ import { useTheme } from '../scene/useTheme';
 export function BrandCrest({ size = 40, className = '' }: { size?: number; className?: string }) {
   const id = useId().replace(/:/g, '');
   const theme = useTheme();
-  const orbital = theme.id === 'orbital';
+  const orbital = theme.biome === 'orbital';
   const hi = orbital ? '#e8fbff' : '#fae4ae';
   const mid = orbital ? '#4be0ff' : '#d4a14f';
   const lo = orbital ? '#1f74a8' : '#8c5f24';
@@ -75,7 +75,7 @@ export function BrandCrest({ size = 40, className = '' }: { size?: number; class
 export function BrandWordmark({ variant = 'compact', className = '' }: { variant?: 'compact' | 'hero'; className?: string }) {
   const id = useId().replace(/:/g, '');
   const theme = useTheme();
-  const orbital = theme.id === 'orbital';
+  const orbital = theme.biome === 'orbital';
   const hi = orbital ? '#ecfdff' : '#fae7b6';
   const mid = orbital ? '#54e2ff' : '#d6a553';
   const lo = orbital ? '#2379b0' : '#946628';

@@ -130,6 +130,22 @@ export function replayGame(moves: readonly string[], startFen?: string | null): 
   return game;
 }
 
+// Store histories are replaced on every move, undo and load. Cache immutable
+// facts only: a Chess instance passed to move() must never be shared.
+type PositionFacts = Readonly<{ turn: Color; mate: boolean; draw: boolean; check: boolean; over: boolean }>;
+const factsByHistory = new WeakMap<readonly string[], { fen?: string | null; facts: PositionFacts }>();
+
+export function positionFacts(history: readonly string[], fen?: string | null): PositionFacts {
+  const cached = factsByHistory.get(history);
+  if (cached && cached.fen === fen) return cached.facts;
+  const game = replayGame(history, fen);
+  const mate = game.isCheckmate();
+  const draw = !mate && game.isDraw();
+  const facts = Object.freeze({ turn: game.turn(), mate, draw, check: game.isCheck(), over: mate || draw });
+  factsByHistory.set(history, { fen, facts });
+  return facts;
+}
+
 const change = (kind: HistoryChange['kind']): HistoryChange => ({ seq: ++changeSequence, kind });
 const newGameId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -491,7 +507,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     canConclude() {
       const { history, startFen, phase, duel, promotion, portal, concluded, puzzle } = get();
       return !puzzle && history.length > 0 && !concluded && !duel && !promotion && !portal
-        && (phase === 'idle' || phase === 'selecting') && !replayGame(history, startFen).isGameOver();
+        && (phase === 'idle' || phase === 'selecting') && !positionFacts(history, startFen).over;
     },
     resign() {
       const { mode, history, startFen } = get();
@@ -506,7 +522,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     tickClock(dtMs) {
       const { timeControl, clock, history, startFen, concluded, ending, puzzle } = get();
       if (timeControl === 'none' || puzzle || concluded || ending || history.length === 0 || dtMs <= 0) return;
-      const turn = replayGame(history, startFen).turn();
+      const turn = positionFacts(history, startFen).turn;
       const remaining = Math.max(0, clock[turn] - dtMs);
       if (remaining <= 0) {
         set({

@@ -17,6 +17,9 @@ export type CharacterAsset = {
   manifest: CharacterManifest;
   /** Visual scale on the board. */
   scale: number;
+  /** Keep authored PBR maps and synchronize authored motion to the board. */
+  authored?: boolean;
+  special?: { name: string; clip: 'Bash' | 'Cleave' | 'Throw' | 'Cast'; label: string };
 };
 
 export type MaterialLook = {
@@ -33,17 +36,7 @@ export type MaterialLook = {
  */
 export type ShaderProfile = 'standard-pbr' | 'chunky-toy' | 'orbital-tech' | 'cel-anime' | 'emissive-fire' | 'monumental-stone' | 'vinyl-toy';
 
-export type ArmyPackId =
-  | 'chunky'
-  | 'chunky_orbital'
-  | 'chunky_infernal'
-  | 'chunky_monumental'
-  | 'legends'
-  | 'doomsday'
-  | 'medieval'
-  | 'orbital'
-  | 'infernal'
-  | 'monumental';
+export type ArmyPackId = keyof typeof import('./registry').ARMY_PACKS;
 
 export type FactionVisual = {
   /** Full faction display name (e.g. "Reino de Marfil", "Vanguardia Solar"). */
@@ -61,7 +54,9 @@ export type FactionVisual = {
 };
 
 export type ArmyPack = {
-  id: ArmyPackId;
+  id: string;
+  shortName: string;
+  emblem: 'castle' | 'bolt' | 'orbit' | 'flame' | 'columns';
   name: string;
   tagline: string;
   styleTag: string;

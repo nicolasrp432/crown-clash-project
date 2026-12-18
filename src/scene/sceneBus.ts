@@ -67,8 +67,13 @@ export const camera = {
   zoom(factor: number) { cameraApi?.zoom(factor); },
 };
 
+// Reading .matches stays live. Allocating a MediaQueryList for every actor on
+// every animation frame is especially expensive on phones.
+let reducedMotion: MediaQueryList | undefined;
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (typeof window === 'undefined') return false;
+  reducedMotion ??= window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  return !!reducedMotion?.matches;
 }
 
 /** Front of every actor is local -Z (asset contract). Returns rotation.y facing direction (dx, dz). */
